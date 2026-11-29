@@ -17,7 +17,7 @@ const ARTIST_THEMES = [
     tertiary: '#8B5CF6',
     text: '#F3F5FA',
     border: '#232A3E',
-    glassBg: 'rgba(19, 23, 34, 0.72)',
+    glassBg: 'rgba(19, 23, 34, 0.40)',
     glassBorder: 'rgba(255, 255, 255, 0.22)',
     tracks: ['#1E1B3A', '#0F2E28', '#33182C', '#132842', '#332417', '#1B2436'],
     accents: ['#A78BFA', '#34D399', '#FB7185', '#38BDF8', '#FBBF24', '#818CF8'],
@@ -42,7 +42,7 @@ const ARTIST_THEMES = [
     tertiary: '#991B1B',
     text: '#211A14',
     border: '#E6DEC8',
-    glassBg: 'rgba(255, 252, 246, 0.78)',
+    glassBg: 'rgba(255, 252, 246, 0.54)',
     glassBorder: 'rgba(255, 255, 255, 0.92)',
     tracks: ['#FEF3E2', '#E8F3EE', '#FCECEB', '#EDF1F8', '#F5EEF9', '#F4EFE6'],
     accents: ['#B45309', '#1E5643', '#B91C1C', '#2A4E82', '#6B3FA0', '#7C4D25'],
@@ -67,7 +67,7 @@ const ARTIST_THEMES = [
     tertiary: '#38BDF8',
     text: '#F8F9FC',
     border: '#272C3F',
-    glassBg: 'rgba(21, 23, 32, 0.72)',
+    glassBg: 'rgba(21, 23, 32, 0.40)',
     glassBorder: 'rgba(255, 255, 255, 0.20)',
     tracks: ['#331C12', '#2E2412', '#122738', '#231834', '#122C24', '#2E1622'],
     accents: ['#FF7A2E', '#FBBF24', '#38BDF8', '#A78BFA', '#34D399', '#FB7185'],
@@ -92,7 +92,7 @@ const ARTIST_THEMES = [
     tertiary: '#38BDF8',
     text: '#F8F7FF',
     border: '#283463',
-    glassBg: 'rgba(21, 28, 56, 0.72)',
+    glassBg: 'rgba(21, 28, 56, 0.40)',
     glassBorder: 'rgba(255, 255, 255, 0.22)',
     tracks: ['#321A36', '#221C42', '#142847', '#143036', '#33261A', '#341827'],
     accents: ['#F472B6', '#C084FC', '#60A5FA', '#2DD4BF', '#FBBF24', '#FB7185'],
@@ -117,7 +117,7 @@ const ARTIST_THEMES = [
     tertiary: '#F43F5E',
     text: '#F4F6FB',
     border: '#262D45',
-    glassBg: 'rgba(18, 21, 33, 0.72)',
+    glassBg: 'rgba(18, 21, 33, 0.40)',
     glassBorder: 'rgba(255, 255, 255, 0.22)',
     tracks: ['#26173E', '#102A36', '#331528', '#17223B', '#122E28', '#2A2136'],
     accents: ['#C084FC', '#22D3EE', '#FB7185', '#818CF8', '#34D399', '#E879F9'],
@@ -142,7 +142,7 @@ const ARTIST_THEMES = [
     tertiary: '#E15B45',
     text: '#0F172A',
     border: '#E2E8F0',
-    glassBg: 'rgba(255, 255, 255, 0.80)',
+    glassBg: 'rgba(255, 255, 255, 0.52)',
     glassBorder: 'rgba(255, 255, 255, 0.94)',
     tracks: ['#EBF3FE', '#E6F7F4', '#FEF0ED', '#EEF0FF', '#FEF7E6', '#EAF6FA'],
     accents: ['#1D4ED8', '#0F766E', '#C2410C', '#4338CA', '#B45309', '#0369A1'],
@@ -167,7 +167,7 @@ const ARTIST_THEMES = [
     tertiary: '#C88A4B',
     text: '#1F1A16',
     border: '#E6DFD3',
-    glassBg: 'rgba(255, 252, 246, 0.80)',
+    glassBg: 'rgba(255, 252, 246, 0.54)',
     glassBorder: 'rgba(255, 255, 255, 0.94)',
     tracks: ['#FCEEE9', '#E7F3EC', '#FBF3E0', '#F2ECF8', '#E8F2F5', '#F5ECE4'],
     accents: ['#C84328', '#1E5E3F', '#9E6B14', '#5E3F7A', '#1F6378', '#7D4829'],
@@ -180,6 +180,7 @@ const ARTIST_THEMES = [
 ];
 
 const ANTIGRAVITY_LIGHT_COLORS = ['#2c64ed', '#f84242', '#ffcf03'];
+const ANTIGRAVITY_PAGE_DARK_COLORS = ['#5c8dff', '#ff5b6e', '#ffd43b'];
 const ANTIGRAVITY_DARK_COLORS = ['#7189ff', '#3074f9', '#05070e'];
 
 const UNIVERSITY_PORTALS = [
@@ -674,6 +675,7 @@ precision highp float;
 varying float vScale;
 varying float vMorph;
 varying vec2 vPos;
+uniform float uIsDark;
 
 void main() {
   vec2 uv = gl_PointCoord.xy - vec2(0.5);
@@ -681,9 +683,9 @@ void main() {
   float circle = smoothstep(0.5, 0.34, d);
   if (circle < 0.02) discard;
 
-  vec3 idleCol   = vec3(0.26, 0.28, 0.32);    // 深炭灰微点
+  vec3 idleCol   = mix(vec3(0.26, 0.28, 0.32), vec3(0.58, 0.65, 0.80), uIsDark);
   vec3 flyCol    = vec3(1.0, 0.275, 0.255);   // #FF4641 珊瑚红跃迁
-  vec3 lockBlue  = vec3(0.204, 0.420, 0.945); // #346BF1 鲜亮电光蓝主色
+  vec3 lockBlue  = mix(vec3(0.204, 0.420, 0.945), vec3(0.36, 0.60, 1.0), uIsDark);
   vec3 tintCyan  = vec3(0.220, 0.741, 0.973); // #38BDF8 局部冰晶青高光
   vec3 tintIndig = vec3(0.357, 0.353, 0.969); // #5B5AF7 局部霓虹靛微光
 
@@ -941,9 +943,10 @@ function sampleMorphTargets(shapeType, aspect) {
 }
 
 class MorphingParticleField {
-  constructor(canvas, shapeType) {
+  constructor(canvas, shapeType, options = {}) {
     this.canvas = canvas;
     this.shapeType = shapeType;
+    this.isDarkPage = Boolean(options.isDarkPage);
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.width = 0;
     this.height = 0;
@@ -996,9 +999,15 @@ class MorphingParticleField {
     this.locAttr = gl.getAttribLocation(prog, 'aData');
     this.uAspect = gl.getUniformLocation(prog, 'uAspect');
     this.uPixelRatio = gl.getUniformLocation(prog, 'uPixelRatio');
+    this.uIsDark = gl.getUniformLocation(prog, 'uIsDark');
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  setDarkMode(isDark) {
+    this.isDarkPage = Boolean(isDark);
+    if (!this.running) this.draw();
   }
 
   resize() {
@@ -1149,6 +1158,7 @@ class MorphingParticleField {
 
       gl.uniform1f(this.uAspect, this.aspect);
       gl.uniform1f(this.uPixelRatio, this.dpr);
+      gl.uniform1f(this.uIsDark, this.isDarkPage ? 1.0 : 0.0);
       gl.drawArrays(gl.POINTS, 0, this.count);
       return;
     }
@@ -1159,7 +1169,9 @@ class MorphingParticleField {
       const x = (this.simData[i * 4] / this.aspect * 0.5 + 0.5) * this.width;
       const y = (-this.simData[i * 4 + 1] * 0.5 + 0.5) * this.height;
       const m = this.simData[i * 4 + 3];
-      ctx.fillStyle = m > 0.55 ? 'rgba(52,107,241,0.9)' : 'rgba(66,70,80,0.65)';
+      ctx.fillStyle = m > 0.55
+        ? (this.isDarkPage ? 'rgba(92,153,255,0.92)' : 'rgba(52,107,241,0.9)')
+        : (this.isDarkPage ? 'rgba(148,166,204,0.68)' : 'rgba(66,70,80,0.65)');
       ctx.beginPath();
       ctx.arc(x, y, m > 0.55 ? 2.2 : 1.3, 0, Math.PI * 2);
       ctx.fill();
@@ -1199,17 +1211,23 @@ class MorphingParticleField {
 // 3. 初始化全部 WebGL 粒子场、视口暂停与 Hero 滚动淡出
 // ============================================================
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+const colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let userPausedMotion = reducedMotionQuery.matches;
+let hasCustomThemeSynced = false;
 
 const heroField = new WebGLParticleField(document.getElementById('hero-canvas'), {
-  theme: 'light',
+  theme: colorSchemeQuery.matches ? 'dark' : 'light',
   ringMode: 'hero',
-  colors: ANTIGRAVITY_LIGHT_COLORS,
+  colors: colorSchemeQuery.matches ? ANTIGRAVITY_PAGE_DARK_COLORS : ANTIGRAVITY_LIGHT_COLORS,
   particleScale: 0.92
 });
 
-const morphLeftField = new MorphingParticleField(document.getElementById('morph-left-canvas'), 'vinyl');
-const morphRightField = new MorphingParticleField(document.getElementById('morph-right-canvas'), 'headphones');
+const morphLeftField = new MorphingParticleField(document.getElementById('morph-left-canvas'), 'vinyl', {
+  isDarkPage: colorSchemeQuery.matches
+});
+const morphRightField = new MorphingParticleField(document.getElementById('morph-right-canvas'), 'headphones', {
+  isDarkPage: colorSchemeQuery.matches
+});
 
 const darkField = new WebGLParticleField(document.getElementById('dark-canvas'), {
   theme: 'dark',
@@ -1219,15 +1237,34 @@ const darkField = new WebGLParticleField(document.getElementById('dark-canvas'),
 });
 
 const dialogField = new WebGLParticleField(document.getElementById('dialog-canvas'), {
-  theme: 'light',
+  theme: colorSchemeQuery.matches ? 'dark' : 'light',
   ringMode: 'halo',
-  colors: ANTIGRAVITY_LIGHT_COLORS,
+  colors: colorSchemeQuery.matches ? ANTIGRAVITY_PAGE_DARK_COLORS : ANTIGRAVITY_LIGHT_COLORS,
   particleScale: 0.95
 });
 dialogField.isVisible = false;
 
 const allFields = [heroField, morphLeftField, morphRightField, darkField, dialogField];
 const lightFields = [heroField, dialogField];
+
+function syncPageColorScheme(isDark) {
+  morphLeftField.setDarkMode(isDark);
+  morphRightField.setDarkMode(isDark);
+  lightFields.forEach((f) => {
+    f.theme = isDark ? 'dark' : 'light';
+    if (!hasCustomThemeSynced) {
+      f.setColors(isDark ? ANTIGRAVITY_PAGE_DARK_COLORS : ANTIGRAVITY_LIGHT_COLORS);
+    } else if (!f.running) {
+      f.draw();
+    }
+  });
+}
+
+if (typeof colorSchemeQuery.addEventListener === 'function') {
+  colorSchemeQuery.addEventListener('change', (e) => syncPageColorScheme(e.matches));
+} else if (typeof colorSchemeQuery.addListener === 'function') {
+  colorSchemeQuery.addListener((e) => syncPageColorScheme(e.matches));
+}
 
 let startBouncerWave = () => {};
 let stopBouncerWave = () => {};
@@ -1553,6 +1590,7 @@ function applyTheme(themeId, syncParticles = false) {
   buildPreviewThemeDots();
 
   if (syncParticles) {
+    hasCustomThemeSynced = true;
     lightFields.forEach((f) => f.setColors(found.spectrum));
   }
 }
@@ -1568,10 +1606,22 @@ document.getElementById('lyric-bar').addEventListener('click', () => {
   updateLyricBar();
 });
 
+let styleSwitchTimer = 0;
 document.querySelectorAll('[data-ui-mode]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    phoneShell.setAttribute('data-ui-style', btn.getAttribute('data-ui-mode'));
+    const mode = btn.getAttribute('data-ui-mode');
+    phoneShell.setAttribute('data-ui-style', mode);
+    theaterFrame.setAttribute('data-ui-style', mode);
     document.querySelectorAll('[data-ui-mode]').forEach((b) => b.classList.toggle('is-active', b === btn));
+    if (!reducedMotionQuery.matches && !userPausedMotion) {
+      clearTimeout(styleSwitchTimer);
+      phoneShell.classList.remove('is-style-switching');
+      void phoneShell.offsetWidth;
+      phoneShell.classList.add('is-style-switching');
+      styleSwitchTimer = setTimeout(() => {
+        phoneShell.classList.remove('is-style-switching');
+      }, 420);
+    }
   });
 });
 
@@ -1825,4 +1875,36 @@ workshopCopyBtn.addEventListener('click', async () => {
     workshopCopyBtn.classList.remove('copied');
     workshopCopyBtn.textContent = WORKSHOP_TABS[activeTabKey].btnText;
   }, 2200);
+});
+
+// ============================================================
+// 8. 禁止宣传页文本选中、长按菜单与粘贴高亮（仅代码框允许复制）
+// ============================================================
+const isInCodeBox = (target) => target instanceof Element && Boolean(target.closest('.code-box'));
+const isEditableTarget = (target) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
+
+document.addEventListener('selectstart', (e) => {
+  if (!isInCodeBox(e.target) && !isEditableTarget(e.target)) {
+    e.preventDefault();
+  }
+});
+
+document.addEventListener('paste', (e) => {
+  if (!isEditableTarget(e.target)) {
+    e.preventDefault();
+  }
+});
+
+const coarsePointerQuery = window.matchMedia('(pointer: coarse)');
+document.addEventListener('contextmenu', (e) => {
+  if (isInCodeBox(e.target) || isEditableTarget(e.target)) return;
+  if (coarsePointerQuery.matches) {
+    e.preventDefault();
+    return;
+  }
+  if (e.target instanceof Element && e.target.closest('a, button, img, svg, canvas')) {
+    e.preventDefault();
+  }
 });

@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0d13">
   <title>课轨 · ClassTrack — 纯本地高颜值的高校课表 Android 应用</title>
   <meta name="description" content="纯本地运行、无广告的 Android 大学课表应用，支持教务导课、4 款桌面小组件、状态栏实况提醒与 AI 定制主题。">
   <meta property="og:title" content="课轨 · ClassTrack">
@@ -98,7 +101,7 @@
 
     <!-- Full-Bleed Dark Interactive Theater (calc(100vw - 24px)) -->
     <section class="theater-section reveal-on-scroll" id="preview" aria-label="课轨实时交互预览台">
-      <div class="theater-frame" id="theater-frame" data-preview-tone="dark">
+      <div class="theater-frame" id="theater-frame" data-preview-tone="dark" data-ui-style="glass">
         <div class="theater-aura" aria-hidden="true"></div>
         <div class="floating-cursor-pill" id="cursor-pill" aria-hidden="true">♪ 点击歌词或色点互动</div>
 
@@ -113,6 +116,7 @@
 
         <div class="theater-stage">
           <div class="phone-shell" id="phone-shell" data-ui-style="glass" data-tone="dark">
+            <div class="phone-glass-backdrop" aria-hidden="true"></div>
             <div class="phone-status-bar">
               <span>09:38</span>
               <div class="live-capsule">
@@ -174,6 +178,37 @@
               </div>
               <span class="lyric-hint">↻</span>
             </button>
+
+            <div class="phone-bottom-nav" aria-hidden="true">
+              <div class="phone-nav-item is-active">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="7.5" height="7.5" rx="2" fill="currentColor"/>
+                  <rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/>
+                  <rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/>
+                  <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" fill="currentColor"/>
+                </svg>
+                <span>课表</span>
+              </div>
+              <div class="phone-nav-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 4v11"/><path d="m7.5 11 4.5 4.5 4.5-4.5"/><path d="M4.5 19.5h15"/>
+                </svg>
+                <span>导课</span>
+              </div>
+              <div class="phone-nav-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/>
+                </svg>
+                <span>主题</span>
+              </div>
+              <div class="phone-nav-item">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="4" y1="8" x2="20" y2="8"/><circle cx="15" cy="8" r="2.2" fill="currentColor"/>
+                  <line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="16" r="2.2" fill="currentColor"/>
+                </svg>
+                <span>设置</span>
+              </div>
+            </div>
           </div>
 
           <div class="theater-float-col">
@@ -212,7 +247,7 @@
         </div>
         <div class="feature-media media-pastel-aura">
           <div class="showcase-sheet">
-            <div class="showcase-slot" style="background: #fceee9; border-left-color: #d95338;">
+            <div class="showcase-slot showcase-slot--warm">
               <strong>高等数学 (II)</strong>
               <span>01-02 节</span>
             </div>
@@ -257,13 +292,36 @@
         </div>
         <div class="feature-media media-optical-light">
           <div class="glass-stack">
+            <div class="glass-stack-bg-orb" aria-hidden="true"></div>
             <div class="stack-card-back">
-              <strong style="font-size: 16px; font-weight: 500;">经典纯净</strong>
-              <span style="font-size: 13px; color: var(--ink-muted);">0.7dp 细边框实色卡片</span>
+              <div class="stack-card-head">
+                <strong>经典纯净</strong>
+                <span class="stack-chip">CLASSIC</span>
+              </div>
+              <div class="stack-mini-course stack-mini-course--solid">
+                <span>高等数学 · @二教 209</span>
+              </div>
+              <div class="stack-card-foot">
+                <span>实色不透明卡片 · 贴边纯色底栏</span>
+                <div class="stack-bar-classic" aria-hidden="true">
+                  <span class="is-on"></span><span></span><span></span><span></span>
+                </div>
+              </div>
             </div>
             <div class="stack-card-front">
-              <strong style="font-size: 16px; font-weight: 500;">液态玻璃</strong>
-              <span style="font-size: 13px; color: var(--ink-muted);">0.8dp 柔光折射线框</span>
+              <div class="stack-card-head">
+                <strong>液态玻璃</strong>
+                <span class="stack-chip stack-chip--glass">GLASS</span>
+              </div>
+              <div class="stack-mini-course stack-mini-course--glass">
+                <span>物理实验 · @实验 401</span>
+              </div>
+              <div class="stack-card-foot">
+                <span>流光环境背板 · 半透折射卡片与悬浮胶囊</span>
+                <div class="stack-bar-glass" aria-hidden="true">
+                  <span class="is-on"></span><span></span><span></span><span></span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -383,11 +441,11 @@
 
     <!-- Edge-to-Edge Full-Width Giant Wordmark -->
     <svg class="giant-wordmark" viewBox="0 0 1200 190" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="ClassTrack">
-      <text x="0" y="162" textLength="1162" lengthAdjust="spacingAndGlyphs" fill="#121317"
+      <text x="0" y="162" textLength="1162" lengthAdjust="spacingAndGlyphs" fill="currentColor"
             font-family="'PingFang SC', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="185" font-weight="500" letter-spacing="-7">
         Class<tspan dy="-20">T</tspan><tspan dy="20">rack</tspan>
       </text>
-      <circle cx="1186" cy="148" r="11" fill="#3279f9"/>
+      <circle class="giant-wordmark-dot" cx="1186" cy="148" r="11" fill="#3279f9"/>
     </svg>
 
     <div class="footer-bottom">
@@ -429,7 +487,7 @@ cd ClassTrack
 
         <div class="oauth-links">
           <a href="https://github.com/Vataraxl/ClassTrack" target="_blank" rel="noopener noreferrer">GitHub</a>
-          <span style="color: #dadce0;">|</span>
+          <span class="oauth-sep">|</span>
           <a href="https://github.com/Vataraxl/ClassTrack/releases" target="_blank" rel="noopener noreferrer">Releases</a>
         </div>
       </div>
