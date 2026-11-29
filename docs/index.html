@@ -107,7 +107,7 @@
       </div>
     </div>
     <div class="mobile-drawer-actions">
-      <button type="button" class="pill-btn pill-btn--primary" id="mobile-open-workshop">源码构建与主题工坊</button>
+      <button type="button" class="pill-btn pill-btn--primary" id="mobile-open-faq">常见问题 FAQ</button>
       <a class="pill-btn pill-btn--secondary" href="https://github.com/Vataraxl/ClassTrack" target="_blank" rel="noopener noreferrer">访问 GitHub 仓库 ↗</a>
     </div>
   </dialog>
@@ -330,8 +330,8 @@
 
       <article class="feature-row reveal-on-scroll">
         <div class="feature-copy">
-          <h3>双材质界面与主题工坊</h3>
-          <p>在「主题」页统一切换「经典纯净」与「液态玻璃」材质，搭配 7 套音乐人色板与两步式 AI 定制主题，支持应用内微调与口令分享。</p>
+          <h3>双材质界面与个性主题</h3>
+          <p>在「主题」页统一切换「经典纯净」与「液态玻璃」材质，搭配 7 套音乐人色板与两步式定制主题，支持应用内微调与口令分享。</p>
         </div>
         <div class="feature-media media-optical-light">
           <div class="glass-stack">
@@ -420,46 +420,15 @@
           <span class="morph-touch-tip" aria-hidden="true">轻触空白处切换粒子形态</span>
         </div>
 
-        <div class="solution-col solution-col--faq" data-morph-shape="headphones">
+        <div class="solution-col" data-morph-shape="headphones">
           <canvas class="morphing-canvas" id="morph-right-canvas" aria-hidden="true"></canvas>
-          <div class="faq-panel">
-            <div class="faq-panel-head">
-              <p class="solution-label faq-badge">FAQ</p>
-              <h2 class="faq-title">常见问题</h2>
-            </div>
-
-            <div class="faq-list">
-              <details class="faq-item" name="classtrack-faq" open>
-                <summary>需要注册账号或联网吗？课表会上传吗？</summary>
-                <p>不需要。课表、作息和自定义主题全部保存在设备本地 SQLite 与 SharedPreferences 中，无账号体系、无广告，也不会向任何服务器上传数据。</p>
-              </details>
-
-              <details class="faq-item" name="classtrack-faq">
-                <summary>我的学校不在 17 所预置高校里怎么导课？</summary>
-                <p>可在应用内教务 WebView 手动输入任意教务网址登录后抓取，兼容强智、正方/新正方、青果、树维/URP、金智等常见系统；也支持粘贴 CSV 或用内置提示词让大模型整理成 JSON 导入。</p>
-              </details>
-
-              <details class="faq-item" name="classtrack-faq">
-                <summary>实况胶囊提醒支持哪些系统？怎么保证准时？</summary>
-                <p>支持 Android 8.0 及以上，基于 AlarmManager 排定未来 14 天日程并叠加后台巡检，适配 Android 16 实况通知与 ColorOS 流体云、OriginOS 原子岛、HyperOS 焦点通知、MagicOS 实况窗；可在应用「设置」页一键自检通知、精确闹钟与电池白名单。</p>
-              </details>
-
-              <details class="faq-item" name="classtrack-faq">
-                <summary>从早期测试版升级到 v1.0.0 会丢课表吗？</summary>
-                <p>不会。直接在设备覆盖安装新版 APK 即可，已有本地课表、作息和自定义主题会完整保留，也可随时在导课页导出 JSON 备份或分享口令。</p>
-              </details>
-
-              <details class="faq-item" name="classtrack-faq">
-                <summary>如何定制专属主题或自行编译源码？</summary>
-                <p>在应用内「主题」页填写灵感即可生成大模型定制提示词并导入微调；开发者也可在下方打开工坊查看 Gradle 9.1 本地编译指令与主题 JSON 规范。</p>
-              </details>
-            </div>
-
-            <div class="faq-panel-foot">
-              <button type="button" class="faq-workshop-link" id="open-workshop-btn">
-                打开源码构建与主题工坊 →
-              </button>
-            </div>
+          <div class="solution-content">
+            <p class="solution-label">使用答疑</p>
+            <p class="solution-head">常见使用问答</p>
+            <p class="solution-subhead">导课与提醒一看就懂</p>
+            <button type="button" class="pill-btn pill-btn--secondary" id="open-faq-btn">
+              查看 FAQ
+            </button>
           </div>
           <span class="morph-touch-tip" aria-hidden="true">轻触空白处切换粒子形态</span>
         </div>
@@ -479,8 +448,8 @@
             <a class="pill-btn pill-btn--inverse-ghost" href="https://github.com/Vataraxl/ClassTrack/releases" target="_blank" rel="noopener noreferrer">
               Releases 页面
             </a>
-            <button type="button" class="pill-btn pill-btn--inverse-ghost" id="dark-open-workshop">
-              复制构建指令
+            <button type="button" class="pill-btn pill-btn--inverse-ghost" id="dark-open-faq">
+              常见问题 FAQ
             </button>
           </div>
         </div>
@@ -532,39 +501,37 @@
     </div>
   </footer>
 
-  <!-- OAuth-Callback Inspired Modal Workshop -->
-  <dialog class="oauth-dialog" id="workshop-dialog" aria-labelledby="workshop-dialog-title">
-    <div class="oauth-dialog-stage" id="workshop-dialog-stage">
-      <canvas class="particle-canvas" id="dialog-canvas" aria-hidden="true"></canvas>
-      <button type="button" class="dialog-close-btn oauth-dialog-close" id="workshop-dialog-close" aria-label="关闭工坊弹窗">✕</button>
+  <!-- FAQ Modal -->
+  <dialog class="faq-dialog" id="faq-dialog" aria-labelledby="faq-dialog-title">
+    <div class="portals-dialog-head">
+      <h3 id="faq-dialog-title">常见问题 FAQ</h3>
+      <button type="button" class="dialog-close-btn" id="faq-dialog-close" aria-label="关闭常见问题">✕</button>
+    </div>
+    <div class="faq-list">
+      <details class="faq-item" name="classtrack-faq" open>
+        <summary>需要注册账号或联网吗？课表会上传吗？</summary>
+        <p>不需要。课表、作息和自定义主题全部保存在设备本地 SQLite 与 SharedPreferences 中，无账号体系、无广告，也不会向任何服务器上传数据。</p>
+      </details>
 
-      <div class="oauth-content">
-        <div class="hero-brand-lockup" style="font-size: 18px;">
-          <img src="./favicon.svg" alt="" width="26" height="26">
-          <span>课轨 ClassTrack</span>
-        </div>
+      <details class="faq-item" name="classtrack-faq">
+        <summary>我的学校不在 17 所预置高校里怎么导课？</summary>
+        <p>可在应用内教务 WebView 手动输入任意教务网址登录后抓取，兼容强智、正方/新正方、青果、树维/URP、金智等常见系统；也支持直接粘贴 CSV 或标准 JSON 导入。</p>
+      </details>
 
-        <h2 id="workshop-dialog-title">源码编译与自定义主题</h2>
-        <p>使用 Gradle 9.1 本地编译 APK，或复制 JSON 色板交由大模型定制</p>
+      <details class="faq-item" name="classtrack-faq">
+        <summary>实况胶囊提醒支持哪些系统？怎么保证准时？</summary>
+        <p>支持 Android 8.0 及以上，基于 AlarmManager 排定未来 14 天日程并叠加后台巡检，适配 Android 16 实况通知与 ColorOS 流体云、OriginOS 原子岛、HyperOS 焦点通知、MagicOS 实况窗；可在应用「设置」页一键自检通知、精确闹钟与电池白名单。</p>
+      </details>
 
-        <div class="workshop-tabs" role="tablist" aria-label="工坊指令切换">
-          <button type="button" class="workshop-tab is-active" role="tab" aria-selected="true" data-tab="build">源码构建 APK</button>
-          <button type="button" class="workshop-tab" role="tab" aria-selected="false" data-tab="theme">AI 主题 JSON</button>
-          <button type="button" class="workshop-tab" role="tab" aria-selected="false" data-tab="stack">技术栈</button>
-        </div>
+      <details class="faq-item" name="classtrack-faq">
+        <summary>从早期测试版升级到 v1.0.0 会丢课表吗？</summary>
+        <p>不会。直接在设备覆盖安装新版 APK 即可，已有本地课表、作息和自定义主题会完整保留。</p>
+      </details>
 
-        <pre class="code-box" id="workshop-code" tabindex="0">git clone https://github.com/Vataraxl/ClassTrack.git
-cd ClassTrack
-./gradlew assembleDebug</pre>
-
-        <button type="button" class="copy-btn" id="workshop-copy-btn">复制构建命令</button>
-
-        <div class="oauth-links">
-          <a href="https://github.com/Vataraxl/ClassTrack" target="_blank" rel="noopener noreferrer">GitHub</a>
-          <span class="oauth-sep">|</span>
-          <a href="https://github.com/Vataraxl/ClassTrack/releases" target="_blank" rel="noopener noreferrer">Releases</a>
-        </div>
-      </div>
+      <details class="faq-item" name="classtrack-faq">
+        <summary>换新手机时怎么备份和迁移课表？</summary>
+        <p>可在应用「导课」页导出完整 JSON 备份文件，或生成课表与主题分享口令；在新手机导入该备份或口令即可完整恢复。</p>
+      </details>
     </div>
   </dialog>
 

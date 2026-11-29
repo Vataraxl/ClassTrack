@@ -203,33 +203,6 @@ const UNIVERSITY_PORTALS = [
   ['南京大学', '南大教务']
 ];
 
-const WORKSHOP_TABS = {
-  build: {
-    btnText: '复制构建命令',
-    code: `git clone https://github.com/Vataraxl/ClassTrack.git
-cd ClassTrack
-./gradlew assembleDebug`
-  },
-  theme: {
-    btnText: '复制自定义主题 JSON',
-    code: `{
-  "themeName": "群青夜游",
-  "artistName": "YOASOBI",
-  "isDark": true,
-  "primaryHex": "#38BDF8",
-  "secondaryHex": "#F43F5E",
-  "tertiaryHex": "#A855F7",
-  "backgroundHex": "#0B1021"
-}`
-  },
-  stack: {
-    btnText: '复制技术栈清单',
-    code: `Kotlin 2.3.20 · JVM 21 · AGP 9.0.1 · Gradle 9.1
-Jetpack Compose (BOM 2026.03.01) · Material 3 · Navigation 3
-minSdk 26 · compileSdk 36 · 100% 本地 SQLite`
-  }
-};
-
 // ============================================================
 // 2. 原生 WebGL GLSL 粒子星环引擎 (1:1 复刻 MainParticlesComponent)
 // ============================================================
@@ -1257,16 +1230,8 @@ const darkField = new WebGLParticleField(document.getElementById('dark-canvas'),
   particleScale: 0.96
 });
 
-const dialogField = new WebGLParticleField(document.getElementById('dialog-canvas'), {
-  theme: initialDarkState ? 'dark' : 'light',
-  ringMode: 'halo',
-  colors: initialDarkState ? ANTIGRAVITY_PAGE_DARK_COLORS : ANTIGRAVITY_LIGHT_COLORS,
-  particleScale: 0.95
-});
-dialogField.isVisible = false;
-
-const allFields = [heroField, morphLeftField, morphRightField, darkField, dialogField];
-const lightFields = [heroField, dialogField];
+const allFields = [heroField, morphLeftField, morphRightField, darkField];
+const lightFields = [heroField];
 
 function syncPageColorScheme(isDark) {
   morphLeftField.setDarkMode(isDark);
@@ -1393,13 +1358,13 @@ document.getElementById('motion-toggle').addEventListener('click', () => {
 const canvasObserver = new IntersectionObserver((entries) => {
   for (const entry of entries) {
     const field = allFields.find((f) => f.canvas === entry.target);
-    if (field && field !== dialogField) {
+    if (field) {
       field.isVisible = entry.isIntersecting;
     }
   }
 }, { rootMargin: '80px 0px', threshold: 0 });
 
-[heroField, morphLeftField, morphRightField, darkField].forEach((f) => canvasObserver.observe(f.canvas));
+allFields.forEach((f) => canvasObserver.observe(f.canvas));
 
 window.addEventListener('resize', () => {
   allFields.forEach((f) => {
@@ -1418,7 +1383,6 @@ const bindPointer = (el, field) => {
 };
 bindPointer(document.querySelector('.hero-section'), heroField);
 bindPointer(document.querySelector('.dark-cta-card'), darkField);
-bindPointer(document.getElementById('workshop-dialog-stage'), dialogField);
 
 const bindMorphCol = (selector, morphField) => {
   const col = document.querySelector(selector);
@@ -1436,7 +1400,7 @@ const bindMorphCol = (selector, morphField) => {
     }
   });
   col.addEventListener('click', (e) => {
-    if (coarseQuery.matches && !e.target.closest('a, button, summary, details, .faq-panel')) {
+    if (coarseQuery.matches && !e.target.closest('a, button')) {
       manualToggled = true;
       morphField.setHover(!morphField.isHovering);
     }
@@ -1931,7 +1895,7 @@ window.addEventListener('resize', () => {
 buildVinylGallery();
 
 // ============================================================
-// 7. 弹窗控制（公告条、移动抽屉、17 所高校清单、OAuth 构建工坊）
+// 7. 弹窗控制（公告条、移动抽屉、17 所高校清单、常见问题 FAQ）
 // ============================================================
 document.getElementById('announcement-close').addEventListener('click', () => {
   document.getElementById('announcement-bar').hidden = true;
@@ -1961,78 +1925,26 @@ document.getElementById('open-portals-btn').addEventListener('click', () => port
 document.getElementById('portals-dialog-close').addEventListener('click', () => portalsDialog.close());
 portalsDialog.addEventListener('click', (e) => { if (e.target === portalsDialog) portalsDialog.close(); });
 
-const workshopDialog = document.getElementById('workshop-dialog');
-const openWorkshopModal = () => {
-  workshopDialog.showModal();
-  dialogField.isVisible = true;
-  dialogField.resize();
-  dialogField.seedPoints();
-  dialogField.stepSimulation(dialogField.time);
-  dialogField.draw();
-};
-document.getElementById('open-workshop-btn')?.addEventListener('click', openWorkshopModal);
-document.getElementById('dark-open-workshop')?.addEventListener('click', openWorkshopModal);
-document.getElementById('mobile-open-workshop')?.addEventListener('click', () => {
+const faqDialog = document.getElementById('faq-dialog');
+const openFaqModal = () => faqDialog?.showModal();
+document.getElementById('open-faq-btn')?.addEventListener('click', openFaqModal);
+document.getElementById('dark-open-faq')?.addEventListener('click', openFaqModal);
+document.getElementById('mobile-open-faq')?.addEventListener('click', () => {
   mobileDrawer.close();
-  openWorkshopModal();
+  openFaqModal();
 });
-document.getElementById('workshop-dialog-close').addEventListener('click', () => workshopDialog.close());
-workshopDialog.addEventListener('close', () => { dialogField.isVisible = false; });
-workshopDialog.addEventListener('click', (e) => { if (e.target === workshopDialog) workshopDialog.close(); });
-
-const workshopCode = document.getElementById('workshop-code');
-const workshopCopyBtn = document.getElementById('workshop-copy-btn');
-let activeTabKey = 'build';
-let copyTimer = 0;
-
-document.querySelectorAll('.workshop-tab').forEach((tabBtn) => {
-  tabBtn.addEventListener('click', () => {
-    activeTabKey = tabBtn.getAttribute('data-tab');
-    const data = WORKSHOP_TABS[activeTabKey];
-    workshopCode.textContent = data.code;
-    workshopCopyBtn.textContent = data.btnText;
-    workshopCopyBtn.classList.remove('copied');
-    document.querySelectorAll('.workshop-tab').forEach((b) => {
-      const active = b === tabBtn;
-      b.classList.toggle('is-active', active);
-      b.setAttribute('aria-selected', active ? 'true' : 'false');
-    });
-  });
-});
-
-workshopCopyBtn.addEventListener('click', async () => {
-  const text = WORKSHOP_TABS[activeTabKey].code;
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    document.body.removeChild(ta);
-  }
-  clearTimeout(copyTimer);
-  workshopCopyBtn.classList.add('copied');
-  workshopCopyBtn.textContent = '✓ 已复制到剪贴板';
-  copyTimer = setTimeout(() => {
-    workshopCopyBtn.classList.remove('copied');
-    workshopCopyBtn.textContent = WORKSHOP_TABS[activeTabKey].btnText;
-  }, 2200);
-});
+document.getElementById('faq-dialog-close')?.addEventListener('click', () => faqDialog?.close());
+faqDialog?.addEventListener('click', (e) => { if (e.target === faqDialog) faqDialog.close(); });
 
 // ============================================================
-// 8. 禁止宣传页文本选中、长按菜单与粘贴高亮（仅代码框允许复制）
+// 8. 禁止宣传页文本选中、长按菜单与粘贴高亮
 // ============================================================
-const isInCodeBox = (target) => target instanceof Element && Boolean(target.closest('.code-box'));
 const isEditableTarget = (target) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA');
 
 document.addEventListener('selectstart', (e) => {
-  if (!isInCodeBox(e.target) && !isEditableTarget(e.target)) {
+  if (!isEditableTarget(e.target)) {
     e.preventDefault();
   }
 });
@@ -2045,7 +1957,7 @@ document.addEventListener('paste', (e) => {
 
 const coarsePointerQuery = window.matchMedia('(pointer: coarse)');
 document.addEventListener('contextmenu', (e) => {
-  if (isInCodeBox(e.target) || isEditableTarget(e.target)) return;
+  if (isEditableTarget(e.target)) return;
   if (coarsePointerQuery.matches) {
     e.preventDefault();
     return;
