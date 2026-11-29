@@ -184,9 +184,9 @@ const ANTIGRAVITY_PAGE_DARK_COLORS = ['#5c8dff', '#ff5b6e', '#ffd43b'];
 const ANTIGRAVITY_DARK_COLORS = ['#7189ff', '#3074f9', '#05070e'];
 
 const UNIVERSITY_PORTALS = [
+  ['北京林业大学', '强智教务'],
   ['对外经济贸易大学', '强智教务'],
   ['对外经贸 bkjw 新端', 'UIBE 本科教务'],
-  ['北京林业大学', '强智教务'],
   ['中国农业大学', '强智/综合'],
   ['北京邮电大学', '正方/综合'],
   ['北京航空航天大学', '综合教务'],

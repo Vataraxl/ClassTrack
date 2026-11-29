@@ -10,6 +10,13 @@ object DefaultPresets {
      */
     val universityPortals: List<UniversityPortalPreset> = listOf(
         UniversityPortalPreset(
+            id = "bjfu_jwxt",
+            schoolName = "北京林业大学",
+            portalLabel = "北林教务系统",
+            systemType = "强智教务",
+            url = "http://newjwxt.bjfu.edu.cn"
+        ),
+        UniversityPortalPreset(
             id = "uibe_jwxt",
             schoolName = "对外经济贸易大学",
             portalLabel = "UIBE综合教务管理系统",
@@ -22,13 +29,6 @@ object DefaultPresets {
             portalLabel = "UIBE本科教务课表 (bkjw新端)",
             systemType = "UIBE本科教务",
             url = "https://bkjw.uibe.edu.cn"
-        ),
-        UniversityPortalPreset(
-            id = "bjfu_jwxt",
-            schoolName = "北京林业大学",
-            portalLabel = "北林教务系统",
-            systemType = "强智教务",
-            url = "http://newjwxt.bjfu.edu.cn"
         ),
         UniversityPortalPreset(
             id = "cau_jwxt",

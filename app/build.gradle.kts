@@ -14,7 +14,7 @@ android {
     applicationId = "com.classtrack.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 100
+    versionCode = 102
     versionName = "1.0.0"
   }
 

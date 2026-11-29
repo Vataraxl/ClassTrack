@@ -91,6 +91,7 @@ class MainScreenViewModelTest {
         val bjfuList = DefaultPresets.universityPortals.filter { it.schoolName == "北京林业大学" }
         assertEquals(1, bjfuList.size)
         assertEquals("http://newjwxt.bjfu.edu.cn", bjfuList.first().url)
+        assertEquals("bjfu_jwxt", DefaultPresets.universityPortals.first().id)
     }
 
     @Test

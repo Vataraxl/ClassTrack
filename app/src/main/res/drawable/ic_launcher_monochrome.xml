@@ -5,38 +5,59 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 左侧课表封套轮廓 -->
+    <!-- 左侧日历卡片外轮廓 -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M30.5,24L49.5,24A9.5,9.5 0 0,1 59,33.5L59,72.5A9.5,9.5 0 0,1 49.5,82L30.5,82A9.5,9.5 0 0,1 21,72.5L21,33.5A9.5,9.5 0 0,1 30.5,24Z"
-        android:strokeWidth="2.8"
+        android:pathData="M31.8,32.0L58.2,32.0A5.8,5.8 0 0,1 64.0,37.8L64.0,70.7A5.8,5.8 0 0,1 58.2,76.5L31.8,76.5A5.8,5.8 0 0,1 26.0,70.7L26.0,37.8A5.8,5.8 0 0,1 31.8,32.0Z"
+        android:strokeWidth="2.5"
         android:strokeColor="#FFFFFFFF" />
 
-    <!-- 课表三列音轨 -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M28.8,39.5L32.4,39.5A2.5,2.5 0 0,1 35,42L35,57.5A2.5,2.5 0 0,1 32.4,60L28.8,60A2.5,2.5 0 0,1 26.2,57.5L26.2,42A2.5,2.5 0 0,1 28.8,39.5Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M38.2,39.5L41.8,39.5A2.5,2.5 0 0,1 44.4,42L44.4,73A2.5,2.5 0 0,1 41.8,75.5L38.2,75.5A2.5,2.5 0 0,1 35.6,73L35.6,42A2.5,2.5 0 0,1 38.2,39.5Z" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M47.6,52.5L51.2,52.5A2.5,2.5 0 0,1 53.8,55L53.8,73A2.5,2.5 0 0,1 51.2,75.5L47.6,75.5A2.5,2.5 0 0,1 45,73L45,55A2.5,2.5 0 0,1 47.6,52.5Z" />
-
-    <!-- 右侧黑胶唱片外弧与八分音符 -->
+    <!-- 页眉分割线 -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M59,29.5 A24.5,24.5 0 1,1 59,78.5"
-        android:strokeWidth="2.8"
+        android:pathData="M26.5,41.5L63.5,41.5"
+        android:strokeWidth="2.2"
+        android:strokeColor="#FFFFFFFF" />
+
+    <!-- 两个装订扣 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M35.5,27.8A1.6,1.6 0 0,1 37.1,29.4L37.1,34.0A1.6,1.6 0 0,1 33.9,34.0L33.9,29.4A1.6,1.6 0 0,1 35.5,27.8Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54.5,27.8A1.6,1.6 0 0,1 56.1,29.4L56.1,34.0A1.6,1.6 0 0,1 52.9,34.0L52.9,29.4A1.6,1.6 0 0,1 54.5,27.8Z" />
+
+    <!-- 内部 4 块课程剪影 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M31.6,44.8L36.5,44.8A2.0,2.0 0 0,1 38.5,46.8L38.5,61.4A2.0,2.0 0 0,1 36.5,63.4L31.6,63.4A2.0,2.0 0 0,1 29.6,61.4L29.6,46.8A2.0,2.0 0 0,1 31.6,44.8Z" />
+    <path
+        android:fillColor="#99FFFFFF"
+        android:pathData="M31.6,65.8L36.5,65.8A2.0,2.0 0 0,1 38.5,67.8L38.5,71.0A2.0,2.0 0 0,1 36.5,73.0L31.6,73.0A2.0,2.0 0 0,1 29.6,71.0L29.6,67.8A2.0,2.0 0 0,1 31.6,65.8Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M42.55,44.8L47.45,44.8A2.0,2.0 0 0,1 49.45,46.8L49.45,55.6A2.0,2.0 0 0,1 47.45,57.6L42.55,57.6A2.0,2.0 0 0,1 40.55,55.6L40.55,46.8A2.0,2.0 0 0,1 42.55,44.8Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M53.5,53.0L58.4,53.0A2.0,2.0 0 0,1 60.4,55.0L60.4,71.0A2.0,2.0 0 0,1 58.4,73.0L53.5,73.0A2.0,2.0 0 0,1 51.5,71.0L51.5,55.0A2.0,2.0 0 0,1 53.5,53.0Z" />
+
+    <!-- 右侧探出的黑胶唱片外弧与内盘心弧 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M64.0,34.8 A19.8,19.8 0 0,1 64.0,74.2"
+        android:strokeWidth="2.5"
         android:strokeLineCap="round"
         android:strokeColor="#FFFFFFFF" />
     <path
         android:fillColor="#00000000"
-        android:pathData="M72.2,60.2L72.2,42 C78.5,43.2 81.2,47.5 78.2,52.5"
-        android:strokeWidth="2.6"
+        android:pathData="M64.0,40.4 A14.1,14.1 0 0,1 64.0,68.6"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round"
+        android:strokeColor="#AAFFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M64.0,47.5 A7.2,7.2 0 0,1 64.0,61.5"
+        android:strokeWidth="2.2"
         android:strokeLineCap="round"
         android:strokeColor="#FFFFFFFF" />
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M64.2,60.2a4.5,3.6 0 1,0 9.0,0a4.5,3.6 0 1,0 -9.0,0" />
 </vector>

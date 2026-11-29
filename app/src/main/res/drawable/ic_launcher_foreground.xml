@@ -6,189 +6,245 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- ================= 1. 右侧半露的黑胶唱片 (Vinyl Record Disc, 中心 62,54, 半径 25) ================= -->
-    <!-- 黑胶唱片投影 -->
-    <path
-        android:fillColor="#55000000"
-        android:pathData="M63,56m-25,0a25,25 0 1,1 50,0a25,25 0 1,1 -50,0" />
-
-    <!-- 黑胶唱片主盘体 -->
-    <path android:pathData="M62,54m-25,0a25,25 0 1,1 50,0a25,25 0 1,1 -50,0">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="37"
-                android:startY="29"
-                android:endX="87"
-                android:endY="79"
-                android:type="linear">
-                <item android:offset="0.0" android:color="#1E2640" />
-                <item android:offset="0.5" android:color="#0E1324" />
-                <item android:offset="1.0" android:color="#080B16" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- 黑胶唱片外圈霓虹高光描边 -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M62,54m-24.5,0a24.5,24.5 0 1,1 49,0a24.5,24.5 0 1,1 -49,0"
-        android:strokeWidth="1.0"
-        android:strokeColor="#8038BDF8" />
-
-    <!-- 黑胶唱片声轨纹路 (天青与洋红双色弧形音轨) -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M62,33.5 A20.5,20.5 0 0,1 82.5,54"
-        android:strokeWidth="0.9"
-        android:strokeLineCap="round"
-        android:strokeColor="#7538BDF8" />
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M62,37.5 A16.5,16.5 0 0,1 78.5,54"
-        android:strokeWidth="0.9"
-        android:strokeLineCap="round"
-        android:strokeColor="#6538BDF8" />
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M79.7,64.2 A20.5,20.5 0 0,1 54,72.8"
-        android:strokeWidth="0.9"
-        android:strokeLineCap="round"
-        android:strokeColor="#7500F5A0" />
-
-    <!-- 黑胶中心彩胶盘芯 (洋红 -> 天青渐变) -->
-    <path android:pathData="M62,54m-9.8,0a9.8,9.8 0 1,1 19.6,0a9.8,9.8 0 1,1 -19.6,0">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:startX="52"
-                android:startY="44"
-                android:endX="72"
-                android:endY="64"
-                android:type="linear">
-                <item android:offset="0.0" android:color="#FF2A85" />
-                <item android:offset="1.0" android:color="#38BDF8" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- 黑胶中心唱针圆孔 -->
-    <path
-        android:fillColor="#0A0C1A"
-        android:pathData="M62,54m-2.8,0a2.8,2.8 0 1,1 5.6,0a2.8,2.8 0 1,1 -5.6,0" />
-
-    <!-- ================= 2. 左侧交叠的液态玻璃专辑封套课表 (X=21..59, Y=24..82) ================= -->
-    <!-- 封套投影 -->
+    <!-- ================= 1. 右侧半露实体黑胶唱片（圆心 62.5, 54.5，半径 20.0） ================= -->
+    <!-- 唱片柔阴影 -->
     <path
         android:fillColor="#66000000"
-        android:pathData="M31.5,25.5L51.5,25.5A9.5,9.5 0 0,1 61,35L61,74.5A9.5,9.5 0 0,1 51.5,84L31.5,84A9.5,9.5 0 0,1 22,74.5L22,35A9.5,9.5 0 0,1 31.5,25.5Z" />
+        android:pathData="M63.5,56.2m-20.0,0a20.0,20.0 0 1,1 40.0,0a20.0,20.0 0 1,1 -40.0,0" />
 
-    <!-- 专辑封套课表底板 -->
-    <path android:pathData="M30.5,24L49.5,24A9.5,9.5 0 0,1 59,33.5L59,72.5A9.5,9.5 0 0,1 49.5,82L30.5,82A9.5,9.5 0 0,1 21,72.5L21,33.5A9.5,9.5 0 0,1 30.5,24Z">
+    <!-- 唱片主体 -->
+    <path android:pathData="M62.5,54.5m-20.0,0a20.0,20.0 0 1,1 40.0,0a20.0,20.0 0 1,1 -40.0,0">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="21"
-                android:startY="24"
-                android:endX="59"
-                android:endY="82"
+                android:startX="44.0"
+                android:startY="36.0"
+                android:endX="81.0"
+                android:endY="73.0"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#EB172347" />
-                <item android:offset="1.0" android:color="#E00F172A" />
+                <item android:offset="0.0" android:color="#202736" />
+                <item android:offset="0.52" android:color="#0E121B" />
+                <item android:offset="1.0" android:color="#07090F" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 液态玻璃银白高光边框 -->
+    <!-- 黑胶右上方斜向灯光反光扇面 -->
+    <path
+        android:fillColor="#18FFFFFF"
+        android:pathData="M62.5,54.5 L72.5,37.18 A20.0,20.0 0 0,1 82.2,51.0 Z" />
+    <path
+        android:fillColor="#10CBD5E1"
+        android:pathData="M62.5,54.5 L77.5,41.28 A20.0,20.0 0 0,1 81.8,49.3 Z" />
+
+    <!-- 四圈精细同心唱纹 -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M30.5,24L49.5,24A9.5,9.5 0 0,1 59,33.5L59,72.5A9.5,9.5 0 0,1 49.5,82L30.5,82A9.5,9.5 0 0,1 21,72.5L21,33.5A9.5,9.5 0 0,1 30.5,24Z"
-        android:strokeWidth="1.2"
-        android:strokeColor="#99FFFFFF" />
+        android:pathData="M62.5,54.5m-16.8,0a16.8,16.8 0 1,1 33.6,0a16.8,16.8 0 1,1 -33.6,0"
+        android:strokeWidth="0.55"
+        android:strokeColor="#3894A3B8" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M62.5,54.5m-14.3,0a14.3,14.3 0 1,1 28.6,0a14.3,14.3 0 1,1 -28.6,0"
+        android:strokeWidth="0.55"
+        android:strokeColor="#3894A3B8" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M62.5,54.5m-11.8,0a11.8,11.8 0 1,1 23.6,0a11.8,11.8 0 1,1 -23.6,0"
+        android:strokeWidth="0.55"
+        android:strokeColor="#3894A3B8" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M62.5,54.5m-9.5,0a9.5,9.5 0 1,1 19.0,0a9.5,9.5 0 1,1 -19.0,0"
+        android:strokeWidth="0.55"
+        android:strokeColor="#3894A3B8" />
 
-    <!-- 封套顶部：实况胶囊灵动岛 -->
+    <!-- 唱纹右上方高光弧段 -->
     <path
-        android:fillColor="#080C16"
-        android:pathData="M29,29.5L51,29.5A2.8,2.8 0 0,1 53.8,32.3L53.8,32.3A2.8,2.8 0 0,1 51,35.1L29,35.1A2.8,2.8 0 0,1 26.2,32.3L26.2,32.3A2.8,2.8 0 0,1 29,29.5Z" />
-    <path
-        android:fillColor="#00F5A0"
-        android:pathData="M29.5,32.3m-1.3,0a1.3,1.3 0 1,1 2.6,0a1.3,1.3 0 1,1 -2.6,0" />
-    <path
-        android:pathData="M33.5,32.3L49.5,32.3"
-        android:strokeWidth="1.5"
+        android:fillColor="#00000000"
+        android:pathData="M66.85,38.27 A16.8,16.8 0 0,1 78.73,50.15"
+        android:strokeWidth="0.6"
         android:strokeLineCap="round"
-        android:strokeColor="#E2F1FF" />
+        android:strokeColor="#4DCBD5E1" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M66.20,40.69 A14.3,14.3 0 0,1 76.31,50.80"
+        android:strokeWidth="0.6"
+        android:strokeLineCap="round"
+        android:strokeColor="#4DCBD5E1" />
 
-    <!-- 封套内部：三列音乐频谱式课程音轨块 (Course Equalizer Tracks) -->
-    <!-- 第一列：天青蓝双节课 + 底部暗格 -->
-    <path android:pathData="M28.8,39.5L32.4,39.5A2.6,2.6 0 0,1 35,42.1L35,57.4A2.6,2.6 0 0,1 32.4,60L28.8,60A2.6,2.6 0 0,1 26.2,57.4L26.2,42.1A2.6,2.6 0 0,1 28.8,39.5Z">
+    <!-- 黑胶外沿微光细描边 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M62.5,54.5m-19.65,0a19.65,19.65 0 1,1 39.3,0a19.65,19.65 0 1,1 -39.3,0"
+        android:strokeWidth="0.7"
+        android:strokeColor="#5894A3B8" />
+
+    <!-- 中心暖珊瑚橙盘标（Label） -->
+    <path android:pathData="M62.5,54.5m-7.2,0a7.2,7.2 0 1,1 14.4,0a7.2,7.2 0 1,1 -14.4,0">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="26.2"
-                android:startY="39.5"
-                android:endX="35"
-                android:endY="60"
+                android:startX="55.3"
+                android:startY="47.3"
+                android:endX="69.7"
+                android:endY="61.7"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#38BDF8" />
+                <item android:offset="0.0" android:color="#FF7E42" />
+                <item android:offset="0.55" android:color="#F97316" />
+                <item android:offset="1.0" android:color="#EA580C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M62.5,54.5m-5.4,0a5.4,5.4 0 1,1 10.8,0a5.4,5.4 0 1,1 -10.8,0"
+        android:strokeWidth="0.45"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#0D111C"
+        android:pathData="M62.5,54.5m-1.9,0a1.9,1.9 0 1,1 3.8,0a1.9,1.9 0 1,1 -3.8,0" />
+
+    <!-- ================= 2. 左侧暗色质感日历课表卡片（X=26..64, Y=32..76.5） ================= -->
+    <!-- 压在黑胶盘面上的立体投影 -->
+    <path
+        android:fillColor="#7A000000"
+        android:pathData="M33.6,34.0L60.0,34.0A5.8,5.8 0 0,1 65.8,39.8L65.8,72.7A5.8,5.8 0 0,1 60.0,78.5L33.6,78.5A5.8,5.8 0 0,1 27.8,72.7L27.8,39.8A5.8,5.8 0 0,1 33.6,34.0Z" />
+
+    <!-- 深蓝灰卡面主体 -->
+    <path android:pathData="M31.8,32.0L58.2,32.0A5.8,5.8 0 0,1 64.0,37.8L64.0,70.7A5.8,5.8 0 0,1 58.2,76.5L31.8,76.5A5.8,5.8 0 0,1 26.0,70.7L26.0,37.8A5.8,5.8 0 0,1 31.8,32.0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="26.0"
+                android:startY="32.0"
+                android:endX="64.0"
+                android:endY="76.5"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#1E293B" />
+                <item android:offset="1.0" android:color="#162033" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 顶部群青蓝页眉色带（Y=32.0..41.5） -->
+    <path android:pathData="M31.8,32.0L58.2,32.0A5.8,5.8 0 0,1 64.0,37.8L64.0,41.5L26.0,41.5L26.0,37.8A5.8,5.8 0 0,1 31.8,32.0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="26.0"
+                android:startY="32.0"
+                android:endX="64.0"
+                android:endY="41.5"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#2563EB" />
+                <item android:offset="1.0" android:color="#1D4ED8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 卡片顶部微光高光线 & 外沿描边 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M31.8,32.4L58.2,32.4"
+        android:strokeWidth="0.65"
+        android:strokeLineCap="round"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M31.8,32.0L58.2,32.0A5.8,5.8 0 0,1 64.0,37.8L64.0,70.7A5.8,5.8 0 0,1 58.2,76.5L31.8,76.5A5.8,5.8 0 0,1 26.0,70.7L26.0,37.8A5.8,5.8 0 0,1 31.8,32.0Z"
+        android:strokeWidth="0.8"
+        android:strokeColor="#42CBD5E1" />
+
+    <!-- 两个对称日历装订扣（中心 X=35.5 与 X=54.5） -->
+    <path
+        android:fillColor="#0B1221"
+        android:pathData="M35.5,35.4m-2.7,0a2.7,2.7 0 1,1 5.4,0a2.7,2.7 0 1,1 -5.4,0" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M35.5,35.4m-2.7,0a2.7,2.7 0 1,1 5.4,0a2.7,2.7 0 1,1 -5.4,0"
+        android:strokeWidth="0.4"
+        android:strokeColor="#33FFFFFF" />
+    <path
+        android:fillColor="#0B1221"
+        android:pathData="M54.5,35.4m-2.7,0a2.7,2.7 0 1,1 5.4,0a2.7,2.7 0 1,1 -5.4,0" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54.5,35.4m-2.7,0a2.7,2.7 0 1,1 5.4,0a2.7,2.7 0 1,1 -5.4,0"
+        android:strokeWidth="0.4"
+        android:strokeColor="#33FFFFFF" />
+
+    <path android:pathData="M35.5,27.8A1.6,1.6 0 0,1 37.1,29.4L37.1,34.0A1.6,1.6 0 0,1 33.9,34.0L33.9,29.4A1.6,1.6 0 0,1 35.5,27.8Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="35.5"
+                android:startY="27.8"
+                android:endX="35.5"
+                android:endY="35.6"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#F8FAFC" />
+                <item android:offset="1.0" android:color="#CBD5E1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M54.5,27.8A1.6,1.6 0 0,1 56.1,29.4L56.1,34.0A1.6,1.6 0 0,1 52.9,34.0L52.9,29.4A1.6,1.6 0 0,1 54.5,27.8Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="54.5"
+                android:startY="27.8"
+                android:endX="54.5"
+                android:endY="35.6"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#F8FAFC" />
+                <item android:offset="1.0" android:color="#CBD5E1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- ================= 3. 卡面内部三列 4 块极简课程色块 ================= -->
+    <!-- 列 1 上：亮群青长连堂课 -->
+    <path android:pathData="M31.6,44.8L36.5,44.8A2.0,2.0 0 0,1 38.5,46.8L38.5,61.4A2.0,2.0 0 0,1 36.5,63.4L31.6,63.4A2.0,2.0 0 0,1 29.6,61.4L29.6,46.8A2.0,2.0 0 0,1 31.6,44.8Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:startX="34.05"
+                android:startY="44.8"
+                android:endX="34.05"
+                android:endY="63.4"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#3B82F6" />
                 <item android:offset="1.0" android:color="#2563EB" />
             </gradient>
         </aapt:attr>
     </path>
-    <path
-        android:fillColor="#5538BDF8"
-        android:pathData="M28.8,63L32.4,63A2.6,2.6 0 0,1 35,65.6L35,72.9A2.6,2.6 0 0,1 32.4,75.5L28.8,75.5A2.6,2.6 0 0,1 26.2,72.9L26.2,65.6A2.6,2.6 0 0,1 28.8,63Z" />
 
-    <!-- 第二列：薄荷绿三节加长课音轨 -->
-    <path android:pathData="M38.2,39.5L41.8,39.5A2.6,2.6 0 0,1 44.4,42.1L44.4,72.9A2.6,2.6 0 0,1 41.8,75.5L38.2,75.5A2.6,2.6 0 0,1 35.6,72.9L35.6,42.1A2.6,2.6 0 0,1 38.2,39.5Z">
+    <!-- 列 1 下：低饱和雾蓝灰次要课块 -->
+    <path
+        android:fillColor="#334155"
+        android:pathData="M31.6,65.8L36.5,65.8A2.0,2.0 0 0,1 38.5,67.8L38.5,71.0A2.0,2.0 0 0,1 36.5,73.0L31.6,73.0A2.0,2.0 0 0,1 29.6,71.0L29.6,67.8A2.0,2.0 0 0,1 31.6,65.8Z" />
+
+    <!-- 列 2 上：晴空天蓝短课 -->
+    <path android:pathData="M42.55,44.8L47.45,44.8A2.0,2.0 0 0,1 49.45,46.8L49.45,55.6A2.0,2.0 0 0,1 47.45,57.6L42.55,57.6A2.0,2.0 0 0,1 40.55,55.6L40.55,46.8A2.0,2.0 0 0,1 42.55,44.8Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="35.6"
-                android:startY="39.5"
-                android:endX="44.4"
-                android:endY="75.5"
+                android:startX="45.0"
+                android:startY="44.8"
+                android:endX="45.0"
+                android:endY="57.6"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#00F5A0" />
-                <item android:offset="1.0" android:color="#10B981" />
+                <item android:offset="0.0" android:color="#38BDF8" />
+                <item android:offset="1.0" android:color="#0EA5E9" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 第三列：顶部暗格 + 霓虹洋红双节课音轨 -->
-    <path
-        android:fillColor="#55FF2A85"
-        android:pathData="M47.6,39.5L51.2,39.5A2.6,2.6 0 0,1 53.8,42.1L53.8,46.9A2.6,2.6 0 0,1 51.2,49.5L47.6,49.5A2.6,2.6 0 0,1 45,46.9L45,42.1A2.6,2.6 0 0,1 47.6,39.5Z" />
-    <path android:pathData="M47.6,52.5L51.2,52.5A2.6,2.6 0 0,1 53.8,55.1L53.8,72.9A2.6,2.6 0 0,1 51.2,75.5L47.6,75.5A2.6,2.6 0 0,1 45,72.9L45,55.1A2.6,2.6 0 0,1 47.6,52.5Z">
+    <!-- 列 3 下：暖珊瑚橙重点长课（呼应黑胶盘心） -->
+    <path android:pathData="M53.5,53.0L58.4,53.0A2.0,2.0 0 0,1 60.4,55.0L60.4,71.0A2.0,2.0 0 0,1 58.4,73.0L53.5,73.0A2.0,2.0 0 0,1 51.5,71.0L51.5,55.0A2.0,2.0 0 0,1 53.5,53.0Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="45"
-                android:startY="52.5"
-                android:endX="53.8"
-                android:endY="75.5"
+                android:startX="55.95"
+                android:startY="53.0"
+                android:endX="55.95"
+                android:endY="73.0"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#FF2A85" />
-                <item android:offset="1.0" android:color="#FB923C" />
+                <item android:offset="0.0" android:color="#FB923C" />
+                <item android:offset="1.0" android:color="#F97316" />
             </gradient>
         </aapt:attr>
     </path>
-
-    <!-- ================= 3. 黑胶唱片上的发光八分音符 (♪) ================= -->
-    <!-- 音符符头光晕 -->
-    <path
-        android:fillColor="#4538BDF8"
-        android:pathData="M68.5,60.5m-6.5,0a6.5,6.5 0 1,1 13,0a6.5,6.5 0 1,1 -13,0" />
-    <!-- 音符符尾流光飘带 -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M72.2,42 C78.5,43.2 81.2,47.5 78.2,52.5"
-        android:strokeWidth="2.8"
-        android:strokeLineCap="round"
-        android:strokeColor="#38BDF8" />
-    <!-- 音符符干 -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M72.2,60.2L72.2,42"
-        android:strokeWidth="2.6"
-        android:strokeLineCap="round"
-        android:strokeColor="#FFFFFF" />
-    <!-- 音符饱满椭圆符头 -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M64.2,60.2a4.5,3.6 0 1,0 9.0,0a4.5,3.6 0 1,0 -9.0,0" />
 </vector>

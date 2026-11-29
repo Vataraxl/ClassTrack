@@ -6,54 +6,34 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 深夜 Livehouse 蓝紫黑渐变底板 -->
+    <!-- 深邃群青夜空全幅底板 -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:startX="10"
-                android:startY="8"
+                android:startY="6"
                 android:endX="98"
-                android:endY="100"
+                android:endY="102"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#0A0C1A" />
-                <item android:offset="0.52" android:color="#131735" />
-                <item android:offset="1.0" android:color="#191339" />
+                <item android:offset="0.0" android:color="#121A2E" />
+                <item android:offset="0.52" android:color="#0B1120" />
+                <item android:offset="1.0" android:color="#080C17" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 右侧黑胶霓虹洋红光晕 (ZTMY 氛围光) -->
+    <!-- 柔和冷蓝环境微光（克制提亮右侧黑胶轮廓） -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:centerX="76"
+                android:centerX="68"
                 android:centerY="46"
-                android:gradientRadius="48"
+                android:gradientRadius="54"
                 android:type="radial">
-                <item android:offset="0.0" android:color="#38FF2A85" />
-                <item android:offset="0.6" android:color="#1438BDF8" />
+                <item android:offset="0.0" android:color="#282563EB" />
+                <item android:offset="0.55" android:color="#0C38BDF8" />
                 <item android:offset="1.0" android:color="#00000000" />
             </gradient>
         </aapt:attr>
     </path>
-
-    <!-- 左下角薄荷青氛围光 -->
-    <path android:pathData="M0,0h108v108h-108z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:centerX="28"
-                android:centerY="78"
-                android:gradientRadius="46"
-                android:type="radial">
-                <item android:offset="0.0" android:color="#2800F5A0" />
-                <item android:offset="1.0" android:color="#00000000" />
-            </gradient>
-        </aapt:attr>
-    </path>
-
-    <!-- 课表暗纹坐标网格 -->
-    <path
-        android:pathData="M27,0L27,108M54,0L54,108M81,0L81,108M0,27L108,27M0,54L108,54M0,81L108,81"
-        android:strokeWidth="0.45"
-        android:strokeColor="#14FFFFFF" />
 </vector>
