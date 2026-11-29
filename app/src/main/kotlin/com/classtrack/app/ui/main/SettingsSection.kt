@@ -3,29 +3,23 @@ package com.classtrack.app.ui.main
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,6 +30,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,7 +40,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -54,7 +48,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,8 +57,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -80,29 +73,25 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.classtrack.app.data.model.NotificationCardStyle
 import com.classtrack.app.data.model.TimeSlot
-import com.classtrack.app.data.model.UiStyle
 import com.classtrack.app.system.ColorOsFluidCloudHelper
 import com.classtrack.app.system.CourseAlarmScheduler
 import com.classtrack.app.system.LiveCapsuleOsFamily
 import com.classtrack.app.ui.theme.ClassTrackCard
 import com.classtrack.app.ui.theme.LocalClassTrackVisuals
-import kotlinx.coroutines.delay
 import java.util.Locale
 
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun SettingsSection(
-    uiStyle: UiStyle,
     currentWeek: Int,
     totalWeeks: Int,
     maxSections: Int,
     timeSlots: List<TimeSlot>,
     fluidCloudEnabled: Boolean,
-    watchBridgeEnabled: Boolean,
     leadMinutes: Int,
     notificationCardStyle: NotificationCardStyle,
     alarmClockPriorityEnabled: Boolean,
     nextReminderInfo: String,
-    onSelectUiStyle: (UiStyle) -> Unit,
     onChangeCurrentWeek: (Int) -> Unit,
     onChangeTotalWeeks: (Int) -> Unit,
     onChangeMaxSections: (Int) -> Unit,
@@ -110,12 +99,10 @@ fun SettingsSection(
     onUpdateAllTimeSlots: (List<TimeSlot>) -> Unit = {},
     onResetTimeSlots: () -> Unit,
     onToggleFluidCloud: (Boolean) -> Unit,
-    onToggleWatchBridge: (Boolean) -> Unit,
     onChangeLeadMinutes: (Int) -> Unit,
     onSelectNotificationCardStyle: (NotificationCardStyle) -> Unit,
     onToggleAlarmClockPriority: (Boolean) -> Unit,
     onTriggerFluidCloudPreview: (LiveCapsuleOsFamily) -> Unit,
-    onTestWatchBridge: () -> Unit,
     onRefreshAutomaticAlarms: () -> Unit,
     onShowMessage: (String) -> Unit
 ) {
@@ -160,8 +147,7 @@ fun SettingsSection(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val notificationAndLiveOk = alarmReadiness.areNotificationsEnabled &&
-        (notificationCardStyle == NotificationCardStyle.DOT_CARD || promotedGranted)
+    val notificationAndLiveOk = alarmReadiness.areNotificationsEnabled && promotedGranted
     val verifiedCheckCount = listOf(
         alarmReadiness.canScheduleExactAlarms,
         alarmReadiness.isIgnoringBatteryOptimizations,
@@ -176,64 +162,7 @@ fun SettingsSection(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // ====================================================================
-        // 1. 界面风格（纯净双卡选择，去除重复顶标与孤字折行）
-        // ====================================================================
-        ClassTrackCard(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = "界面风格",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "选择纯净网格排版或半透光学玻璃",
-                        fontSize = 11.5.sp,
-                        color = visuals.mutedTextColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    UiStyleOptionCard(
-                        style = UiStyle.CLASSIC,
-                        isSelected = uiStyle == UiStyle.CLASSIC,
-                        badgeText = "EDITORIAL",
-                        title = "经典纯净",
-                        description = "清晰网格 · 高对比度",
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        onClick = { onSelectUiStyle(UiStyle.CLASSIC) }
-                    )
-
-                    UiStyleOptionCard(
-                        style = UiStyle.GLASS,
-                        isSelected = uiStyle == UiStyle.GLASS,
-                        badgeText = "LIQUID GLASS",
-                        title = "液态玻璃",
-                        description = "弥散极光 · 通透磨砂",
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        onClick = { onSelectUiStyle(UiStyle.GLASS) }
-                    )
-                }
-            }
-        }
-
-        // ====================================================================
-        // 2. 学期与作息（高危重置收入编辑区并加弹窗确认，支持点选顺延改时）
+        // 1. 学期与作息（高危重置收入编辑区并加弹窗确认，支持点选顺延改时）
         // ====================================================================
         ClassTrackCard(modifier = Modifier.fillMaxWidth()) {
             Column(
@@ -452,7 +381,7 @@ fun SettingsSection(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "课前自动点亮卡片，上课切换倒计时",
+                            text = "顶部状态栏静态胶囊与通知栏进度卡片同步常驻",
                             fontSize = 11.5.sp,
                             color = visuals.mutedTextColor,
                             maxLines = 1,
@@ -528,147 +457,68 @@ fun SettingsSection(
                             }
                         }
 
-                        // 通知卡片呈现样式
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "通知呈现样式",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                        // 始终展示机型兼容协议与系统实况胶囊权限入口（顶部胶囊与下方卡片一体共存）
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "实况胶囊协议适配",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "识别为 ${oemGuidance.osDisplayLabel}",
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(IntrinsicSize.Min),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                NotificationCardStyle.entries.forEach { styleOption ->
-                                    val selected = notificationCardStyle == styleOption
-                                    val border = if (selected) {
-                                        BorderStroke(1.4.dp, MaterialTheme.colorScheme.primary)
-                                    } else {
-                                        BorderStroke(0.7.dp, visuals.cardBorderColor.copy(alpha = 0.55f))
-                                    }
-                                    val bg = if (selected) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = if (visuals.isDark) 0.14f else 0.08f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f)
-                                    }
-                                    Surface(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxHeight()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .clickable { onSelectNotificationCardStyle(styleOption) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = bg,
-                                        border = border
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = styleOption.displayName,
-                                                    fontSize = 12.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f, fill = false)
-                                                )
-                                                if (selected) {
-                                                    Spacer(modifier = Modifier.width(4.dp))
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(7.dp)
-                                                            .clip(CircleShape)
-                                                            .background(MaterialTheme.colorScheme.primary)
-                                                    )
-                                                }
-                                            }
+                                LiveCapsuleOsFamily.entries.forEach { family ->
+                                    FilterChip(
+                                        selected = selectedOsFamily == family,
+                                        onClick = { selectedOsFamily = family },
+                                        label = {
                                             Text(
-                                                text = styleOption.description,
-                                                fontSize = 10.5.sp,
-                                                color = visuals.mutedTextColor,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                text = if (family == LiveCapsuleOsFamily.AUTO) {
+                                                    "自动识别"
+                                                } else {
+                                                    "${family.displayName} · ${family.featureName.substringBefore(" ")}"
+                                                },
+                                                fontSize = 11.sp
                                             )
                                         }
-                                    }
+                                    )
                                 }
                             }
-                        }
-
-                        // 选择状态栏实况胶囊时，展示机型兼容协议与实况权限入口
-                        if (notificationCardStyle == NotificationCardStyle.LIVE_CAPSULE) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (promotedGranted) "系统实况胶囊权限已就绪" else "需开启系统实况通知权限",
+                                    fontSize = 11.5.sp,
+                                    color = if (promotedGranted) visuals.mutedTextColor else MaterialTheme.colorScheme.secondary
+                                )
+                                TextButton(
+                                    onClick = { ColorOsFluidCloudHelper.openSystemFluidCloudSettings(context) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(28.dp)
                                 ) {
                                     Text(
-                                        text = "实况胶囊协议适配",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = "识别为 ${oemGuidance.osDisplayLabel}",
-                                        fontSize = 11.sp,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    LiveCapsuleOsFamily.entries.forEach { family ->
-                                        FilterChip(
-                                            selected = selectedOsFamily == family,
-                                            onClick = { selectedOsFamily = family },
-                                            label = {
-                                                Text(
-                                                    text = if (family == LiveCapsuleOsFamily.AUTO) {
-                                                        "自动识别"
-                                                    } else {
-                                                        "${family.displayName} · ${family.featureName.substringBefore(" ")}"
-                                                    },
-                                                    fontSize = 11.sp
-                                                )
-                                            }
-                                        )
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = if (promotedGranted) "系统实况胶囊权限已就绪" else "需开启系统实况通知权限",
+                                        text = if (promotedGranted) "查看权限" else "去开启 ›",
                                         fontSize = 11.5.sp,
-                                        color = if (promotedGranted) visuals.mutedTextColor else MaterialTheme.colorScheme.secondary
+                                        fontWeight = FontWeight.Bold
                                     )
-                                    TextButton(
-                                        onClick = { ColorOsFluidCloudHelper.openSystemFluidCloudSettings(context) },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                        modifier = Modifier.height(28.dp)
-                                    ) {
-                                        Text(
-                                            text = if (promotedGranted) "查看权限" else "去开启 ›",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
                                 }
                             }
                         }
@@ -731,7 +581,7 @@ fun SettingsSection(
                                             )
                                     )
                                     Text(
-                                        text = if (livePreviewState.isActive) "当前实况运行中" else "卡片效果预览",
+                                        text = if (livePreviewState.isActive) "当前实况运行中" else "胶囊与卡片共存预览",
                                         fontSize = 12.5.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -745,7 +595,7 @@ fun SettingsSection(
                                     TextButton(
                                         onClick = {
                                             ColorOsFluidCloudHelper.cancelFluidCloudNotification(context)
-                                            onShowMessage("已收起当前提醒")
+                                            onShowMessage("已收起当前课程提醒")
                                         },
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                         modifier = Modifier.height(30.dp)
@@ -768,13 +618,12 @@ fun SettingsSection(
                             }
 
                             NotificationIslandCarouselPreviewCard(
-                                cardStyle = notificationCardStyle,
                                 onConfirmArrivalClick = { isLive ->
                                     if (isLive) {
                                         ColorOsFluidCloudHelper.cancelFluidCloudNotification(context)
-                                        onShowMessage("已模拟「已到教室」并收起当前通知")
+                                        onShowMessage("已确认到教室并收起通知")
                                     } else {
-                                        onShowMessage("已体验「已到教室」交互（真实通知下点击将收起提醒）")
+                                        onShowMessage("实际提醒时，点击「已到教室」可直接收起本节通知")
                                     }
                                 }
                             )
@@ -785,7 +634,7 @@ fun SettingsSection(
         }
 
         // ====================================================================
-        // 4. 后台准时自检与穿戴同步（默认折叠明细 + 诚实校验 + 全品牌自适应）
+        // 4. 后台运行检查（默认折叠明细 + 诚实校验 + 全品牌自适应）
         // ====================================================================
         ClassTrackCard(modifier = Modifier.fillMaxWidth()) {
             Column(
@@ -902,16 +751,8 @@ fun SettingsSection(
                         )
 
                         BackgroundReadinessRow(
-                            title = if (notificationCardStyle == NotificationCardStyle.LIVE_CAPSULE) {
-                                "3. 系统通知与实况权限"
-                            } else {
-                                "3. 系统通知权限"
-                            },
-                            subtitle = if (notificationCardStyle == NotificationCardStyle.LIVE_CAPSULE) {
-                                "控制通知显示与顶部实况胶囊弹出"
-                            } else {
-                                "用于发送上课卡片与震动提醒"
-                            },
+                            title = "3. 系统通知与实况胶囊权限",
+                            subtitle = "控制顶部流体云胶囊与通知栏进度卡同步展示",
                             badgeText = if (notificationAndLiveOk) "已开启" else "去开启",
                             isVerifiedOk = notificationAndLiveOk,
                             onClick = { ColorOsFluidCloudHelper.openSystemFluidCloudSettings(context) }
@@ -925,69 +766,6 @@ fun SettingsSection(
                             isVerifiedOk = null,
                             onClick = { CourseAlarmScheduler.openOemAutoStartSettings(context) }
                         )
-                    }
-                }
-
-                SectionHairlineDivider(visuals.cardBorderColor)
-
-                // 手表与手环同步
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = "手表与手环同步",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "开课前手腕震动提醒并推送课程通知",
-                            fontSize = 11.sp,
-                            color = visuals.mutedTextColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Switch(
-                        checked = watchBridgeEnabled,
-                        onCheckedChange = onToggleWatchBridge
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = watchBridgeEnabled,
-                    enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 500f)) + fadeIn(tween(150)),
-                    exit = shrinkVertically(tween(140)) + fadeOut(tween(110))
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = oemGuidance.watchCompanionTip,
-                            fontSize = 11.sp,
-                            color = visuals.mutedTextColor,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 8.dp)
-                        )
-                        OutlinedButton(
-                            onClick = onTestWatchBridge,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            modifier = Modifier.height(30.dp)
-                        ) {
-                            Text("测试震动", fontSize = 11.sp)
-                        }
                     }
                 }
             }
@@ -1491,272 +1269,58 @@ private fun TimeFieldSelectorBox(
 }
 
 /**
- * 独立重组作用域的通知预览组件：
- * - 配色自动同步当前主题强调色（保证暗底可辨识度）
- * - 右下角「已到教室」真正可交互
- * - 静态示例态显示「示例」标识与真实进度演练，不再出现死点阵或假按钮
+ * 统一共存通知预览组件（顶部状态栏静态胶囊 + 下拉通知栏进度卡片同框并存）：
+ * - 上方：纯黑圆角药丸胶囊（柔光圆点 + 严格限宽静态短文本，绝不滚动轮播）；
+ * - 下方：完整课程实况进度卡片（时间教室、课名、28点实时进度轨迹、状态文字与「已到教室」交互按钮）。
  */
 @Composable
 private fun NotificationIslandCarouselPreviewCard(
-    cardStyle: NotificationCardStyle,
     onConfirmArrivalClick: (isLiveActive: Boolean) -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
     val livePreviewState by ColorOsFluidCloudHelper.islandPreviewState.collectAsStateWithLifecycle()
-    var isExpanded by remember { mutableStateOf(false) }
     var demoArrived by remember { mutableStateOf(false) }
 
     val themePrimary = MaterialTheme.colorScheme.primary
     val previewAccent = remember(themePrimary) { computePreviewAccentColor(themePrimary) }
 
-    var demoStep by remember { mutableIntStateOf(0) }
-    LaunchedEffect(livePreviewState.isActive, cardStyle) {
-        if (!livePreviewState.isActive) {
-            while (true) {
-                delay(3500L)
-                demoStep = (demoStep + 1) % 3
-                if (demoStep == 0) demoArrived = false
-            }
-        }
-    }
-
-    if (cardStyle == NotificationCardStyle.DOT_CARD) {
-        val isActiveLive = livePreviewState.isActive
-        val headline = if (isActiveLive) {
-            val validRoom = livePreviewState.roomName.takeIf { it.isNotBlank() && it != "待定教室" }
-            if (validRoom != null) "${livePreviewState.timeRange}  $validRoom" else livePreviewState.timeRange
-        } else {
-            "18:30-20:05  二教208"
-        }
-        val courseLine = if (isActiveLive && livePreviewState.fullCourseName.isNotBlank()) {
-            livePreviewState.fullCourseName
-        } else {
-            "无机及分析化学 · 第10-11节"
-        }
-        val statusText = when {
-            isActiveLive && livePreviewState.progressPercent > 0 ->
-                livePreviewState.fullMarqueeText.substringAfterLast("· ").ifBlank { "正在上课" }
-            isActiveLive -> "即将上课"
-            demoArrived -> "已到达教室 · 祝听课顺利"
-            demoStep == 0 -> "6分钟后上课"
-            demoStep == 1 -> "78分钟后下课"
-            else -> "36分钟后下课"
-        }
-        val progressRatio = when {
-            isActiveLive && livePreviewState.progressPercent > 0 ->
-                (livePreviewState.progressPercent / 100f).coerceIn(0f, 1f)
-            isActiveLive -> 0.04f
-            demoStep == 0 -> 0.08f
-            demoStep == 1 -> 0.28f
-            else -> 0.68f
-        }
-
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = if (visuals.isDark) Color(0xFF171B26) else Color(0xFF1F1D24),
-            border = BorderStroke(0.8.dp, previewAccent.copy(alpha = 0.24f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = headline,
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFF8FAFC),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (!isActiveLive) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color.White.copy(alpha = 0.1f)
-                            ) {
-                                Text(
-                                    text = "示例",
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = Color(0xFFCBD5E1),
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFF242A38),
-                        border = BorderStroke(0.6.dp, previewAccent.copy(alpha = 0.45f)),
-                        modifier = Modifier.size(26.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Box(
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF0F172A)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(previewAccent)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Text(
-                    text = courseLine,
-                    fontSize = 12.sp,
-                    color = Color(0xFFA6B0C0),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                val dotCount = 28
-                val litDots = if (progressRatio <= 0f) 0 else (progressRatio * dotCount).toInt().coerceIn(1, dotCount)
-                Canvas(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp)
-                        .height(10.dp)
-                ) {
-                    val radius = 2.6.dp.toPx()
-                    val startX = radius + 1f
-                    val usableW = (size.width - startX * 2f).coerceAtLeast(1f)
-                    val stepX = usableW / (dotCount - 1)
-                    val cy = size.height / 2f
-                    for (i in 0 until dotCount) {
-                        val cx = startX + i * stepX
-                        if (i < litDots) {
-                            if (i == litDots - 1) {
-                                drawCircle(
-                                    color = previewAccent.copy(alpha = 0.35f),
-                                    radius = radius * 1.55f,
-                                    center = Offset(cx, cy)
-                                )
-                            }
-                            drawCircle(
-                                color = previewAccent,
-                                radius = radius,
-                                center = Offset(cx, cy)
-                            )
-                        } else {
-                            drawCircle(
-                                color = Color.White.copy(alpha = 0.20f),
-                                radius = radius * 0.9f,
-                                center = Offset(cx, cy)
-                            )
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    AnimatedContent(
-                        targetState = statusText,
-                        transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(150)) },
-                        label = "DotCardStatusAnim"
-                    ) { label ->
-                        Text(
-                            text = label,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = previewAccent,
-                            maxLines = 1
-                        )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (demoArrived && !isActiveLive) {
-                            previewAccent.copy(alpha = 0.22f)
-                        } else {
-                            Color.White.copy(alpha = 0.13f)
-                        },
-                        border = BorderStroke(
-                            0.6.dp,
-                            if (demoArrived && !isActiveLive) previewAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.18f)
-                        ),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable {
-                                if (!isActiveLive) {
-                                    demoArrived = !demoArrived
-                                }
-                                onConfirmArrivalClick(isActiveLive)
-                            }
-                    ) {
-                        Text(
-                            text = if (demoArrived && !isActiveLive) "✓ 已确认" else "已到教室",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFFE2E8F0),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                        )
-                    }
-                }
-            }
-        }
-        return
-    }
-
-    val demoUnit = when (demoStep % 3) {
-        0 -> "高等数学"
-        1 -> "二教209"
-        else -> "6m上课"
-    }
-
-    val displayCapsuleText = if (livePreviewState.isActive && livePreviewState.islandCapsuleText.isNotBlank()) {
+    val isActiveLive = livePreviewState.isActive
+    val displayCapsuleText = if (isActiveLive && livePreviewState.islandCapsuleText.isNotBlank()) {
         livePreviewState.islandCapsuleText
     } else {
-        demoUnit
+        "12m B302"
     }
 
-    val cardHeadline = if (livePreviewState.isActive) {
+    val headline = if (isActiveLive) {
         val validRoom = livePreviewState.roomName.takeIf { it.isNotBlank() && it != "待定教室" }
         if (validRoom != null) "${livePreviewState.timeRange} · $validRoom" else livePreviewState.timeRange
     } else {
-        "18:30-20:05 · 二教208"
+        "18:30-20:05 · 博学楼 B302"
     }
 
-    val cardCourseSub = if (livePreviewState.isActive && livePreviewState.fullCourseName.isNotBlank()) {
+    val courseLine = if (isActiveLive && livePreviewState.fullCourseName.isNotBlank()) {
         livePreviewState.fullCourseName
     } else {
-        "无机及分析化学"
+        "无机及分析化学 · 第10-11节"
     }
 
-    val cardStatusBadge = if (livePreviewState.isActive && livePreviewState.capsuleRightValue.isNotBlank()) {
-        livePreviewState.capsuleRightValue
-    } else {
-        "6m上课"
+    val statusText = when {
+        isActiveLive && livePreviewState.cardStatusText.isNotBlank() -> livePreviewState.cardStatusText
+        isActiveLive && livePreviewState.progressPercent > 0 -> "正在上课"
+        isActiveLive -> "即将上课"
+        demoArrived -> "已到达教室 · 祝听课顺利"
+        else -> "12分钟后上课"
     }
+
+    val progressRatio = when {
+        isActiveLive -> (livePreviewState.progressPercent / 100f).coerceIn(0f, 1f)
+        else -> 0.24f
+    }
+
+    val capsuleGlowColor = if (isActiveLive) previewAccent else Color(0xFF7189FF)
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         color = if (visuals.isDark) Color(0xFF171B26) else Color(0xFF1F1D24),
         border = BorderStroke(0.8.dp, previewAccent.copy(alpha = 0.24f)),
         modifier = Modifier.fillMaxWidth()
@@ -1764,304 +1328,246 @@ private fun NotificationIslandCarouselPreviewCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
+            // 上方区域：顶部状态栏静态实况胶囊（常驻居中展示，不轮播不滚屏）
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (livePreviewState.isActive) previewAccent else Color.White.copy(alpha = 0.45f))
+                    Text(
+                        text = "顶部状态栏 · 静态实况胶囊",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF94A3B8)
                     )
                     Text(
-                        text = if (livePreviewState.isActive) "状态栏胶囊已挂载" else "顶部状态栏胶囊示例",
-                        fontSize = 11.sp,
+                        text = if (isActiveLive) "实况运行中" else "静态常驻示例",
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (livePreviewState.isActive) previewAccent else Color(0xFFCBD5E1)
+                        color = if (isActiveLive) previewAccent else Color(0xFFCBD5E1)
                     )
                 }
 
-                Text(
-                    text = if (isExpanded) "收起详情" else "展开详情",
-                    fontSize = 11.sp,
-                    color = previewAccent,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { isExpanded = !isExpanded }
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                )
-            }
-
-            val pillInteractionSource = remember { MutableInteractionSource() }
-            val isPillPressed by pillInteractionSource.collectIsPressedAsState()
-            val pillScale by animateFloatAsState(
-                targetValue = if (isPillPressed) 0.95f else 1f,
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = 600f),
-                label = "IslandPillScale"
-            )
-
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color(0xFF0A0E17),
-                border = BorderStroke(1.dp, previewAccent.copy(alpha = 0.65f)),
-                modifier = Modifier
-                    .width(156.dp)
-                    .height(32.dp)
-                    .graphicsLayer {
-                        scaleX = pillScale
-                        scaleY = pillScale
-                    }
-                    .clickable(
-                        interactionSource = pillInteractionSource,
-                        indication = null,
-                        onClick = { isExpanded = !isExpanded }
-                    )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(previewAccent)
-                    )
-
-                    Box(
-                        modifier = Modifier.weight(1f),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AnimatedContent(
-                            targetState = displayCapsuleText,
-                            transitionSpec = {
-                                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
-                            },
-                            label = "CapsuleUnitSwitch"
-                        ) { unitText ->
-                            Text(
-                                text = unitText,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = if (isExpanded) "▴" else "▾",
-                        fontSize = 10.sp,
-                        color = Color.White.copy(alpha = 0.55f)
-                    )
-                }
-            }
-
-            AnimatedVisibility(
-                visible = isExpanded,
-                enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 500f)) + fadeIn(tween(150)),
-                exit = shrinkVertically(tween(140)) + fadeOut(tween(110))
-            ) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF0F172A),
-                    border = BorderStroke(0.8.dp, previewAccent.copy(alpha = 0.35f)),
+                    shape = CircleShape,
+                    color = Color(0xFF07090E),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp)
+                        .wrapContentWidth()
+                        .height(36.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = cardHeadline,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1
+                        Canvas(modifier = Modifier.size(16.dp)) {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        capsuleGlowColor.copy(alpha = 0.42f),
+                                        Color.Transparent
+                                    ),
+                                    center = center,
+                                    radius = 8.dp.toPx()
+                                ),
+                                radius = 8.dp.toPx(),
+                                center = center
                             )
-                            Text(
-                                text = cardStatusBadge,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = previewAccent
+                            drawCircle(
+                                color = capsuleGlowColor,
+                                radius = 3.6.dp.toPx(),
+                                center = center
                             )
                         }
+
                         Text(
-                            text = cardCourseSub,
-                            fontSize = 11.sp,
-                            color = Color.White.copy(alpha = 0.78f),
+                            text = displayCapsuleText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFDCE4FF),
                             maxLines = 1
                         )
-                        LinearProgressIndicator(
-                            progress = { if (livePreviewState.isActive) livePreviewState.progressPercent / 100f else 0.28f },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp)),
-                            color = previewAccent,
-                            trackColor = Color.White.copy(alpha = 0.15f)
-                        )
                     }
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun UiStyleOptionCard(
-    style: UiStyle,
-    isSelected: Boolean,
-    badgeText: String,
-    title: String,
-    description: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val visuals = LocalClassTrackVisuals.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 0.75f, stiffness = 600f),
-        label = "UiStyleCardScale"
-    )
-
-    val accentColor = MaterialTheme.colorScheme.primary
-    val borderStroke = if (isSelected) {
-        BorderStroke(1.5.dp, accentColor)
-    } else {
-        BorderStroke(0.7.dp, visuals.cardBorderColor.copy(alpha = 0.6f))
-    }
-
-    val containerBg = if (isSelected) {
-        accentColor.copy(alpha = if (visuals.isDark) 0.14f else 0.08f)
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-    }
-
-    Surface(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            ),
-        shape = RoundedCornerShape(14.dp),
-        color = containerBg,
-        border = borderStroke
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            // 下方区域：下拉通知栏 / 锁屏同步展开的课程实况进度卡片
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color(0xFF0F172A),
+                border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.10f)),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = badgeText,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    color = if (isSelected) accentColor else visuals.mutedTextColor
-                )
-
-                Box(
+                Column(
                     modifier = Modifier
-                        .size(14.dp)
-                        .clip(CircleShape)
-                        .border(
-                            width = 1.2.dp,
-                            color = if (isSelected) accentColor else visuals.mutedTextColor.copy(alpha = 0.5f),
-                            shape = CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    if (isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(accentColor)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = headline,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFF8FAFC),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (!isActiveLive) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color.White.copy(alpha = 0.1f)
+                                ) {
+                                    Text(
+                                        text = "示例",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color(0xFFCBD5E1),
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFF242A38),
+                            border = BorderStroke(0.6.dp, previewAccent.copy(alpha = 0.45f)),
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(16.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF0F172A)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(previewAccent)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = courseLine,
+                        fontSize = 12.sp,
+                        color = Color(0xFFA6B0C0),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    val dotCount = 28
+                    val litDots = if (progressRatio <= 0f) 0 else (progressRatio * dotCount).toInt().coerceIn(1, dotCount)
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp)
+                            .height(10.dp)
+                    ) {
+                        val radius = 2.6.dp.toPx()
+                        val startX = radius + 1f
+                        val usableW = (size.width - startX * 2f).coerceAtLeast(1f)
+                        val stepX = usableW / (dotCount - 1)
+                        val cy = size.height / 2f
+                        for (i in 0 until dotCount) {
+                            val cx = startX + i * stepX
+                            if (i < litDots) {
+                                if (i == litDots - 1) {
+                                    drawCircle(
+                                        color = previewAccent.copy(alpha = 0.35f),
+                                        radius = radius * 1.55f,
+                                        center = Offset(cx, cy)
+                                    )
+                                }
+                                drawCircle(
+                                    color = previewAccent,
+                                    radius = radius,
+                                    center = Offset(cx, cy)
+                                )
+                            } else {
+                                drawCircle(
+                                    color = Color.White.copy(alpha = 0.20f),
+                                    radius = radius * 0.9f,
+                                    center = Offset(cx, cy)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = statusText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = previewAccent,
+                            maxLines = 1
                         )
+
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (demoArrived && !isActiveLive) {
+                                previewAccent.copy(alpha = 0.22f)
+                            } else {
+                                Color.White.copy(alpha = 0.13f)
+                            },
+                            border = BorderStroke(
+                                0.6.dp,
+                                if (demoArrived && !isActiveLive) previewAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.18f)
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    if (!isActiveLive) {
+                                        demoArrived = !demoArrived
+                                    }
+                                    onConfirmArrivalClick(isActiveLive)
+                                }
+                        ) {
+                            Text(
+                                text = if (demoArrived && !isActiveLive) "✓ 已确认" else "已到教室",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFE2E8F0),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
                     }
                 }
             }
-
-            // 极简风格微缩示意图（一眼分辨纯色网格 vs 光学玻璃）
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                val sampleTint = if (style == UiStyle.GLASS) {
-                    accentColor.copy(alpha = 0.28f)
-                } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(if (style == UiStyle.GLASS) 5.dp else 2.dp))
-                        .background(sampleTint)
-                )
-                Box(
-                    modifier = Modifier
-                        .width(22.dp)
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(if (style == UiStyle.GLASS) 5.dp else 2.dp))
-                        .background(accentColor.copy(alpha = if (style == UiStyle.GLASS) 0.55f else 0.72f))
-                )
-            }
-
-            Text(
-                text = title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
-
-            Text(
-                text = description,
-                fontSize = 10.5.sp,
-                color = visuals.mutedTextColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
@@ -2069,8 +1575,7 @@ private fun UiStyleOptionCard(
 internal data class OemGuidance(
     val osDisplayLabel: String,
     val batteryTip: String,
-    val autoStartTip: String,
-    val watchCompanionTip: String
+    val autoStartTip: String
 )
 
 internal fun resolveOemGuidance(
@@ -2091,32 +1596,27 @@ internal fun resolveOemGuidance(
         isOplus -> OemGuidance(
             osDisplayLabel = "ColorOS · OPPO / 一加",
             batteryTip = "防止系统后台冻结休眠",
-            autoStartTip = "在「手机管家」允许课轨自启动",
-            watchCompanionTip = "请在「欢太健康」或手表通知设置中勾选「课轨」"
+            autoStartTip = "在「手机管家」允许课轨自启动"
         )
         isXiaomi -> OemGuidance(
             osDisplayLabel = "HyperOS · 小米 / Redmi",
             batteryTip = "建议将省电策略设为无限制",
-            autoStartTip = "在「手机管家」开启课轨自启动",
-            watchCompanionTip = "请在「小米运动健康」消息通知中勾选「课轨」"
+            autoStartTip = "在「手机管家」开启课轨自启动"
         )
         isVivo -> OemGuidance(
             osDisplayLabel = "OriginOS · vivo / iQOO",
             batteryTip = "允许后台高耗电防清理",
-            autoStartTip = "在「i 管家」开启课轨自启动",
-            watchCompanionTip = "请在「vivo 健康」消息通知中勾选「课轨」"
+            autoStartTip = "在「i 管家」开启课轨自启动"
         )
         isHonorOrHuawei -> OemGuidance(
             osDisplayLabel = "MagicOS / 华为",
             batteryTip = "应用启动管理建议设为允许后台",
-            autoStartTip = "在「手机管家」允许课轨自启动",
-            watchCompanionTip = "请在「运动健康」消息通知中勾选「课轨」"
+            autoStartTip = "在「手机管家」允许课轨自启动"
         )
         else -> OemGuidance(
             osDisplayLabel = "Android 设备",
             batteryTip = "防止省电模式休眠后台闹钟",
-            autoStartTip = "请在系统应用设置中允许后台运行",
-            watchCompanionTip = "请在手表 / Wear OS 配套应用通知中勾选「课轨」"
+            autoStartTip = "请在系统应用设置中允许后台运行"
         )
     }
 }

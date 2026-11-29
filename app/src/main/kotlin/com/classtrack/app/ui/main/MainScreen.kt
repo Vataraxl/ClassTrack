@@ -116,7 +116,6 @@ fun MainScreen(
     val showThemeCabinetSheet by viewModel.showThemeCabinetSheet.collectAsStateWithLifecycle()
     val editingCourse by viewModel.editingCourse.collectAsStateWithLifecycle()
     val fluidCloudEnabled by viewModel.fluidCloudEnabled.collectAsStateWithLifecycle()
-    val watchBridgeEnabled by viewModel.watchBridgeEnabled.collectAsStateWithLifecycle()
     val leadMinutes by viewModel.leadMinutes.collectAsStateWithLifecycle()
     val notificationCardStyle by viewModel.notificationCardStyle.collectAsStateWithLifecycle()
     val alarmClockPriorityEnabled by viewModel.alarmClockPriorityEnabled.collectAsStateWithLifecycle()
@@ -318,11 +317,15 @@ fun MainScreen(
                                         MainTab.THEME_STUDIO -> {
                                             ThemeStudioSection(
                                                 currentTheme = artistTheme,
+                                                uiStyle = uiStyle,
                                                 customThemeConfig = customThemeConfig,
                                                 customThemes = customThemes,
                                                 onSelectTheme = { viewModel.setArtistTheme(it) },
+                                                onSelectUiStyle = { viewModel.setUiStyle(it) },
                                                 onSelectCustomTheme = { viewModel.selectCustomTheme(it) },
                                                 onDeleteCustomTheme = { viewModel.deleteCustomTheme(it) },
+                                                onUpdateCustomTheme = { viewModel.updateCustomTheme(it) },
+                                                onExportCustomThemeToken = { viewModel.exportCustomThemeShareToken(it) },
                                                 onImportThemeJson = { viewModel.importThemeFromJson(it) },
                                                 onBuildDeepSeekThemePrompt = { viewModel.buildDeepSeekThemePrompt(it) },
                                                 onOpenThemeCabinet = { viewModel.openThemeCabinetSheet() },
@@ -332,18 +335,15 @@ fun MainScreen(
 
                                         MainTab.SETTINGS -> {
                                             SettingsSection(
-                                                uiStyle = uiStyle,
                                                 currentWeek = currentWeek,
                                                 totalWeeks = totalWeeks,
                                                 maxSections = maxSections,
                                                 timeSlots = timeSlots,
                                                 fluidCloudEnabled = fluidCloudEnabled,
-                                                watchBridgeEnabled = watchBridgeEnabled,
                                                 leadMinutes = leadMinutes,
                                                 notificationCardStyle = notificationCardStyle,
                                                 alarmClockPriorityEnabled = alarmClockPriorityEnabled,
                                                 nextReminderInfo = nextReminderInfo,
-                                                onSelectUiStyle = { viewModel.setUiStyle(it) },
                                                 onChangeCurrentWeek = { viewModel.setActualCurrentWeek(it) },
                                                 onChangeTotalWeeks = { viewModel.setTotalWeeks(it) },
                                                 onChangeMaxSections = { viewModel.setMaxSections(it) },
@@ -353,12 +353,10 @@ fun MainScreen(
                                                 onUpdateAllTimeSlots = { viewModel.updateTimeSlots(it) },
                                                 onResetTimeSlots = { viewModel.resetTimeSlotsToDefault() },
                                                 onToggleFluidCloud = { viewModel.setFluidCloudEnabled(it) },
-                                                onToggleWatchBridge = { viewModel.setWatchBridgeEnabled(it) },
                                                 onChangeLeadMinutes = { viewModel.setLeadMinutes(it) },
                                                 onSelectNotificationCardStyle = { viewModel.setNotificationCardStyle(it) },
                                                 onToggleAlarmClockPriority = { viewModel.setAlarmClockPriorityEnabled(it) },
                                                 onTriggerFluidCloudPreview = handleTriggerFluidCloud,
-                                                onTestWatchBridge = { viewModel.testWatchBridge(context) },
                                                 onRefreshAutomaticAlarms = { viewModel.refreshAutomaticAlarms(context) },
                                                 onShowMessage = { viewModel.showMessage(it) }
                                             )
@@ -373,6 +371,7 @@ fun MainScreen(
                 if (showCourseDialog && editingCourse != null) {
                     CourseEditDialog(
                         initialCourse = editingCourse!!,
+                        maxSections = maxSections,
                         onDismiss = { viewModel.dismissCourseDialog() },
                         onSave = { viewModel.saveCourse(it) },
                         onDelete = { viewModel.deleteCourse(it) }
@@ -592,9 +591,9 @@ private fun ClassTrackMinimalTopBar(
                 ) {
                     Text(
                         text = when (activeTab) {
-                            MainTab.IMPORT_CENTER -> "导入与备份"
-                            MainTab.THEME_STUDIO -> "主题工作台"
-                            MainTab.SETTINGS -> "系统设置"
+                            MainTab.IMPORT_CENTER -> "导课与备份"
+                            MainTab.THEME_STUDIO -> "主题"
+                            MainTab.SETTINGS -> "设置"
                             else -> activeTab.title
                         },
                         fontSize = 20.sp,

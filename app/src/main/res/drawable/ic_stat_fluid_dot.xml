@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="#FFFFFF">
+    <!-- 外层半透明柔光光晕圆 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.28"
+        android:pathData="M12,2.5a9.5,9.5 0 1,0 0,19a9.5,9.5 0 1,0 0,-19z" />
+    <!-- 内层实心高亮圆点 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,6.8a5.2,5.2 0 1,0 0,10.4a5.2,5.2 0 1,0 0,-10.4z" />
+</vector>

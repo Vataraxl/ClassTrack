@@ -19,6 +19,7 @@ import com.classtrack.app.system.CourseAlarmScheduler
 import com.classtrack.app.system.CourseAlarmWatchdogJobService
 import com.classtrack.app.system.LiveCapsuleOsFamily
 import com.classtrack.app.widget.ClassTrackWidgetProvider
+import com.classtrack.app.widget.WidgetRefreshDispatcher
 import java.time.LocalDateTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -60,7 +61,6 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     val timeSlots: StateFlow<List<TimeSlot>> = repository.timeSlots
     val currentLyric: StateFlow<LyricQuote> = repository.currentLyric
     val fluidCloudEnabled: StateFlow<Boolean> = repository.fluidCloudEnabled
-    val watchBridgeEnabled: StateFlow<Boolean> = repository.watchBridgeEnabled
     val leadMinutes: StateFlow<Int> = repository.leadMinutes
     val notificationCardStyle: StateFlow<NotificationCardStyle> = repository.notificationCardStyle
     val alarmClockPriorityEnabled: StateFlow<Boolean> = repository.alarmClockPriorityEnabled
@@ -79,7 +79,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             toStyle = newStyle,
             timestamp = System.currentTimeMillis()
         )
-        _toastMessage.value = "已切换为【${newStyle.displayName}】风格"
+        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        _toastMessage.value = "已切换为${newStyle.displayName}风格"
     }
 
     fun clearUiStyleTransition() {
@@ -129,7 +130,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         } else {
             theme.displayName
         }
-        _toastMessage.value = "已切换至主题：【$name】"
+        _toastMessage.value = "已切换主题：$name"
     }
 
     fun cycleArtistTheme() {
@@ -158,14 +159,24 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     fun selectCustomTheme(id: String) {
         repository.selectCustomTheme(id)
         ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-        _toastMessage.value = "已切换至自定义主题：【${customThemeConfig.value.themeName}】"
+        _toastMessage.value = "已切换主题：${customThemeConfig.value.themeName}"
     }
 
     fun deleteCustomTheme(id: String) {
         val targetName = customThemes.value.firstOrNull { it.id == id }?.themeName ?: "自定义主题"
         repository.deleteCustomTheme(id)
         ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-        _toastMessage.value = "已删除主题：【$targetName】"
+        _toastMessage.value = "已删除主题：$targetName"
+    }
+
+    fun updateCustomTheme(updated: CustomThemeConfig) {
+        repository.updateCustomTheme(updated)
+        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        _toastMessage.value = "已保存主题修改：${updated.themeName}"
+    }
+
+    fun exportCustomThemeShareToken(config: CustomThemeConfig): String {
+        return CourseImporter.exportThemeShareToken(config)
     }
 
     fun selectPortal(portalId: String) {
@@ -178,11 +189,11 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             onSuccess = { cfg ->
                 val created = repository.addCustomTheme(cfg)
                 ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-                _toastMessage.value = "已新建并启用主题：【${created.themeName}】"
+                _toastMessage.value = "已启用主题：${created.themeName}"
                 true
             },
-            onFailure = { e ->
-                _toastMessage.value = "主题 JSON 解析失败：${e.message?.take(80)}"
+            onFailure = {
+                _toastMessage.value = "未识别到有效的主题内容，请确认已完整复制 AI 回复的代码或主题口令"
                 false
             }
         )
@@ -241,25 +252,30 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         if (_viewingWeek.value > repository.totalWeeks.value) {
             _viewingWeek.value = repository.totalWeeks.value
         }
+        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
     }
 
     fun setMaxSections(count: Int) {
         repository.setMaxSections(count)
+        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
         _toastMessage.value = "每日课程总节数已设为 ${repository.maxSections.value} 节"
     }
 
     fun updateSingleTimeSlot(section: Int, startTime: String, endTime: String) {
         repository.updateSingleTimeSlot(section, startTime, endTime)
+        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
         _toastMessage.value = "已更新第 $section 节时间：$startTime - $endTime"
     }
 
     fun updateTimeSlots(slots: List<TimeSlot>) {
         repository.updateAllTimeSlots(slots, maxSections.value)
+        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
         _toastMessage.value = "已更新作息时间表"
     }
 
     fun resetTimeSlotsToDefault() {
         repository.resetTimeSlotsToDefault()
+        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
         _toastMessage.value = "已恢复默认 12 节作息时间"
     }
 
@@ -324,10 +340,18 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun importScheduleFromText(rawText: String): CourseImporter.ImportResult {
-        // 如果检测到用户粘贴的是主题 JSON（含 backgroundHex 且不含 courses），自动应用为主题
-        if (rawText.contains("\"backgroundHex\"") && !rawText.contains("\"courses\"")) {
-            importThemeFromJson(rawText)
-            return CourseImporter.ImportResult(true, "自定义主题 JSON", emptyList(), "已识别并应用自定义主题 JSON")
+        // 如果检测到用户粘贴的是主题口令或主题 JSON，自动识别并应用为主题
+        val isThemeToken = rawText.contains(CourseImporter.THEME_SHARE_PREFIX)
+        val isThemeJson = (rawText.contains("\"backgroundHex\"") || rawText.contains("\"primaryHex\"")) &&
+            !rawText.contains("\"courses\"")
+        if (isThemeToken || isThemeJson) {
+            val ok = importThemeFromJson(rawText)
+            return CourseImporter.ImportResult(
+                success = ok,
+                sourceType = "自定义主题",
+                emptyList(),
+                if (ok) "已识别并应用主题" else "主题解析失败，请检查内容是否完整"
+            )
         }
         val result = CourseImporter.parseAuto(rawText)
         if (result.success && result.courses.isNotEmpty()) {
@@ -373,7 +397,9 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         if (!enabled) {
             ColorOsFluidCloudHelper.cancelFluidCloudNotification(getApplication())
             CourseAlarmScheduler.cancelLiveTick(getApplication())
-            CourseAlarmWatchdogJobService.cancel(getApplication())
+            if (!WidgetRefreshDispatcher.hasAnyActiveWidgets(getApplication())) {
+                CourseAlarmWatchdogJobService.cancel(getApplication())
+            }
         } else {
             CourseAlarmWatchdogJobService.ensureScheduled(getApplication())
         }
@@ -384,10 +410,6 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                 isSilentUpdate = true
             )
         }
-    }
-
-    fun setWatchBridgeEnabled(enabled: Boolean) {
-        repository.setWatchBridgeEnabled(enabled)
     }
 
     fun setLeadMinutes(minutes: Int) {
@@ -401,7 +423,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setNotificationCardStyle(style: NotificationCardStyle) {
         repository.setNotificationCardStyle(style)
-        _toastMessage.value = "已切换通知样式：【${style.displayName}】"
+        _toastMessage.value = "已切换通知样式：${style.displayName}"
         if (ColorOsFluidCloudHelper.islandPreviewState.value.isActive) {
             triggerFluidCloudLivePreview(getApplication())
         }
@@ -414,11 +436,6 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         } else {
             "已切换为标准定时提醒模式"
         }
-    }
-
-    fun testWatchBridge(context: Context) {
-        ColorOsFluidCloudHelper.sendWatchTestNotification(context)
-        _toastMessage.value = "已向配对手表 / 手环发送测试提醒与振动"
     }
 
     fun refreshAutomaticAlarms(context: Context) {
@@ -448,7 +465,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             )
             _toastMessage.value = if (diag == null) {
                 "请先开启流体云提醒总开关"
-            } else if (diag.cardStyle == NotificationCardStyle.LIVE_CAPSULE && !diag.canPostPromoted) {
+            } else if (!diag.canPostPromoted) {
                 "已推送实况通知；如需顶栏胶囊收缩请开启实况权限"
             } else {
                 diag.statusSummary
@@ -486,19 +503,18 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                     minutesUntilStartOrEnd = previewTrack.minutesUntilStartOrEnd.takeIf { it > 0 } ?: 12
                 ),
                 artistTheme = artistTheme.value,
-                watchBridgeEnabled = watchBridgeEnabled.value,
                 preferredOsFamily = preferredOsFamily,
                 cardStyle = notificationCardStyle.value,
                 isSilentUpdate = false,
                 startLiveUpdates = false
             )
-            _toastMessage.value = if (diag.cardStyle == NotificationCardStyle.LIVE_CAPSULE && !diag.canPostPromoted) {
-                "示范预览已发（如需顶栏胶囊，请点击下方通知权限开关）"
+            _toastMessage.value = if (!diag.canPostPromoted) {
+                "已发送提醒预览（如需顶栏胶囊，请开启实况通知权限）"
             } else {
-                "非上课时段示范预览：${diag.statusSummary}"
+                "已发送提醒预览：${previewTrack.course.name}"
             }
         } catch (_: Exception) {
-            _toastMessage.value = "示范预览已唤起: ${previewTrack.course.name}"
+            _toastMessage.value = "已发送提醒预览：${previewTrack.course.name}"
         }
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -27,12 +28,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -77,14 +82,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.FileProvider
 import com.classtrack.app.data.CourseImporter
 import com.classtrack.app.data.DataRepository
+import com.classtrack.app.data.ThemePaletteGenerator
 import com.classtrack.app.data.model.ArtistTheme
+import com.classtrack.app.data.model.CustomLyricItem
 import com.classtrack.app.data.model.CustomThemeConfig
 import com.classtrack.app.data.model.DefaultPresets
 import com.classtrack.app.data.model.MusicGenre
 import com.classtrack.app.data.model.TimeSlot
+import com.classtrack.app.data.model.UiStyle
 import com.classtrack.app.system.ColorOsFluidCloudHelper
 import com.classtrack.app.system.LiveCapsuleOsFamily
 import com.classtrack.app.ui.theme.ClassTrackCard
@@ -95,7 +102,6 @@ import com.classtrack.app.ui.theme.ZtmySecondary
 import com.classtrack.app.ui.theme.ZtmyTertiary
 import com.classtrack.app.ui.theme.parseHexColor
 import com.classtrack.app.ui.theme.themePreviewSwatches
-import java.io.File
 
 @Composable
 fun ImportCenterSection(
@@ -378,7 +384,7 @@ fun ImportCenterSection(
                     contentPadding = PaddingValues(vertical = 10.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("打开内置导课浏览器", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("打开教务导课浏览器", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -398,7 +404,7 @@ fun ImportCenterSection(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "支持导入课表 JSON 文件、分享口令，或将格式模板发给 DeepSeek 等 AI 整理后直接导入。",
+                    text = "支持导入课表备份文件、分享口令，或复制模板发给 AI 助手（DeepSeek、豆包、Kimi 等）整理后导入。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = visuals.mutedTextColor
                 )
@@ -446,7 +452,7 @@ fun ImportCenterSection(
                             val clipboard =
                                 context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("DeepSeekSchedulePrompt", prompt))
-                            onShowMessage("已复制 AI 导课模板，可发送给 DeepSeek 转换课表")
+                            onShowMessage("已复制 AI 导课模板，可发给任意 AI 助手整理课表")
                         },
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
@@ -561,86 +567,33 @@ fun ImportCenterSection(
 }
 
 /**
- * 将「空值主题 JSON 模板文件 (`classtrack_theme_template.json`)」+ 字段规范提示词通过 FileProvider 分享至 DeepSeek
+ * 将包含用户所填主题灵感的纯文本提示词写入剪贴板，并调起系统分享面板发送给任意 AI 助手
  */
-private fun shareEmptyThemeTemplateToDeepSeek(
+private fun shareThemePromptAsPlainText(
     context: Context,
-    styleDescription: String,
-    buildPrompt: (String) -> String,
+    promptText: String,
     onShowMessage: (String) -> Unit
 ) {
-    val promptText = buildPrompt(styleDescription)
-    val emptyTemplateJson = CourseImporter.buildEmptyThemeTemplateJson()
-
-    // 1. 将字段规范提示词写入剪贴板
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    clipboard.setPrimaryClip(ClipData.newPlainText("DeepSeekThemePrompt", promptText))
+    clipboard.setPrimaryClip(ClipData.newPlainText("ClassTrackThemePrompt", promptText))
 
-    // 2. 在缓存目录生成空值 JSON 模板文件
-    val sharedDir = File(context.cacheDir, "shared_templates").apply { mkdirs() }
-    val templateFile = File(sharedDir, "classtrack_theme_template.json")
-    templateFile.writeText(emptyTemplateJson, Charsets.UTF_8)
-
-    val fileUri = FileProvider.getUriForFile(
-        context,
-        "${context.packageName}.fileprovider",
-        templateFile
-    )
-
-    // 3. 构造包含 JSON 模板文件与文本提示词的 Intent
-    val baseSendIntent = Intent(Intent.ACTION_SEND).apply {
-        type = "application/json"
-        putExtra(Intent.EXTRA_STREAM, fileUri)
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, promptText)
-        putExtra(Intent.EXTRA_SUBJECT, "课轨主题配置模板.json")
-        clipData = ClipData.newRawUri("classtrack_theme_template.json", fileUri)
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
-    val deepSeekSendIntent = Intent(baseSendIntent).apply {
-        setPackage("com.deepseek.chat")
-    }
-
-    val pm = context.packageManager
-    val launchedDirectShare = runCatching {
-        if (deepSeekSendIntent.resolveActivity(pm) != null) {
-            context.startActivity(deepSeekSendIntent)
-            onShowMessage("已打开 DeepSeek，提示词已复制到剪贴板")
-            true
-        } else {
-            false
+    runCatching {
+        val chooser = Intent.createChooser(
+            sendIntent,
+            "选择 AI 助手发送提示词（已同步复制到剪贴板）"
+        ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-    }.getOrDefault(false)
-
-    if (!launchedDirectShare) {
-        val wildcardDeepSeekIntent = Intent(baseSendIntent).apply {
-            type = "*/*"
-            setPackage("com.deepseek.chat")
-        }
-        val launchedWildcard = runCatching {
-            if (wildcardDeepSeekIntent.resolveActivity(pm) != null) {
-                context.startActivity(wildcardDeepSeekIntent)
-                onShowMessage("已打开 DeepSeek，提示词已复制到剪贴板")
-                true
-            } else {
-                false
-            }
-        }.getOrDefault(false)
-
-        if (!launchedWildcard) {
-            runCatching {
-                val chooser = Intent.createChooser(
-                    baseSendIntent,
-                    "选择 AI 助手应用（提示词已同步复制）"
-                ).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(chooser)
-                onShowMessage("模板文件已生成，请选择应用发送")
-            }.onFailure {
-                onShowMessage("提示词与模板内容已复制到剪贴板")
-            }
-        }
+        context.startActivity(chooser)
+        onShowMessage("已复制提示词，请选择 AI 助手发送")
+    }.onFailure {
+        onShowMessage("已复制提示词，请打开任意 AI 助手粘贴发送")
     }
 }
 
@@ -925,7 +878,10 @@ private fun CustomAlbumThemeCard(
     item: CustomThemeConfig,
     isSelected: Boolean,
     canDelete: Boolean,
+    showManageActions: Boolean = true,
     onSelect: () -> Unit,
+    onEdit: () -> Unit = {},
+    onShare: () -> Unit = {},
     onDelete: () -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
@@ -964,90 +920,122 @@ private fun CustomAlbumThemeCard(
         isHighlighted = isSelected,
         onClick = onSelect
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 11.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(11.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                VinylRecordDisc(
-                    primaryColor = primaryColor,
-                    secondaryColor = secondaryColor,
-                    size = 40.dp,
-                    spinning = isSelected
-                )
-
-                Column(
+                Row(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    VinylRecordDisc(
+                        primaryColor = primaryColor,
+                        secondaryColor = secondaryColor,
+                        size = 40.dp,
+                        spinning = isSelected
+                    )
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = primaryColor.copy(alpha = 0.16f)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = primaryColor.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = "自定义",
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = primaryColor,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                )
+                            }
                             Text(
-                                text = "自定义",
-                                fontSize = 9.5.sp,
+                                text = if (item.artistName.isNotBlank()) {
+                                    "${item.themeName} · ${item.artistName}"
+                                } else {
+                                    item.themeName
+                                },
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = primaryColor,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Text(
-                            text = if (item.artistName.isNotBlank()) {
-                                "${item.themeName} · ${item.artistName}"
-                            } else {
-                                item.themeName
+                            text = item.subtitle.ifBlank {
+                                "${if (item.isDark) "深色" else "浅色"} · 圆角 ${item.cardCornerDp}dp · ${item.fontStyle}"
                             },
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 11.sp,
+                            color = visuals.mutedTextColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = item.subtitle.ifBlank {
-                            "${if (item.isDark) "深色" else "浅色"} · 圆角 ${item.cardCornerDp}dp · ${item.fontStyle}"
-                        },
-                        fontSize = 11.sp,
-                        color = visuals.mutedTextColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    swatches.forEach { c ->
+                        Box(
+                            modifier = Modifier
+                                .size(15.dp)
+                                .clip(CircleShape)
+                                .background(c)
+                                .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                        )
+                    }
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                swatches.forEach { c ->
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(c)
-                            .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
-                    )
-                }
-                if (canDelete) {
-                    TextButton(
-                        onClick = onDelete,
-                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                        modifier = Modifier.height(28.dp)
-                    ) {
-                        Text("删除", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+            if (showManageActions || canDelete) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (showManageActions) {
+                        TextButton(
+                            onClick = onShare,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.height(26.dp)
+                        ) {
+                            Text("分享", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                        TextButton(
+                            onClick = onEdit,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.height(26.dp)
+                        ) {
+                            Text("编辑", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                    if (canDelete) {
+                        TextButton(
+                            onClick = onDelete,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.height(26.dp)
+                        ) {
+                            Text("删除", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                        }
                     }
                 }
             }
@@ -1097,7 +1085,7 @@ fun VinylThemeCabinetBottomSheet(
         currentTheme.artistName
     }
     val activeSubtitle = if (currentTheme == ArtistTheme.CUSTOM_JSON) {
-        customThemeConfig.subtitle.ifBlank { "自定义专辑配色方案" }
+        customThemeConfig.subtitle.ifBlank { "自定义配色方案" }
     } else {
         currentTheme.subtitle
     }
@@ -1151,7 +1139,7 @@ fun VinylThemeCabinetBottomSheet(
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                             ) {
                                 Text(
-                                    text = "NOW SPINNING · ${currentTheme.genre.displayName}",
+                                    text = "当前使用 · ${currentTheme.genre.displayName}",
                                     fontSize = 9.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary,
@@ -1204,7 +1192,7 @@ fun VinylThemeCabinetBottomSheet(
                 if (showCustomSection && customThemes.isNotEmpty()) {
                     if (filteredBuiltIn.isNotEmpty()) {
                         Text(
-                            text = "自定义专辑主题",
+                            text = "我的自定义主题",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = visuals.mutedTextColor,
@@ -1214,7 +1202,7 @@ fun VinylThemeCabinetBottomSheet(
                     customThemes.forEach { item ->
                         val isSelected = currentTheme == ArtistTheme.CUSTOM_JSON && customThemeConfig.id == item.id
                         val canDelete = customThemes.size > 1 || item.id != DataRepository.SAMPLE_CUSTOM_THEME_ID
-                        CustomAlbumThemeCard(
+                        BuiltInOrCustomQuickRow(
                             item = item,
                             isSelected = isSelected,
                             canDelete = canDelete,
@@ -1225,7 +1213,7 @@ fun VinylThemeCabinetBottomSheet(
                 }
             }
 
-            // 4. 底部操作栏：前往主题工作台定制 / 关闭抽屉
+            // 4. 底部操作栏：前往主题页定制 / 关闭抽屉
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1237,13 +1225,13 @@ fun VinylThemeCabinetBottomSheet(
                     },
                     modifier = Modifier.weight(1.3f)
                 ) {
-                    Text("AI 定制 / 导入新专辑", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("AI 定制 / 导入主题", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Button(
                     onClick = onDismiss,
                     modifier = Modifier.weight(0.9f)
                 ) {
-                    Text("完成选碟", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("完成", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1251,13 +1239,44 @@ fun VinylThemeCabinetBottomSheet(
 }
 
 @Composable
+private fun BuiltInOrCustomQuickRow(
+    item: CustomThemeConfig,
+    isSelected: Boolean,
+    canDelete: Boolean,
+    onSelect: () -> Unit,
+    onDelete: () -> Unit
+) {
+    CustomAlbumThemeCard(
+        item = item,
+        isSelected = isSelected,
+        canDelete = canDelete,
+        showManageActions = false,
+        onSelect = onSelect,
+        onDelete = onDelete
+    )
+}
+
+private val QuickStyleSuggestions = listOf(
+    "坂本龙一 · 极简黑白",
+    "夏日海盐 · 清爽浅蓝",
+    "抹茶奶油 · 护眼浅绿",
+    "王家卫 · 复古霓虹",
+    "落日胶片 · 温暖赤陶",
+    "星夜薰衣草 · 柔和深紫"
+)
+
+@Composable
 fun ThemeStudioSection(
     currentTheme: ArtistTheme,
+    uiStyle: UiStyle = UiStyle.CLASSIC,
     customThemeConfig: CustomThemeConfig,
     customThemes: List<CustomThemeConfig>,
     onSelectTheme: (ArtistTheme) -> Unit,
+    onSelectUiStyle: (UiStyle) -> Unit = {},
     onSelectCustomTheme: (String) -> Unit,
     onDeleteCustomTheme: (String) -> Unit,
+    onUpdateCustomTheme: (CustomThemeConfig) -> Unit = {},
+    onExportCustomThemeToken: (CustomThemeConfig) -> String = { CourseImporter.exportThemeShareToken(it) },
     onImportThemeJson: (String) -> Boolean,
     onBuildDeepSeekThemePrompt: (String) -> String,
     onOpenThemeCabinet: () -> Unit = {},
@@ -1269,8 +1288,11 @@ fun ThemeStudioSection(
 
     var selectedGenre by remember { mutableStateOf(MusicGenre.ALL) }
     var aiStyleInput by remember { mutableStateOf("") }
+    var showStyleRequiredHint by remember { mutableStateOf(false) }
+    var hasCopiedPrompt by remember { mutableStateOf(false) }
     var themeJsonInput by remember { mutableStateOf("") }
-    var showThemeJsonEditor by remember { mutableStateOf(false) }
+    var showAdvancedImport by remember { mutableStateOf(false) }
+    var editingCustomTheme by remember { mutableStateOf<CustomThemeConfig?>(null) }
 
     val filteredBuiltIn = remember(selectedGenre) {
         when (selectedGenre) {
@@ -1302,19 +1324,16 @@ fun ThemeStudioSection(
         }
     }
 
-    val saveEmptyTemplateLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri: Uri? ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(CourseImporter.buildEmptyThemeTemplateJson().toByteArray(Charsets.UTF_8))
-                }
-                onShowMessage("已保存模板文件 classtrack_theme_template.json")
-            }.onFailure {
-                onShowMessage("保存模板失败")
+    val currentEditing = editingCustomTheme
+    if (currentEditing != null) {
+        CustomThemeEditDialog(
+            initialConfig = currentEditing,
+            onDismiss = { editingCustomTheme = null },
+            onSave = { updated ->
+                onUpdateCustomTheme(updated)
+                editingCustomTheme = null
             }
-        }
+        )
     }
 
     Column(
@@ -1325,7 +1344,7 @@ fun ThemeStudioSection(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // ====================================================================
-        // 1. 交互式黑胶唱机展台卡片（点击随时呼出底部黑胶唱片柜抽屉）
+        // 1. 当前使用主题概览卡（点击快速切换）
         // ====================================================================
         ClassTrackCard(
             modifier = Modifier.fillMaxWidth()
@@ -1356,7 +1375,7 @@ fun ThemeStudioSection(
 
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "当前播放专辑 · ${currentTheme.genre.displayName}",
+                                text = "当前使用主题 · ${currentTheme.genre.displayName}",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
@@ -1370,7 +1389,7 @@ fun ThemeStudioSection(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "共收录 ${ArtistTheme.builtInThemes.size} 款内置音乐专辑与 ${customThemes.size} 款自定义主题",
+                                text = "共收录 ${ArtistTheme.builtInThemes.size} 套内置主题与 ${customThemes.size} 套自定义主题",
                                 fontSize = 11.sp,
                                 color = visuals.mutedTextColor
                             )
@@ -1383,7 +1402,7 @@ fun ThemeStudioSection(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "打开黑胶唱片柜 · 按流派快速选碟 ▾",
+                        text = "浏览全部主题 · 按风格筛选 ▾",
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1392,7 +1411,424 @@ fun ThemeStudioSection(
         }
 
         // ====================================================================
-        // 2. 主题库列表（支持华语 / 欧美 / K-Pop / 日音 / 自定义流派筛选）
+        // 2. 界面风格（经典纯净 / 液态玻璃）
+        // ====================================================================
+        ClassTrackCard(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "界面风格",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "选择纯净实色卡片或半透磨砂材质",
+                        fontSize = 11.5.sp,
+                        color = visuals.mutedTextColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    UiStyleOptionCard(
+                        style = UiStyle.CLASSIC,
+                        isSelected = uiStyle == UiStyle.CLASSIC,
+                        badgeText = "纯色卡片",
+                        title = "经典纯净",
+                        description = "清晰网格 · 高对比度",
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        onClick = { onSelectUiStyle(UiStyle.CLASSIC) }
+                    )
+
+                    UiStyleOptionCard(
+                        style = UiStyle.GLASS,
+                        isSelected = uiStyle == UiStyle.GLASS,
+                        badgeText = "磨砂半透",
+                        title = "液态玻璃",
+                        description = "弥散极光 · 通透磨砂",
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        onClick = { onSelectUiStyle(UiStyle.GLASS) }
+                    )
+                }
+            }
+        }
+
+        // ====================================================================
+        // 3. AI 定制专属主题（两步强引导流程 + 必填灵感校验 + 一键标签）
+        // ====================================================================
+        ClassTrackCard(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "AI 定制专属主题",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "两步生成配色与歌词，支持 DeepSeek、豆包、Kimi 等任意 AI 助手",
+                        fontSize = 11.5.sp,
+                        color = visuals.mutedTextColor
+                    )
+                }
+
+                // 第一步：填写主题灵感（必填）
+                ClassTrackSubSurface(
+                    shape = RoundedCornerShape(12.dp),
+                    classicColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    classicBorder = BorderStroke(
+                        width = if (showStyleRequiredHint && aiStyleInput.isBlank()) 1.2.dp else 0.8.dp,
+                        color = if (showStyleRequiredHint && aiStyleInput.isBlank()) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            visuals.cardBorderColor
+                        }
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = "第一步 · 必填",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            Text(
+                                text = "写下你想要的主题灵感",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = aiStyleInput,
+                            onValueChange = {
+                                aiStyleInput = it
+                                if (it.isNotBlank()) {
+                                    showStyleRequiredHint = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            isError = showStyleRequiredHint && aiStyleInput.isBlank(),
+                            label = { Text("输入歌手、作品或想要的色调（必填）", fontSize = 12.sp) },
+                            placeholder = { Text("例如：坂本龙一极简黑白 / 夏日海盐浅蓝", fontSize = 11.5.sp) }
+                        )
+
+                        // 点选即填的灵感标签（2 行 x 3 列，免手动打字）
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            QuickStyleSuggestions.chunked(3).forEach { rowItems ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    rowItems.forEach { preset ->
+                                        val isPicked = aiStyleInput.trim() == preset
+                                        Surface(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    aiStyleInput = preset
+                                                    showStyleRequiredHint = false
+                                                },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (isPicked) {
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                            } else {
+                                                MaterialTheme.colorScheme.surface
+                                            },
+                                            border = BorderStroke(
+                                                width = if (isPicked) 1.dp else 0.6.dp,
+                                                color = if (isPicked) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    visuals.cardBorderColor
+                                                }
+                                            )
+                                        ) {
+                                            Text(
+                                                text = preset.substringBefore(" · "),
+                                                fontSize = 10.5.sp,
+                                                fontWeight = if (isPicked) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isPicked) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        val trimmedStyle = aiStyleInput.trim()
+                        Text(
+                            text = when {
+                                trimmedStyle.isNotBlank() ->
+                                    "已写入「$trimmedStyle」，复制后直接发给 AI 即可，不用翻找改字。"
+                                showStyleRequiredHint ->
+                                    "请先输入一句话风格要求，或直接点击上方灵感标签后再复制。"
+                                else ->
+                                    "填好或点选上方灵感后，系统会自动写进提示词里，发给 AI 时无需手动修改。"
+                            },
+                            fontSize = 11.sp,
+                            color = when {
+                                trimmedStyle.isNotBlank() -> MaterialTheme.colorScheme.primary
+                                showStyleRequiredHint -> MaterialTheme.colorScheme.error
+                                else -> visuals.mutedTextColor
+                            }
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val generatePromptOrWarn: () -> String? = {
+                                val style = aiStyleInput.trim()
+                                if (style.isBlank()) {
+                                    showStyleRequiredHint = true
+                                    onShowMessage("请先输入主题灵感，或点选上方风格标签")
+                                    null
+                                } else {
+                                    onBuildDeepSeekThemePrompt(style)
+                                }
+                            }
+
+                            Button(
+                                onClick = {
+                                    val promptText = generatePromptOrWarn() ?: return@Button
+                                    val clipboard =
+                                        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(
+                                        ClipData.newPlainText("ClassTrackThemePrompt", promptText)
+                                    )
+                                    hasCopiedPrompt = true
+                                    onShowMessage("已复制提示词，请打开 AI 助手直接粘贴发送")
+                                },
+                                modifier = Modifier.weight(1.15f),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = if (hasCopiedPrompt) "再次复制提示词" else "复制完整提示词",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    val promptText = generatePromptOrWarn() ?: return@OutlinedButton
+                                    hasCopiedPrompt = true
+                                    shareThemePromptAsPlainText(
+                                        context = context,
+                                        promptText = promptText,
+                                        onShowMessage = onShowMessage
+                                    )
+                                },
+                                modifier = Modifier.weight(0.95f),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Text("复制并打开 AI", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+
+                // 第二步：粘贴 AI 回复启用主题
+                ClassTrackSubSurface(
+                    shape = RoundedCornerShape(12.dp),
+                    classicColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    classicBorder = BorderStroke(
+                        width = if (hasCopiedPrompt) 1.2.dp else 0.8.dp,
+                        color = if (hasCopiedPrompt) MaterialTheme.colorScheme.primary else visuals.cardBorderColor
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                            ) {
+                                Text(
+                                    text = "第二步",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            Text(
+                                text = "复制 AI 回复后一键导入",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Text(
+                            text = "收到 AI 生成的配色代码后，整段复制即可（也支持直接粘贴好友分享的主题口令）：",
+                            fontSize = 11.sp,
+                            color = visuals.mutedTextColor
+                        )
+
+                        val importClipboardTheme: () -> Unit = {
+                            val clipboard =
+                                context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            val clipText = clipboard.primaryClip
+                                ?.takeIf { it.itemCount > 0 }
+                                ?.getItemAt(0)
+                                ?.coerceToText(context)
+                                ?.toString()
+                                ?: ""
+                            if (clipText.isNotBlank()) {
+                                themeJsonInput = clipText
+                                if (onImportThemeJson(clipText)) {
+                                    hasCopiedPrompt = false
+                                }
+                            } else {
+                                onShowMessage("剪贴板为空，请先复制 AI 回复或主题口令")
+                            }
+                        }
+
+                        if (hasCopiedPrompt) {
+                            Button(
+                                onClick = importClipboardTheme,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("从剪贴板导入主题", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = importClipboardTheme,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("从剪贴板导入主题", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    if (!showAdvancedImport && themeJsonInput.isBlank()) {
+                                        themeJsonInput = CourseImporter.buildEmptyThemeTemplateJson()
+                                    }
+                                    showAdvancedImport = !showAdvancedImport
+                                },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                modifier = Modifier.height(26.dp)
+                            ) {
+                                Text(
+                                    text = if (showAdvancedImport) "收起更多导入方式 ▴" else "更多导入方式（手动粘贴 / 选文件）▾",
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+
+                        AnimatedVisibility(
+                            visible = showAdvancedImport,
+                            enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(200)),
+                            exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = themeJsonInput,
+                                    onValueChange = { themeJsonInput = it },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(130.dp),
+                                    label = { Text("粘贴主题 JSON 或主题口令") },
+                                    textStyle = MaterialTheme.typography.bodyMedium
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { themeFilePickerLauncher.launch(arrayOf("*/*")) },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("选择 JSON 文件", fontSize = 11.5.sp)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            if (themeJsonInput.isBlank()) {
+                                                onShowMessage("请先输入主题 JSON 或口令")
+                                            } else {
+                                                onImportThemeJson(themeJsonInput)
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("应用主题", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ====================================================================
+        // 3. 全部主题库（支持按流派筛选 + 管理自定义主题）
         // ====================================================================
         ClassTrackCard(
             modifier = Modifier.fillMaxWidth()
@@ -1407,13 +1843,13 @@ fun ThemeStudioSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "黑胶专辑主题库",
+                        text = "全部主题",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "${ArtistTheme.builtInThemes.size + customThemes.size} 张唱片",
+                        text = "共 ${ArtistTheme.builtInThemes.size + customThemes.size} 套",
                         fontSize = 11.sp,
                         color = visuals.mutedTextColor
                     )
@@ -1425,7 +1861,6 @@ fun ThemeStudioSection(
                     onSelectGenre = { selectedGenre = it }
                 )
 
-                // 按流派展示内置音乐人主题
                 filteredBuiltIn.forEach { theme ->
                     BuiltInAlbumThemeCard(
                         theme = theme,
@@ -1434,10 +1869,9 @@ fun ThemeStudioSection(
                     )
                 }
 
-                // 用户新建的自定义主题列表
                 if (showCustomSection && customThemes.isNotEmpty()) {
                     Text(
-                        text = "自定义专辑主题：",
+                        text = "我的自定义主题",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -1451,171 +1885,382 @@ fun ThemeStudioSection(
                             item = item,
                             isSelected = isSelected,
                             canDelete = canDelete,
+                            showManageActions = true,
                             onSelect = { onSelectCustomTheme(item.id) },
+                            onEdit = { editingCustomTheme = item },
+                            onShare = {
+                                val token = onExportCustomThemeToken(item)
+                                val clipboard =
+                                    context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("ClassTrackThemeToken", token))
+                                onShowMessage("已复制「${item.themeName}」主题口令，发给好友即可导入")
+                            },
                             onDelete = { onDeleteCustomTheme(item.id) }
                         )
-                    }
-                }
-
-                // AI 辅助创建主题工作区
-                ClassTrackSubSurface(
-                    shape = RoundedCornerShape(if (visuals.isGlass) 16.dp else 12.dp),
-                    classicColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    classicBorder = BorderStroke(1.dp, visuals.cardBorderColor),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "AI 辅助创建主题",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "输入期望的主题风格后发送至 DeepSeek，应用将生成包含字段规范的空值模板文件：",
-                            fontSize = 11.sp,
-                            color = visuals.mutedTextColor
-                        )
-
-                        OutlinedTextField(
-                            value = aiStyleInput,
-                            onValueChange = { aiStyleInput = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            label = { Text("主题风格描述（选填）") },
-                            placeholder = { Text("例如：黑白极简风格 / 赛博朋克深色", fontSize = 11.sp) }
-                        )
-
-                        Button(
-                            onClick = {
-                                shareEmptyThemeTemplateToDeepSeek(
-                                    context = context,
-                                    styleDescription = aiStyleInput,
-                                    buildPrompt = onBuildDeepSeekThemePrompt,
-                                    onShowMessage = onShowMessage
-                                )
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = "发送模板至 DeepSeek",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    val promptText = onBuildDeepSeekThemePrompt(aiStyleInput)
-                                    val clipboard =
-                                        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    clipboard.setPrimaryClip(ClipData.newPlainText("DeepSeekThemePrompt", promptText))
-                                    onShowMessage("已复制设计提示词与模板")
-                                },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text("复制提示词与模板", fontSize = 11.sp)
-                            }
-
-                            OutlinedButton(
-                                onClick = {
-                                    saveEmptyTemplateLauncher.launch("classtrack_theme_template.json")
-                                },
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text("保存模板文件", fontSize = 11.sp)
-                            }
-                        }
-                    }
-                }
-
-                // 导入主题操作区
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            val clipboard =
-                                context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clipText = clipboard.primaryClip
-                                ?.takeIf { it.itemCount > 0 }
-                                ?.getItemAt(0)
-                                ?.coerceToText(context)
-                                ?.toString()
-                                ?: ""
-                            if (clipText.isNotBlank()) {
-                                themeJsonInput = clipText
-                                onImportThemeJson(clipText)
-                            } else {
-                                onShowMessage("剪贴板为空，请先复制主题 JSON")
-                            }
-                        },
-                        modifier = Modifier.weight(1.25f)
-                    ) {
-                        Text("从剪贴板创建主题", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    OutlinedButton(
-                        onClick = { themeFilePickerLauncher.launch(arrayOf("*/*")) },
-                        modifier = Modifier.weight(0.95f)
-                    ) {
-                        Text("导入 JSON 文件", fontSize = 12.sp)
-                    }
-                }
-
-                TextButton(
-                    onClick = {
-                        if (!showThemeJsonEditor && themeJsonInput.isBlank()) {
-                            themeJsonInput = CourseImporter.buildEmptyThemeTemplateJson()
-                        }
-                        showThemeJsonEditor = !showThemeJsonEditor
-                    },
-                    modifier = Modifier.align(Alignment.End)
-                ) {
-                    Text(
-                        text = if (showThemeJsonEditor) "收起文本编辑框" else "手动粘贴 JSON 创建主题",
-                        fontSize = 11.sp
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = showThemeJsonEditor,
-                    enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(200)),
-                    exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = themeJsonInput,
-                            onValueChange = { themeJsonInput = it },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(140.dp),
-                            label = { Text("粘贴主题 JSON 内容") },
-                            textStyle = MaterialTheme.typography.bodyMedium
-                        )
-                        Button(
-                            onClick = { onImportThemeJson(themeJsonInput) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("添加并启用主题")
-                        }
                     }
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+private val QuickAccentHexPalette = listOf(
+    "#38BDF8",
+    "#2563EB",
+    "#10E898",
+    "#F43F5E",
+    "#F59E0B",
+    "#A855F7",
+    "#0D9488",
+    "#1F2937"
+)
+
+/**
+ * 自定义主题轻量化微调弹窗：
+ * 支持改名、署名、切换深浅色（自动重算配色与对比度）、切换字体与圆角、微调主强调色与首页短句。
+ */
+@Composable
+private fun CustomThemeEditDialog(
+    initialConfig: CustomThemeConfig,
+    onDismiss: () -> Unit,
+    onSave: (CustomThemeConfig) -> Unit
+) {
+    var themeName by remember(initialConfig) { mutableStateOf(initialConfig.themeName) }
+    var artistName by remember(initialConfig) { mutableStateOf(initialConfig.artistName) }
+    var isDark by remember(initialConfig) { mutableStateOf(initialConfig.isDark) }
+    var fontStyle by remember(initialConfig) { mutableStateOf(initialConfig.fontStyle.ifBlank { "SANS" }) }
+    var cardCornerDp by remember(initialConfig) { mutableStateOf(initialConfig.cardCornerDp) }
+    var primaryHexInput by remember(initialConfig) { mutableStateOf(initialConfig.primaryHex) }
+
+    val firstLyric = initialConfig.customLyrics.firstOrNull()
+    var lyricLine by remember(initialConfig) { mutableStateOf(firstLyric?.japaneseLyric.orEmpty()) }
+    var lyricSub by remember(initialConfig) { mutableStateOf(firstLyric?.chineseTranslation.orEmpty()) }
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "微调自定义主题",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = themeName,
+                    onValueChange = { themeName = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("主题名称") }
+                )
+
+                OutlinedTextField(
+                    value = artistName,
+                    onValueChange = { artistName = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("署名 / 来源（选填）") }
+                )
+
+                Text(
+                    text = "背景明暗（切换后自动适配文字对比度）",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = isDark,
+                        onClick = { isDark = true },
+                        label = { Text("深色夜景") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = !isDark,
+                        onClick = { isDark = false },
+                        label = { Text("浅色明亮") },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Text(
+                    text = "字体与卡片圆角",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("SANS" to "无衬线", "SERIF" to "衬线", "MONO" to "等宽").forEach { (code, label) ->
+                        FilterChip(
+                            selected = fontStyle.uppercase() == code,
+                            onClick = { fontStyle = code },
+                            label = { Text(label, fontSize = 11.5.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(8, 12, 16, 20).forEach { corner ->
+                        FilterChip(
+                            selected = cardCornerDp == corner,
+                            onClick = { cardCornerDp = corner },
+                            label = { Text("${corner}dp", fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Text(
+                    text = "主强调色",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    QuickAccentHexPalette.forEach { hex ->
+                        val picked = primaryHexInput.trim().equals(hex, ignoreCase = true)
+                        val swatchColor = parseHexColor(hex, ZtmyPrimary)
+                        Box(
+                            modifier = Modifier
+                                .size(if (picked) 24.dp else 20.dp)
+                                .clip(CircleShape)
+                                .background(swatchColor)
+                                .border(
+                                    width = if (picked) 2.dp else 0.6.dp,
+                                    color = if (picked) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.6f),
+                                    shape = CircleShape
+                                )
+                                .clickable { primaryHexInput = hex }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = primaryHexInput,
+                    onValueChange = { primaryHexInput = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("主色 Hex 值（如 #38BDF8）") }
+                )
+
+                OutlinedTextField(
+                    value = lyricLine,
+                    onValueChange = { lyricLine = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("首页展示短句") }
+                )
+
+                OutlinedTextField(
+                    value = lyricSub,
+                    onValueChange = { lyricSub = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("短句副文案 / 出处（选填）") }
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val normalizedPrimary = ThemePaletteGenerator.normalizeHexOrNull(primaryHexInput)
+                        ?: initialConfig.primaryHex
+                    val colorsChanged = isDark != initialConfig.isDark ||
+                        !normalizedPrimary.equals(initialConfig.primaryHex, ignoreCase = true)
+
+                    val nextLyrics = if (lyricLine.isNotBlank()) {
+                        val updatedFirst = (firstLyric ?: CustomLyricItem(
+                            songTitle = themeName.trim().ifBlank { initialConfig.themeName },
+                            japaneseLyric = lyricLine.trim(),
+                            chineseTranslation = lyricSub.trim()
+                        )).copy(
+                            japaneseLyric = lyricLine.trim(),
+                            chineseTranslation = lyricSub.trim()
+                        )
+                        listOf(updatedFirst) + initialConfig.customLyrics.drop(1)
+                    } else {
+                        initialConfig.customLyrics
+                    }
+
+                    val draft = initialConfig.copy(
+                        themeName = themeName.trim().ifBlank { initialConfig.themeName }.take(16),
+                        artistName = artistName.trim().take(24),
+                        isDark = isDark,
+                        fontStyle = fontStyle,
+                        cardCornerDp = cardCornerDp,
+                        primaryHex = normalizedPrimary,
+                        customLyrics = nextLyrics
+                    )
+                    val finalConfig = ThemePaletteGenerator.recomputeFromEditedCore(
+                        base = draft,
+                        recomputeColors = colorsChanged
+                    )
+                    onSave(finalConfig)
+                }
+            ) {
+                Text("保存修改", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消")
+            }
+        }
+    )
+}
+
+@Composable
+private fun UiStyleOptionCard(
+    style: UiStyle,
+    isSelected: Boolean,
+    badgeText: String,
+    title: String,
+    description: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val visuals = LocalClassTrackVisuals.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = 600f),
+        label = "UiStyleCardScale"
+    )
+
+    val accentColor = MaterialTheme.colorScheme.primary
+    val borderStroke = if (isSelected) {
+        BorderStroke(1.5.dp, accentColor)
+    } else {
+        BorderStroke(0.7.dp, visuals.cardBorderColor.copy(alpha = 0.6f))
+    }
+
+    val containerBg = if (isSelected) {
+        accentColor.copy(alpha = if (visuals.isDark) 0.14f else 0.08f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+    }
+
+    Surface(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
+        shape = RoundedCornerShape(14.dp),
+        color = containerBg,
+        border = borderStroke
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = badgeText,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    color = if (isSelected) accentColor else visuals.mutedTextColor
+                )
+
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .border(
+                            width = 1.2.dp,
+                            color = if (isSelected) accentColor else visuals.mutedTextColor.copy(alpha = 0.5f),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(accentColor)
+                        )
+                    }
+                }
+            }
+
+            // 极简风格微缩示意图（一眼分辨纯色网格 vs 光学玻璃）
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                val sampleTint = if (style == UiStyle.GLASS) {
+                    accentColor.copy(alpha = 0.28f)
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(if (style == UiStyle.GLASS) 5.dp else 2.dp))
+                        .background(sampleTint)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(22.dp)
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(if (style == UiStyle.GLASS) 5.dp else 2.dp))
+                        .background(accentColor.copy(alpha = if (style == UiStyle.GLASS) 0.55f else 0.72f))
+                )
+            }
+
+            Text(
+                text = title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+
+            Text(
+                text = description,
+                fontSize = 10.5.sp,
+                color = visuals.mutedTextColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

@@ -59,11 +59,11 @@ class SettingsHelperTest {
     fun resolveOemGuidance_adaptsToDeviceBrandWithoutLockingNonOppoDevices() {
         val oppo = resolveOemGuidance("OPPO", "OPPO", LiveCapsuleOsFamily.COLOROS)
         assertTrue(oppo.osDisplayLabel.contains("ColorOS"))
-        assertTrue(oppo.watchCompanionTip.contains("欢太健康"))
+        assertTrue(oppo.autoStartTip.contains("手机管家"))
 
         val xiaomi = resolveOemGuidance("Xiaomi", "Redmi", LiveCapsuleOsFamily.HYPEROS)
         assertTrue(xiaomi.osDisplayLabel.contains("HyperOS"))
-        assertTrue(xiaomi.watchCompanionTip.contains("小米运动健康"))
+        assertTrue(xiaomi.batteryTip.contains("无限制"))
 
         val vivo = resolveOemGuidance("vivo", "iQOO", LiveCapsuleOsFamily.ORIGINOS)
         assertTrue(vivo.osDisplayLabel.contains("OriginOS"))
@@ -71,6 +71,6 @@ class SettingsHelperTest {
 
         val pixel = resolveOemGuidance("Google", "Pixel", LiveCapsuleOsFamily.COLOROS)
         assertEquals("Android 设备", pixel.osDisplayLabel)
-        assertTrue(pixel.watchCompanionTip.contains("Wear OS"))
+        assertTrue(pixel.batteryTip.contains("省电模式"))
     }
 }

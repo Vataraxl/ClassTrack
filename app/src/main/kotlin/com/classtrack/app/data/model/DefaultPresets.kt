@@ -254,32 +254,32 @@ object DefaultPresets {
             artistTheme = ArtistTheme.JAY_CHOU,
             songTitle = "晴天",
             japaneseLyric = "故事的小黄花，从出生那年就飘着，童年的荡秋千，随记忆一直晃到现在。",
-            chineseTranslation = "前奏的木吉他分解和弦一响，整个青春与晴朗的校园午后便扑面而来。",
-            moodTag = "校园晴空 · Sunny Guitar"
+            chineseTranslation = "收录于专辑《叶惠美》· 2003",
+            moodTag = "叶惠美"
         ),
         LyricQuote(
             id = 14,
             artistTheme = ArtistTheme.JAY_CHOU,
             songTitle = "以父之名",
             japaneseLyric = "仁慈的父我已坠入，看不见罪的国度，请原谅我的自负。",
-            chineseTranslation = "古典歌剧与复古节拍交织，黄金年代的华语流行殿堂之作。",
-            moodTag = "复古序曲 · Ye Hui Mei"
+            chineseTranslation = "收录于专辑《叶惠美》· 2003",
+            moodTag = "叶惠美"
         ),
         LyricQuote(
             id = 15,
             artistTheme = ArtistTheme.JAY_CHOU,
             songTitle = "七里香",
             japaneseLyric = "窗外的麻雀在电线杆上多嘴，你说这一句很有夏天的感觉。",
-            chineseTranslation = "手中的铅笔在纸上来来回回，记录每一堂课窗外的微风与蝉鸣。",
-            moodTag = "夏日诗篇 · Summer Breeze"
+            chineseTranslation = "收录于专辑《七里香》· 2004",
+            moodTag = "七里香"
         ),
         LyricQuote(
             id = 16,
             artistTheme = ArtistTheme.JAY_CHOU,
             songTitle = "夜曲",
             japaneseLyric = "为你弹奏萧邦的夜曲，纪念我死去的爱情，而我为你隐姓埋名，在月光下弹琴。",
-            chineseTranslation = "晚自习归途的月色与耳机里清冷古典的钢琴前奏。",
-            moodTag = "月光夜曲 · Nocturne"
+            chineseTranslation = "收录于专辑《十一月的萧邦》· 2005",
+            moodTag = "十一月的萧邦"
         ),
 
         // David Tao 陶喆
@@ -288,32 +288,32 @@ object DefaultPresets {
             artistTheme = ArtistTheme.DAVID_TAO,
             songTitle = "黑色柳丁",
             japaneseLyric = "今天我心情有一点怪怪的，可是说不出到底为什么，好像有一些悲伤的征兆。",
-            chineseTranslation = "当失真吉他与鼓点炸裂，把所有课业焦虑都化作摇滚与 R&B 的能量。",
-            moodTag = "摇滚觉醒 · Black Tangerine"
+            chineseTranslation = "收录于专辑《黑色柳丁》· 2002",
+            moodTag = "黑色柳丁"
         ),
         LyricQuote(
             id = 18,
             artistTheme = ArtistTheme.DAVID_TAO,
             songTitle = "普通朋友",
             japaneseLyric = "等待，我随时随地在等待，做你感情上的依赖，我没有任何的疑问，这是爱。",
-            chineseTranslation = "丝滑的木吉他切音与灵动转音，陪你度过慵懒惬意的午后课间。",
-            moodTag = "灵动转音 · Acoustic R&B"
+            chineseTranslation = "收录于专辑《I'm OK》· 1999",
+            moodTag = "I'm OK"
         ),
         LyricQuote(
             id = 19,
             artistTheme = ArtistTheme.DAVID_TAO,
             songTitle = "流沙",
             japaneseLyric = "爱情好像流沙，我不挣扎，随它去吧，我不害怕。",
-            chineseTranslation = "温柔醇厚的蓝调旋律，轻轻抚平一整天满课后的疲惫。",
-            moodTag = "傍晚微风 · Soul Groove"
+            chineseTranslation = "收录于《陶喆同名专辑》· 1997",
+            moodTag = "David Tao"
         ),
         LyricQuote(
             id = 20,
             artistTheme = ArtistTheme.DAVID_TAO,
             songTitle = "找自己",
             japaneseLyric = "哗啦啦啦啦啦天在下雨，哗啦啦啦啦啦云在哭泣，哗啦啦啦啦啦滴入我的心。",
-            chineseTranslation = "就算遇上下雨天的早八，也要在轻快律动中找回属于自己的节奏。",
-            moodTag = "雨天律动 · Rainy Beat"
+            chineseTranslation = "收录于专辑《I'm OK》· 1999",
+            moodTag = "I'm OK"
         ),
 
         // Taylor Swift
@@ -322,32 +322,32 @@ object DefaultPresets {
             artistTheme = ArtistTheme.TAYLOR_SWIFT,
             songTitle = "Lavender Haze",
             japaneseLyric = "Meet me at midnight, staring at the ceiling with you, oh you don't ever say too much.",
-            chineseTranslation = "在午夜十二点相逢，薰衣草薄雾与漫天星辰下的静谧时刻。",
-            moodTag = "午夜星辰 · Midnights"
+            chineseTranslation = "午夜时分相见，与你一起凝望天花板，彼此无需言语过多。",
+            moodTag = "Midnights"
         ),
         LyricQuote(
             id = 22,
             artistTheme = ArtistTheme.TAYLOR_SWIFT,
             songTitle = "Anti-Hero",
             japaneseLyric = "It's me, hi, I'm the problem, it's me. At tea time, everybody agrees.",
-            chineseTranslation = "坦率接纳偶尔手忙脚乱的自己，轻快合成器节拍陪你继续前行。",
-            moodTag = "自信节拍 · Synth Pop"
+            chineseTranslation = "是我呀，嗨，症结所在就是我自己；喝下午茶时大家都这么赞同。",
+            moodTag = "Midnights"
         ),
         LyricQuote(
             id = 23,
             artistTheme = ArtistTheme.TAYLOR_SWIFT,
             songTitle = "Lover",
             japaneseLyric = "Can I go where you go? Can we always be this close forever and ever?",
-            chineseTranslation = "暮色霞粉与复古华尔兹圆舞曲，把平凡的一天染上浪漫色彩。",
-            moodTag = "浪漫霞光 · Pastel Sky"
+            chineseTranslation = "你去哪里我都能同行吗？我们能一直这样亲密无间吗？",
+            moodTag = "Lover"
         ),
         LyricQuote(
             id = 24,
             artistTheme = ArtistTheme.TAYLOR_SWIFT,
             songTitle = "Cruel Summer",
             japaneseLyric = "Fever dream high in the quiet of the night, you know that I caught it.",
-            chineseTranslation = "静谧夏夜里滚烫的梦境与心跳，充满感染力的流行金曲。",
-            moodTag = "盛夏热浪 · Cruel Summer"
+            chineseTranslation = "在寂静夜晚里高烧般的梦境，你知道我早已身陷其中。",
+            moodTag = "Lover"
         ),
 
         // aespa
@@ -356,32 +356,32 @@ object DefaultPresets {
             artistTheme = ArtistTheme.AESPA,
             songTitle = "Supernova",
             japaneseLyric = "Event horizon, 사건의 지평선 너머로, Supernova! Nova, can't stop hyperstellar.",
-            chineseTranslation = "跨越事件视界，引爆超新星般的专注能量，开启高能学习状态。",
-            moodTag = "超新星爆发 · Hyperstellar"
+            chineseTranslation = "越过事件视界的彼端，如超新星般耀眼。",
+            moodTag = "Armageddon"
         ),
         LyricQuote(
             id = 26,
             artistTheme = ArtistTheme.AESPA,
             songTitle = "Whiplash",
             japaneseLyric = "One look give 'em Whiplash! Beat drop with a big flash, 집중해 좀 더 Think fast.",
-            chineseTranslation = "极简凌厉的电子低音节拍，更专注、更敏锐地攻克每一个难题。",
-            moodTag = "电光石火 · Think Fast"
+            chineseTranslation = "一个眼神便足够凌厉，伴随节奏更专注、更敏锐。",
+            moodTag = "Whiplash"
         ),
         LyricQuote(
             id = 27,
             artistTheme = ArtistTheme.AESPA,
             songTitle = "Armageddon",
             japaneseLyric = "I'ma get it done! (Aw, wayo wayo) 널 향해 겨눠 Get it, gone!",
-            chineseTranslation = "液态金属美学与笃定气场：锁定今日目标，把所有任务干脆拿下。",
-            moodTag = "液态金属 · Get It Done"
+            chineseTranslation = "我会把一切做到位，向着目标直截了当地出发。",
+            moodTag = "Armageddon"
         ),
         LyricQuote(
             id = 28,
             artistTheme = ArtistTheme.AESPA,
             songTitle = "Next Level",
             japaneseLyric = "I'm on the Next Level Yeah, 절대적 룰을 지켜, 내 손을 놓지 말아.",
-            chineseTranslation = "打破常规界限，带着无畏的先锋姿态迈向下一个进阶维度。",
-            moodTag = "进阶维度 · Next Level"
+            chineseTranslation = "我已迈向下一阶段，守住既定准则，别松开我的手。",
+            moodTag = "Next Level"
         )
     )
 

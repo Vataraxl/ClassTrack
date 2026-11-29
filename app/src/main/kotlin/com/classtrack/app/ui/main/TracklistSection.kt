@@ -123,7 +123,7 @@ fun TracklistSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "SIDE A · 第 $currentWeek 周 · ${tracks.size} Tracks",
+                    text = "第 $currentWeek 周 · 当日共 ${tracks.size} 节课",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
@@ -132,7 +132,7 @@ fun TracklistSection(
                 )
                 TextButton(onClick = onAddCourse) {
                     Text(
-                        text = "+ 新课轨",
+                        text = "+ 添加课程",
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -329,7 +329,7 @@ private fun AlbumLyricBannerCard(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                 ) {
                     Text(
-                        text = "☁️ 流体云",
+                        text = "实况提醒",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -469,9 +469,9 @@ private fun TrackCardItem(
                 }
 
                 val statusText = when (track.playState) {
-                    TrackPlayState.NOW_PLAYING -> "▶ 正在播放 · 剩 ${track.minutesUntilStartOrEnd}m"
-                    TrackPlayState.UPCOMING -> "⏳ ${track.minutesUntilStartOrEnd}m 后开课"
-                    TrackPlayState.COMPLETED -> "✓ 已播放完毕"
+                    TrackPlayState.NOW_PLAYING -> "上课中 · 剩 ${track.minutesUntilStartOrEnd} 分钟"
+                    TrackPlayState.UPCOMING -> "${track.minutesUntilStartOrEnd} 分钟后上课"
+                    TrackPlayState.COMPLETED -> "已下课"
                 }
                 Text(
                     text = statusText,
@@ -593,7 +593,7 @@ private fun InterludeEmptyDayCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "今日无课 · 自由间奏",
+                text = "今日无课",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary

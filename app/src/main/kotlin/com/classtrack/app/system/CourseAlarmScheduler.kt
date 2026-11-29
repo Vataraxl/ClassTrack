@@ -16,6 +16,7 @@ import com.classtrack.app.MainActivity
 import com.classtrack.app.data.DataRepository
 import com.classtrack.app.data.model.CourseItem
 import com.classtrack.app.data.model.TimeSlot
+import com.classtrack.app.widget.WidgetRefreshDispatcher
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -78,7 +79,7 @@ object CourseAlarmScheduler {
         val sessionKey: String
     )
 
-    private val _nextReminderInfo = MutableStateFlow("自动推送系统已就绪")
+    private val _nextReminderInfo = MutableStateFlow("课前自动提醒已就绪")
     val nextReminderInfo: StateFlow<String> = _nextReminderInfo.asStateFlow()
 
     /**
@@ -250,7 +251,9 @@ object CourseAlarmScheduler {
         if (!repository.fluidCloudEnabled.value) {
             cancelAll(appContext)
             cancelLiveTick(appContext)
-            CourseAlarmWatchdogJobService.cancel(appContext)
+            if (!WidgetRefreshDispatcher.hasAnyActiveWidgets(appContext)) {
+                CourseAlarmWatchdogJobService.cancel(appContext)
+            }
             _nextReminderInfo.value = "自动推送已关闭（上课实况提醒未开启）"
             return
         }
@@ -278,7 +281,7 @@ object CourseAlarmScheduler {
         )
 
         if (upcomingMilestones.isEmpty()) {
-            _nextReminderInfo.value = "近期暂无待上课程（第${repository.getEffectiveCurrentWeek()}周课表空闲）"
+            _nextReminderInfo.value = "未来两周暂无课程安排（当前第 ${repository.getEffectiveCurrentWeek()} 周）"
             Log.i(TAG, "未来 14 天暂无待调度课程")
             return
         }

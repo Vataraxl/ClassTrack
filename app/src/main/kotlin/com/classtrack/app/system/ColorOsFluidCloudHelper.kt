@@ -31,6 +31,7 @@ import com.classtrack.app.data.model.CourseItem
 import com.classtrack.app.data.model.NotificationCardStyle
 import com.classtrack.app.data.model.TodayTrackUiModel
 import com.classtrack.app.data.model.TrackPlayState
+import com.classtrack.app.widget.WidgetRefreshDispatcher
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.Locale
@@ -71,7 +72,7 @@ enum class IslandScrollStage(val label: String) {
 }
 
 /**
- * 通知岛实时预览与状态数据（供设置页同步展示流体卡与胶囊效果）
+ * 通知岛实时预览与状态数据（供设置页同步展示胶囊与卡片共存效果）
  */
 data class IslandLivePreviewState(
     val isActive: Boolean = false,
@@ -84,32 +85,35 @@ data class IslandLivePreviewState(
     val fullCourseName: String = "",
     val roomName: String = "",
     val timeRange: String = "",
-    val progressPercent: Int = 0
+    val progressPercent: Int = 0,
+    val cardStatusText: String = ""
 )
 
 /**
- * 《课轨》流体云、极简点阵流体卡与穿戴设备统一调度引擎
+ * 《课轨》流体云静态胶囊与实况进度卡片统一调度引擎
  *
- * 1. 支持双样式自由切换：
- *    - `DOT_CARD`（默认）：复刻高精度 28 点横向渐变时间轴、顶行时间+教室粗体聚焦、右侧黑胶角标、底部珊瑚红状态与紧凑「已到教室」胶囊按钮；
- *    - `LIVE_CAPSULE`：Android 16 原生 ProgressStyle + ColorOS/OriginOS/HyperOS/MagicOS 状态栏实况胶囊（移除笨重左大方块与纸飞机光标）。
- * 2. 零冻结实时真值渲染：所有唤醒、心跳、前台服务每帧均通过 `DataRepository.resolveActiveOrUpcomingTrack(LocalDateTime.now())` 实时重算，绝不重复推送冻结的旧分钟数。
- * 3. 与分钟时钟严格对齐：活跃窗口内由硬件级 RTC `:00.150` 秒心跳逐分推进状态与点阵进度，到点自动从「X分钟后上课」切换为「Y分钟后下课」。
+ * 1. 一体共存渲染（胶囊 + 进度卡同步呈现）：
+ *    - Android 16 (API 36+)：原生 `Notification.ProgressStyle` + `setShortCriticalText` + 厂商流体云协议，
+ *      不挂载任何 `RemoteViews`，确保 `hasPromotableCharacteristics() == true`，顶栏静态胶囊与通知栏进度卡片同时生效；
+ *    - Android 15 及以下：保留 28 点横向渐变时间轴 `RemoteViews` 与厂商胶囊扩展字段兼容。
+ * 2. 严格防滚屏宽度控制：状态栏右侧短文本严格限制在 `MAX_CAPSULE_EM` (`5.05f`) 以内，绝不触发跑马灯滚动。
+ * 3. 零冻结实时真值渲染：所有唤醒、心跳、前台服务每帧均通过 `DataRepository.resolveActiveOrUpcomingTrack(LocalDateTime.now())` 实时重算，整分静默刷新。
  */
 object ColorOsFluidCloudHelper {
 
+    const val MAX_CAPSULE_EM = 5.05f
+
     const val CHANNEL_ID_FLUID_CLOUD = "classtrack_fluid_cloud_live_v3"
-    const val CHANNEL_ID_WATCH_BRIDGE = "classtrack_watch_bridge_v1"
     private const val LEGACY_CHANNEL_MEDIA = "classtrack_fluid_media_capsule_v2"
+    private const val LEGACY_CHANNEL_WATCH_BRIDGE = "classtrack_watch_bridge_v1"
     const val NOTIFICATION_ID_FLUID_TRACK = 202601
-    const val NOTIFICATION_ID_WATCH_BRIDGE = 202603
     private const val LEGACY_NOTIFICATION_ID_MEDIA = 202602
+    private const val LEGACY_NOTIFICATION_ID_WATCH_BRIDGE = 202603
 
     const val ACTION_DISMISS_FLUID_CLOUD = "com.classtrack.app.ACTION_DISMISS_FLUID_CLOUD"
     const val ACTION_TRIGGER_COURSE_REMINDER = "com.classtrack.app.ACTION_TRIGGER_COURSE_REMINDER"
     const val ACTION_LIVE_TICK_FLUID_CLOUD = "com.classtrack.app.ACTION_LIVE_TICK_FLUID_CLOUD"
     const val ACTION_CHECK_ACTIVE_REMINDER = "com.classtrack.app.ACTION_CHECK_ACTIVE_REMINDER"
-    const val ACTION_TEST_WATCH_BRIDGE = "com.classtrack.app.ACTION_TEST_WATCH_BRIDGE"
 
     private const val DOT_COUNT = 28
     private const val WAKE_LOCK_TAG = "ClassTrack:CourseRtcWakeLock"
@@ -186,6 +190,8 @@ object ColorOsFluidCloudHelper {
         runCatching {
             manager.deleteNotificationChannel(LEGACY_CHANNEL_MEDIA)
             manager.cancel(LEGACY_NOTIFICATION_ID_MEDIA)
+            manager.deleteNotificationChannel(LEGACY_CHANNEL_WATCH_BRIDGE)
+            manager.cancel(LEGACY_NOTIFICATION_ID_WATCH_BRIDGE)
         }
 
         val liveChannel = NotificationChannel(
@@ -193,25 +199,12 @@ object ColorOsFluidCloudHelper {
             "课轨 · 流体云与实况课程进度",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "用于实时课程流体卡、ColorOS 流体云、OriginOS 原子岛、HyperOS 超级岛与 MagicOS 实况窗"
+            description = "用于实时课程流体卡、ColorOS 流体云、OriginOS 原子岛、HyperOS 焦点通知与 MagicOS 实况窗"
             enableVibration(true)
             setShowBadge(true)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         manager.createNotificationChannel(liveChannel)
-
-        val watchChannel = NotificationChannel(
-            CHANNEL_ID_WATCH_BRIDGE,
-            "课轨 · 智能手表上课提醒 (OPPO Watch / 穿戴设备)",
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = "专用于向 OPPO Watch X2、ColorOS Watch、Wear OS 及智能手环同步即时上课提醒"
-            enableVibration(true)
-            vibrationPattern = longArrayOf(0, 250, 150, 250)
-            setShowBadge(true)
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-        }
-        manager.createNotificationChannel(watchChannel)
     }
 
     fun checkPromotedPermission(context: Context): Boolean {
@@ -301,17 +294,11 @@ object ColorOsFluidCloudHelper {
             context = appContext,
             track = activeTrack,
             artistTheme = repository.artistTheme.value,
-            watchBridgeEnabled = repository.watchBridgeEnabled.value,
             cardStyle = repository.notificationCardStyle.value,
             sessionKey = sessionKey,
             isSilentUpdate = isSilentUpdate,
             startLiveUpdates = true
         )
-
-        // 仅在首次非静默唤醒（课前触发或跨状态主动提醒）时向穿戴设备发送腕上脉冲提醒
-        if (!isSilentUpdate && repository.watchBridgeEnabled.value) {
-            postWatchBridgeNotification(appContext, activeTrack, sessionKey)
-        }
 
         return diagnostics
     }
@@ -345,7 +332,6 @@ object ColorOsFluidCloudHelper {
             context = appContext,
             track = activeTrack,
             artistTheme = repository.artistTheme.value,
-            watchBridgeEnabled = repository.watchBridgeEnabled.value,
             cardStyle = repository.notificationCardStyle.value,
             sessionKey = sessionKey,
             isSilentUpdate = true,
@@ -354,8 +340,77 @@ object ColorOsFluidCloudHelper {
     }
 
     /**
-     * 构建定宽紧凑的状态栏胶囊单元帧（用于实况胶囊模式的单字/短语展示，不折行）
+     * 估算胶囊短文本在居中挖孔右侧视口中的等效字符宽度（单位 em，中日韩全角字符计 1.0f）
      */
+    fun estimateCapsuleEm(text: String): Float {
+        var total = 0f
+        for (ch in text) {
+            total += when {
+                ch.code >= 0x2E80 -> 1.0f
+                ch == 'm' || ch == 'w' || ch == 'M' || ch == 'W' || ch == '%' || ch == '@' -> 0.76f
+                ch in 'A'..'Z' -> 0.62f
+                ch == '1' -> 0.46f
+                ch in '0'..'9' || ch in 'a'..'z' -> 0.54f
+                ch == ' ' -> 0.26f
+                ch == ':' || ch == '.' || ch == '-' || ch == '·' || ch == '/' -> 0.32f
+                else -> 0.6f
+            }
+        }
+        return total
+    }
+
+    /**
+     * 压缩教室名称用于顶栏静态胶囊，去掉冗余空白和楼宇后缀，尽量保留简短校区楼号
+     */
+    fun compactRoomForCapsule(cleanRoom: String): String {
+        val noSpace = cleanRoom.removePrefix("@").replace(Regex("\\s+"), "")
+        if (noSpace.isBlank()) return ""
+        val regex = Regex("^([\\u4e00-\\u9fa5]{2,})(?:教学楼|实验楼|综合楼|科研楼|办公楼|楼|馆|院)([A-Za-z0-9\\-]+)$")
+        return regex.replace(noSpace, "$1$2")
+    }
+
+    private fun extractRoomCode(cleanRoom: String): String {
+        val noSpace = cleanRoom.removePrefix("@").replace(Regex("\\s+"), "")
+        val match = Regex("([A-Za-z]?\\d{2,4}[A-Za-z]?)$").find(noSpace)
+        return match?.groupValues?.getOrNull(1).orEmpty()
+    }
+
+    private fun compactCourseForCapsule(cleanCourse: String): String {
+        return when {
+            cleanCourse.contains("高等数学") -> "高数"
+            cleanCourse.contains("无机及分析化学") -> "无机"
+            cleanCourse.contains("有机化学") -> "有机"
+            cleanCourse.contains("物理化学") -> "物化"
+            cleanCourse.contains("分析化学") -> "分化"
+            cleanCourse.contains("大学英语") -> "英语"
+            cleanCourse.contains("大学物理") -> "大物"
+            cleanCourse.contains("线性代数") -> "线代"
+            cleanCourse.contains("概率论") -> "概率"
+            cleanCourse.contains("马克思主义") -> "马原"
+            cleanCourse.contains("毛泽东思想") -> "毛概"
+            cleanCourse.contains("近代史") -> "近代史"
+            cleanCourse.contains("思修") || cleanCourse.contains("思想道德") -> "思修"
+            cleanCourse.contains("计算机网络") -> "计网"
+            cleanCourse.contains("数据结构") -> "数结"
+            cleanCourse.contains("操作系统") -> "系统"
+            cleanCourse.length <= 3 -> cleanCourse
+            else -> cleanCourse.take(2)
+        }
+    }
+
+    private fun fitWithinMaxEm(candidates: List<String>, fallbackPrefix: String): String {
+        candidates.firstOrNull { estimateCapsuleEm(it) <= MAX_CAPSULE_EM }?.let { return it }
+        var trimmed = fallbackPrefix
+        while (trimmed.length > 1 && estimateCapsuleEm(trimmed) > MAX_CAPSULE_EM) {
+            trimmed = trimmed.dropLast(1)
+        }
+        return trimmed
+    }
+
+    /**
+     * 构建静态常驻的状态栏实况胶囊单元帧（单行固定、严格 <= MAX_CAPSULE_EM 绝不滚动）
+     */
+    @Suppress("UNUSED_PARAMETER")
     fun buildIslandMarqueeFrame(
         courseNameRaw: String,
         roomRaw: String,
@@ -363,67 +418,87 @@ object ColorOsFluidCloudHelper {
         endTimeRaw: String,
         minutes: Int,
         playState: TrackPlayState,
-        step: Int
+        step: Int = 0
     ): IslandCarouselFrame {
         val cleanCourse = sanitizeCourseTitle(courseNameRaw)
-        val shortCourseName = when {
-            cleanCourse.contains("高等数学") -> "高等数学"
-            cleanCourse.contains("大学英语") -> "大学英语"
-            cleanCourse.contains("大学物理") -> "大学物理"
-            cleanCourse.contains("马克思主义") -> "马原"
-            cleanCourse.contains("毛泽东思想") -> "毛概"
-            cleanCourse.contains("近代史") -> "近代史"
-            cleanCourse.contains("思修") -> "思修"
-            cleanCourse.contains("计算机网络") -> "计网"
-            cleanCourse.length <= 5 -> cleanCourse
-            else -> cleanCourse.take(5)
-        }
-
+        val shortCourse = compactCourseForCapsule(cleanCourse)
         val cleanRoom = sanitizeRoom(roomRaw)
         val hasValidRoom = isValidRoom(cleanRoom)
-        val timeOnly = startTimeRaw.ifBlank { "08:00" }
+        val shortRoom = compactRoomForCapsule(cleanRoom)
+        val roomCode = extractRoomCode(cleanRoom)
+        val m = minutes.coerceAtLeast(1)
 
-        val countdownText = when (playState) {
-            TrackPlayState.NOW_PLAYING -> "${minutes}m下课"
-            TrackPlayState.UPCOMING -> "${minutes}m上课"
+        val capsuleText = when (playState) {
             TrackPlayState.COMPLETED -> "已下课"
-        }
-
-        val unitIndex = step.mod(3)
-        val (stage, unitText, unitTag) = when (unitIndex) {
-            0 -> Triple(IslandScrollStage.COURSE_NAME, shortCourseName, "课程")
-            1 -> if (hasValidRoom) {
-                Triple(IslandScrollStage.ROOM_LOCATION, cleanRoom.take(6), "教室")
-            } else {
-                Triple(IslandScrollStage.CLASS_TIME, "$timeOnly 上课", "时间")
+            TrackPlayState.NOW_PLAYING -> fitWithinMaxEm(
+                candidates = listOf("${m}m下课", "${m}m课"),
+                fallbackPrefix = "${m}m"
+            )
+            TrackPlayState.UPCOMING -> {
+                if (m > 99 && startTimeRaw.isNotBlank()) {
+                    val candidates = buildList {
+                        if (hasValidRoom && roomCode.isNotBlank()) {
+                            add("$startTimeRaw $roomCode")
+                            add("$startTimeRaw$roomCode")
+                        }
+                        if (hasValidRoom && shortRoom.isNotBlank()) {
+                            add("$startTimeRaw $shortRoom")
+                        }
+                        add("${startTimeRaw}上课")
+                    }
+                    fitWithinMaxEm(candidates, startTimeRaw)
+                } else if (hasValidRoom) {
+                    val candidates = buildList {
+                        if (shortRoom.isNotBlank()) {
+                            add("${m}m $shortRoom")
+                            add("${m}m$shortRoom")
+                        }
+                        if (roomCode.isNotBlank()) {
+                            add("${m}m $roomCode")
+                            add("${m}m$roomCode")
+                        }
+                        if (shortRoom.isNotBlank()) {
+                            add("${m}m ${shortRoom.take(2)}")
+                        }
+                        add("${m}m上课")
+                    }
+                    fitWithinMaxEm(candidates, "${m}m课")
+                } else {
+                    val candidates = listOf(
+                        "${m}m $shortCourse",
+                        "${m}m$shortCourse",
+                        "${m}m ${shortCourse.take(2)}",
+                        "${m}m上课"
+                    )
+                    fitWithinMaxEm(candidates, "${m}m课")
+                }
             }
-            else -> Triple(IslandScrollStage.CLASS_TIME, countdownText, "状态")
         }
 
-        val fullSummary = if (hasValidRoom) {
-            "$timeOnly-$endTimeRaw $cleanRoom · $cleanCourse · $countdownText"
+        val spaceIdx = capsuleText.indexOf(' ')
+        val (leftTitle, rightContent) = if (spaceIdx > 0) {
+            capsuleText.substring(0, spaceIdx) to capsuleText.substring(spaceIdx + 1)
         } else {
-            "$timeOnly-$endTimeRaw · $cleanCourse · $countdownText"
+            capsuleText to ""
         }
 
         return IslandCarouselFrame(
-            stage = stage,
-            shortCriticalText = unitText,
-            capsuleLeftTitle = unitTag,
-            capsuleRightContent = unitText,
-            subTextBanner = if (hasValidRoom) "$cleanRoom · $countdownText" else countdownText,
-            marqueeFullText = fullSummary
+            stage = IslandScrollStage.CLASS_TIME,
+            shortCriticalText = capsuleText,
+            capsuleLeftTitle = leftTitle,
+            capsuleRightContent = rightContent,
+            subTextBanner = capsuleText,
+            marqueeFullText = capsuleText
         )
     }
 
     /**
-     * 发送或更新课程流体通知（根据用户选择的 `DOT_CARD` 或 `LIVE_CAPSULE` 渲染）
+     * 发送或更新课程实况通知（顶部静态胶囊 + 通知栏进度卡片一体共存）
      */
     fun postFluidCloudTrackNotification(
         context: Context,
         track: TodayTrackUiModel,
         artistTheme: ArtistTheme,
-        watchBridgeEnabled: Boolean,
         preferredOsFamily: LiveCapsuleOsFamily = LiveCapsuleOsFamily.AUTO,
         carouselFrameIndex: Int = 0,
         isCarouselTick: Boolean = false,
@@ -456,7 +531,6 @@ object ColorOsFluidCloudHelper {
             context = appContext,
             track = track,
             artistTheme = artistTheme,
-            watchBridgeEnabled = watchBridgeEnabled,
             preferredOsFamily = preferredOsFamily,
             carouselFrameIndex = carouselFrameIndex,
             isCarouselTick = isSilentUpdate,
@@ -485,7 +559,7 @@ object ColorOsFluidCloudHelper {
         val hasPromotable = if (Build.VERSION.SDK_INT >= 36) {
             runCatching { notification.hasPromotableCharacteristics() }.getOrDefault(false)
         } else {
-            resolvedStyle == NotificationCardStyle.LIVE_CAPSULE
+            true
         }
 
         try {
@@ -500,7 +574,7 @@ object ColorOsFluidCloudHelper {
                     "${track.startTime}-${track.endTime}"
                 }
                 val fallbackCompat = NotificationCompat.Builder(appContext, CHANNEL_ID_FLUID_CLOUD)
-                    .setSmallIcon(R.drawable.ic_stat_schedule)
+                    .setSmallIcon(R.drawable.ic_stat_fluid_dot)
                     .setContentTitle(headline)
                     .setContentText("${sanitizeCourseTitle(track.course.name)} · ${formatCountdownLabel(track.playState, minutes)}")
                     .setOngoing(true)
@@ -514,16 +588,17 @@ object ColorOsFluidCloudHelper {
 
         _islandPreviewState.value = IslandLivePreviewState(
             isActive = true,
-            stage = if (!isSilentUpdate) IslandScrollStage.POPUP_EXPANDED else activeFrame.stage,
+            stage = IslandScrollStage.CLASS_TIME,
             islandCapsuleText = activeFrame.shortCriticalText,
             fullMarqueeText = activeFrame.marqueeFullText,
-            scrollOffset = carouselFrameIndex,
+            scrollOffset = 0,
             capsuleLeftLabel = activeFrame.capsuleLeftTitle,
             capsuleRightValue = activeFrame.capsuleRightContent,
             fullCourseName = sanitizeCourseTitle(track.course.name),
             roomName = sanitizeRoom(track.course.room),
             timeRange = "${track.startTime}-${track.endTime}",
-            progressPercent = progressCurrent
+            progressPercent = progressCurrent,
+            cardStatusText = formatCountdownLabel(track.playState, minutes)
         )
 
         // 活跃课程窗口统一交由 FluidCloudForegroundService 保活并同步整分与亮屏校准；若后台拉起受限，退回精确闹钟心跳兜底
@@ -535,10 +610,7 @@ object ColorOsFluidCloudHelper {
             }
         }
 
-        val summary = when (resolvedStyle) {
-            NotificationCardStyle.DOT_CARD -> "已推送极简点阵流体卡 (${track.course.name})"
-            NotificationCardStyle.LIVE_CAPSULE -> "已推送 ${effectiveOs.displayName} ${effectiveOs.featureName}"
-        }
+        val summary = "已推送流体云胶囊与实况卡片 (${track.course.name})"
 
         return FluidCloudDiagnostics(
             detectedOsFamily = effectiveOs,
@@ -550,13 +622,13 @@ object ColorOsFluidCloudHelper {
     }
 
     /**
-     * 构建通知实例：依据 `cardStyle` 自动分流渲染高颜值 `DOT_CARD` 或 `LIVE_CAPSULE`
+     * 构建统一共存实况通知实例：同时驱动顶部状态栏静态流体云胶囊与通知栏课程实况进度卡片
      */
+    @Suppress("UNUSED_PARAMETER")
     fun createLiveTrackNotification(
         context: Context,
         track: TodayTrackUiModel,
         artistTheme: ArtistTheme,
-        watchBridgeEnabled: Boolean,
         preferredOsFamily: LiveCapsuleOsFamily = LiveCapsuleOsFamily.AUTO,
         carouselFrameIndex: Int = 0,
         isCarouselTick: Boolean = false,
@@ -593,152 +665,28 @@ object ColorOsFluidCloudHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        return if (cardStyle == NotificationCardStyle.DOT_CARD) {
-            buildDotCardNotification(
-                appContext = appContext,
-                track = track,
-                artistTheme = artistTheme,
-                watchBridgeEnabled = watchBridgeEnabled,
-                isSilentUpdate = isCarouselTick,
-                contentPendingIntent = contentPendingIntent,
-                dismissPendingIntent = dismissPendingIntent
-            )
-        } else {
-            buildLiveCapsuleNotification(
-                appContext = appContext,
-                track = track,
-                artistTheme = artistTheme,
-                watchBridgeEnabled = watchBridgeEnabled,
-                carouselFrameIndex = carouselFrameIndex,
-                isSilentUpdate = isCarouselTick,
-                contentPendingIntent = contentPendingIntent,
-                dismissPendingIntent = dismissPendingIntent
-            )
-        }
+        return buildUnifiedLiveNotification(
+            appContext = appContext,
+            track = track,
+            artistTheme = artistTheme,
+            carouselFrameIndex = carouselFrameIndex,
+            isSilentUpdate = isCarouselTick,
+            contentPendingIntent = contentPendingIntent,
+            dismissPendingIntent = dismissPendingIntent
+        )
     }
 
     /**
-     * 样式一：极简点阵流体卡 (DOT_CARD) —— 默认首选
-     * 复刻顶尖流体卡片美学：
-     * - 顶行左对齐粗体 `18:30-20:05 · 二教208`，右上角 28dp 《课轨》黑胶小标，无笨重左方框
-     * - 次行低饱和纯净课名 + 节次
-     * - 中部 28 枚高精圆点水平时间轴：课前全灰静默等待，开课后从左至右逐分点亮
-     * - 底行左侧高辨识度珊瑚红/主题色实时状态，右侧紧凑胶囊按钮「已到教室」
-     */
-    private fun buildDotCardNotification(
-        appContext: Context,
-        track: TodayTrackUiModel,
-        artistTheme: ArtistTheme,
-        watchBridgeEnabled: Boolean,
-        isSilentUpdate: Boolean,
-        contentPendingIntent: PendingIntent,
-        dismissPendingIntent: PendingIntent
-    ): Notification {
-        val palette = resolveCardPalette(appContext, artistTheme)
-        val cleanCourse = sanitizeCourseTitle(track.course.name)
-        val cleanRoom = sanitizeRoom(track.course.room)
-        val hasValidRoom = isValidRoom(cleanRoom)
-        val minutes = track.minutesUntilStartOrEnd.coerceAtLeast(1)
-
-        val headlineText = if (hasValidRoom) {
-            "${track.startTime}-${track.endTime}  $cleanRoom"
-        } else {
-            "${track.startTime}-${track.endTime}"
-        }
-        val courseSubtitle = "$cleanCourse · ${track.course.sectionRangeText()}"
-        val countdownLabel = formatCountdownLabel(track.playState, minutes)
-
-        val vinylBitmap = getOrCreateVinylBadgeBitmap(
-            accentColor = palette.accentArgb,
-            isDarkSurface = palette.isDarkSurface
-        )
-        val dotsBitmap = renderDotTimelineBitmap(
-            playState = track.playState,
-            progressFraction = track.progressFraction,
-            litColor = palette.statusAccentArgb,
-            unlitColor = palette.unlitDotArgb
-        )
-
-        val expandedViews = RemoteViews(appContext.packageName, R.layout.notification_fluid_course_expanded).apply {
-            setTextViewText(R.id.notif_time_room, headlineText)
-            setTextColor(R.id.notif_time_room, palette.headlineArgb)
-            setImageViewBitmap(R.id.notif_brand_badge, vinylBitmap)
-
-            setTextViewText(R.id.notif_course_name, courseSubtitle)
-            setTextColor(R.id.notif_course_name, palette.mutedTextArgb)
-
-            setImageViewBitmap(R.id.notif_dot_timeline, dotsBitmap)
-
-            setTextViewText(R.id.notif_status_countdown, countdownLabel)
-            setTextColor(R.id.notif_status_countdown, palette.statusAccentArgb)
-
-            setTextViewText(R.id.notif_action_dismiss, "已到教室")
-            setTextColor(R.id.notif_action_dismiss, palette.pillTextArgb)
-            setInt(R.id.notif_action_dismiss, "setBackgroundResource", palette.pillBgResId)
-            setOnClickPendingIntent(R.id.notif_action_dismiss, dismissPendingIntent)
-        }
-
-        val compactViews = RemoteViews(appContext.packageName, R.layout.notification_fluid_course_compact).apply {
-            setTextViewText(R.id.notif_compact_time_room, headlineText)
-            setTextColor(R.id.notif_compact_time_room, palette.headlineArgb)
-
-            setTextViewText(R.id.notif_compact_course, cleanCourse)
-            setTextColor(R.id.notif_compact_course, palette.mutedTextArgb)
-
-            setTextViewText(R.id.notif_compact_status, countdownLabel)
-            setTextColor(R.id.notif_compact_status, palette.statusAccentArgb)
-
-            setTextViewText(R.id.notif_compact_dismiss, "已到教室")
-            setTextColor(R.id.notif_compact_dismiss, palette.pillTextArgb)
-            setInt(R.id.notif_compact_dismiss, "setBackgroundResource", palette.pillBgResId)
-            setOnClickPendingIntent(R.id.notif_compact_dismiss, dismissPendingIntent)
-
-            setImageViewBitmap(R.id.notif_compact_badge, vinylBitmap)
-        }
-
-        val builder = NotificationCompat.Builder(appContext, CHANNEL_ID_FLUID_CLOUD)
-            .setSmallIcon(R.drawable.ic_stat_schedule)
-            .setColor(palette.statusAccentArgb)
-            .setContentTitle(headlineText)
-            .setContentText("$cleanCourse · $countdownLabel")
-            .setCustomContentView(compactViews)
-            .setCustomBigContentView(expandedViews)
-            .setCustomHeadsUpContentView(expandedViews)
-            .setOngoing(true)
-            .setOnlyAlertOnce(isSilentUpdate)
-            .setSilent(isSilentUpdate)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setWhen(sessionFixedWhenMs)
-            .setShowWhen(false)
-            .setContentIntent(contentPendingIntent)
-
-        if (!isSilentUpdate && watchBridgeEnabled) {
-            builder.setVibrate(longArrayOf(0, 160, 90, 160))
-        }
-
-        return builder.build().apply {
-            flags = flags or Notification.FLAG_ONGOING_EVENT
-            if (isSilentUpdate) {
-                flags = flags or Notification.FLAG_ONLY_ALERT_ONCE
-            }
-        }
-    }
-
-    /**
-     * 样式二：Android 16 状态栏实况胶囊 (LIVE_CAPSULE)
-     * 彻底修复旧版 3 大丑陋痛点：
-     * 1. 移除 `setLargeIcon(badgeBitmap)` 左大方块，主标题与副标题单行流畅舒展不换行；
-     * 2. 使用极简发光圆点 `setProgressTrackerIcon` 覆盖系统默认导航纸飞机箭头；
-     * 3. 课前阶段进度设为 0，不再误显示 87% 已满。
+     * 统一构建「顶部静态实况胶囊 + 下拉实况进度卡片」一体共存通知：
+     * - `SDK_INT >= 36` (Android 16 / ColorOS 16-17)：严格使用原生 `Notification.ProgressStyle` + `setShortCriticalText`，
+     *   绝不挂载 `RemoteViews`，保障 `hasPromotableCharacteristics() == true`，顶栏胶囊与卡片同步生效；
+     * - `SDK_INT < 36`：保留 28 点时间轴 `RemoteViews` 与厂商流体云/原子岛/超级岛协议扩展字段。
      */
     @Suppress("DEPRECATION")
-    private fun buildLiveCapsuleNotification(
+    private fun buildUnifiedLiveNotification(
         appContext: Context,
         track: TodayTrackUiModel,
         artistTheme: ArtistTheme,
-        watchBridgeEnabled: Boolean,
         carouselFrameIndex: Int,
         isSilentUpdate: Boolean,
         contentPendingIntent: PendingIntent,
@@ -762,13 +710,16 @@ object ColorOsFluidCloudHelper {
         val capsuleShortText = activeFrame.shortCriticalText
         val countdownLabel = formatCountdownLabel(track.playState, minutes)
 
-        // 主标题放核心时间地点，副标题单行呈现课名+倒计时，彻底杜绝折行
         val titleText = if (hasValidRoom) {
             "${track.startTime}-${track.endTime} · $cleanRoom"
         } else {
             "${track.startTime}-${track.endTime} · ${track.course.sectionRangeText()}"
         }
-        val subtitleText = "$cleanCourse · $countdownLabel"
+        val subtitleText = if (hasValidRoom) {
+            "$cleanCourse · ${track.course.sectionRangeText()} · $countdownLabel"
+        } else {
+            "$cleanCourse · $countdownLabel"
+        }
 
         val accentHex = String.format("#%06X", 0xFFFFFF and palette.statusAccentArgb)
         val (progressValue, elapsedSegmentLen, remainingSegmentLen) = when (track.playState) {
@@ -793,7 +744,6 @@ object ColorOsFluidCloudHelper {
 
         val oppoIntelligentIntentJson = buildOppoIntelligentIntentJson(
             track = track,
-            activeFrame = activeFrame,
             capsuleShortText = capsuleShortText,
             titleText = titleText,
             subtitleText = subtitleText,
@@ -819,9 +769,8 @@ object ColorOsFluidCloudHelper {
             accentHex = accentHex,
             isCarouselTick = isSilentUpdate
         )
-        val magicOsCapsuleJson = buildMagicOsCapsuleJson(activeFrame, accentHex)
+        val magicOsCapsuleJson = buildMagicOsCapsuleJson(capsuleShortText)
         val magicOsLiveViewJson = buildMagicOsLiveViewJson(
-            activeFrame = activeFrame,
             capsuleShortText = capsuleShortText,
             titleText = titleText,
             subtitleText = subtitleText,
@@ -838,8 +787,9 @@ object ColorOsFluidCloudHelper {
             putString("oplus.notification.intelligent_intent", oppoIntelligentIntentJson)
             putBoolean("oplus.notification.fluid_cloud.enable", true)
             putInt("oplus.notification.fluid_cloud.version", 2)
-            putString("oplus.notification.capsule.title", activeFrame.capsuleLeftTitle)
-            putString("oplus.notification.capsule.content", activeFrame.capsuleRightContent)
+            // 清空 title 并统一赋值 content/text 为精确压缩短文本，防止 ColorOS 二次拼接引发跑马灯滚动
+            putString("oplus.notification.capsule.title", "")
+            putString("oplus.notification.capsule.content", capsuleShortText)
             putString("oplus.notification.capsule.text", capsuleShortText)
             putString("capsuleText", capsuleShortText)
             putString("oplus.notification.card.title", titleText)
@@ -855,13 +805,14 @@ object ColorOsFluidCloudHelper {
             putString("com.vivo.abe.island.param", originOsIslandJson)
 
             putString("miui.focus.param", hyperOsFocusJson)
-            putString("miui.focus.ticker", activeFrame.marqueeFullText)
+            putString("miui.focus.ticker", capsuleShortText)
             val focusPics = Bundle().apply {
-                val icon = Icon.createWithBitmap(vinylBitmap)
-                putParcelable("miui.focus.pic_ticker", icon)
-                putParcelable("miui.focus.pic_small", icon)
-                putParcelable("miui.focus.pic_imageText", icon)
-                putParcelable("miui.focus.pic_aod", icon)
+                val dotIcon = Icon.createWithBitmap(trackerDotBitmap)
+                val vinylIcon = Icon.createWithBitmap(vinylBitmap)
+                putParcelable("miui.focus.pic_ticker", dotIcon)
+                putParcelable("miui.focus.pic_small", dotIcon)
+                putParcelable("miui.focus.pic_imageText", vinylIcon)
+                putParcelable("miui.focus.pic_aod", dotIcon)
             }
             putBundle("miui.focus.pics", focusPics)
 
@@ -892,19 +843,19 @@ object ColorOsFluidCloudHelper {
                 )
 
             val nativeAction = Notification.Action.Builder(
-                Icon.createWithResource(appContext, R.drawable.ic_stat_schedule),
+                Icon.createWithResource(appContext, R.drawable.ic_stat_fluid_dot),
                 "已到教室",
                 dismissPendingIntent
             ).build()
 
             val nativeBuilder = Notification.Builder(appContext, CHANNEL_ID_FLUID_CLOUD)
-                .setSmallIcon(R.drawable.ic_stat_schedule)
+                .setSmallIcon(R.drawable.ic_stat_fluid_dot)
                 .setContentTitle(titleText)
                 .setContentText(subtitleText)
                 .setShortCriticalText(capsuleShortText)
                 .setStyle(progressStyle)
                 .setOngoing(true)
-                .setOnlyAlertOnce(isSilentUpdate)
+                .setOnlyAlertOnce(true)
                 .setGroupSummary(false)
                 .setColorized(false)
                 .setColor(palette.statusAccentArgb)
@@ -917,26 +868,76 @@ object ColorOsFluidCloudHelper {
                 .addExtras(fluidExtras)
                 .addAction(nativeAction)
 
-            if (!isSilentUpdate && watchBridgeEnabled) {
+            if (!isSilentUpdate) {
                 nativeBuilder.setVibrate(longArrayOf(0, 160, 90, 160))
             }
 
             nativeBuilder.build().apply {
                 flags = flags or
                     Notification.FLAG_ONGOING_EVENT or
-                    Notification.FLAG_PROMOTED_ONGOING
-                if (isSilentUpdate) {
-                    flags = flags or Notification.FLAG_ONLY_ALERT_ONCE
-                }
+                    Notification.FLAG_PROMOTED_ONGOING or
+                    Notification.FLAG_ONLY_ALERT_ONCE
             }
         } else {
+            val compatHeadline = if (hasValidRoom) {
+                "${track.startTime}-${track.endTime}  $cleanRoom"
+            } else {
+                "${track.startTime}-${track.endTime}"
+            }
+            val compatCourseSubtitle = "$cleanCourse · ${track.course.sectionRangeText()}"
+            val dotsBitmap = renderDotTimelineBitmap(
+                playState = track.playState,
+                progressFraction = track.progressFraction,
+                litColor = palette.statusAccentArgb,
+                unlitColor = palette.unlitDotArgb
+            )
+
+            val expandedViews = RemoteViews(appContext.packageName, R.layout.notification_fluid_course_expanded).apply {
+                setTextViewText(R.id.notif_time_room, compatHeadline)
+                setTextColor(R.id.notif_time_room, palette.headlineArgb)
+                setImageViewBitmap(R.id.notif_brand_badge, vinylBitmap)
+
+                setTextViewText(R.id.notif_course_name, compatCourseSubtitle)
+                setTextColor(R.id.notif_course_name, palette.mutedTextArgb)
+
+                setImageViewBitmap(R.id.notif_dot_timeline, dotsBitmap)
+
+                setTextViewText(R.id.notif_status_countdown, countdownLabel)
+                setTextColor(R.id.notif_status_countdown, palette.statusAccentArgb)
+
+                setTextViewText(R.id.notif_action_dismiss, "已到教室")
+                setTextColor(R.id.notif_action_dismiss, palette.pillTextArgb)
+                setInt(R.id.notif_action_dismiss, "setBackgroundResource", palette.pillBgResId)
+                setOnClickPendingIntent(R.id.notif_action_dismiss, dismissPendingIntent)
+            }
+
+            val compactViews = RemoteViews(appContext.packageName, R.layout.notification_fluid_course_compact).apply {
+                setTextViewText(R.id.notif_compact_time_room, compatHeadline)
+                setTextColor(R.id.notif_compact_time_room, palette.headlineArgb)
+
+                setTextViewText(R.id.notif_compact_course, cleanCourse)
+                setTextColor(R.id.notif_compact_course, palette.mutedTextArgb)
+
+                setTextViewText(R.id.notif_compact_status, countdownLabel)
+                setTextColor(R.id.notif_compact_status, palette.statusAccentArgb)
+
+                setTextViewText(R.id.notif_compact_dismiss, "已到教室")
+                setTextColor(R.id.notif_compact_dismiss, palette.pillTextArgb)
+                setInt(R.id.notif_compact_dismiss, "setBackgroundResource", palette.pillBgResId)
+                setOnClickPendingIntent(R.id.notif_compact_dismiss, dismissPendingIntent)
+
+                setImageViewBitmap(R.id.notif_compact_badge, vinylBitmap)
+            }
+
             val compatBuilder = NotificationCompat.Builder(appContext, CHANNEL_ID_FLUID_CLOUD)
-                .setSmallIcon(R.drawable.ic_stat_schedule)
+                .setSmallIcon(R.drawable.ic_stat_fluid_dot)
                 .setContentTitle(titleText)
                 .setContentText(subtitleText)
-                .setTicker(activeFrame.marqueeFullText)
+                .setCustomContentView(compactViews)
+                .setCustomBigContentView(expandedViews)
+                .setCustomHeadsUpContentView(expandedViews)
                 .setOngoing(true)
-                .setOnlyAlertOnce(isSilentUpdate)
+                .setOnlyAlertOnce(true)
                 .setSilent(isSilentUpdate)
                 .setCategory(NotificationCompat.CATEGORY_PROGRESS)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -946,30 +947,17 @@ object ColorOsFluidCloudHelper {
                 .setWhen(sessionFixedWhenMs)
                 .setShowWhen(false)
                 .setUsesChronometer(false)
-                .setProgress(100, progressValue, false)
                 .setContentIntent(contentPendingIntent)
                 .addExtras(fluidExtras)
-                .addAction(
-                    R.drawable.ic_stat_schedule,
-                    "已到教室",
-                    dismissPendingIntent
-                )
 
-            if (!isSilentUpdate && watchBridgeEnabled) {
+            if (!isSilentUpdate) {
                 compatBuilder.setVibrate(longArrayOf(0, 160, 90, 160))
-                val wearAction = NotificationCompat.Action.Builder(
-                    R.drawable.ic_stat_schedule,
-                    "已到教室",
-                    dismissPendingIntent
-                ).build()
-                compatBuilder.extend(NotificationCompat.WearableExtender().addAction(wearAction))
             }
 
             compatBuilder.build().apply {
-                flags = flags or Notification.FLAG_ONGOING_EVENT
-                if (isSilentUpdate) {
-                    flags = flags or Notification.FLAG_ONLY_ALERT_ONCE
-                }
+                flags = flags or
+                    Notification.FLAG_ONGOING_EVENT or
+                    Notification.FLAG_ONLY_ALERT_ONCE
             }
         }
     }
@@ -1180,7 +1168,6 @@ object ColorOsFluidCloudHelper {
 
     private fun buildOppoIntelligentIntentJson(
         track: TodayTrackUiModel,
-        activeFrame: IslandCarouselFrame,
         capsuleShortText: String,
         titleText: String,
         subtitleText: String,
@@ -1199,13 +1186,14 @@ object ColorOsFluidCloudHelper {
             .put("准时上课")
 
         val capsuleObj = JSONObject()
+            .put("type", 1)
             .put("status", 1)
             .put("text", capsuleShortText)
-            .put("title", activeFrame.capsuleLeftTitle)
-            .put("content", activeFrame.capsuleRightContent)
+            .put("title", "")
+            .put("content", capsuleShortText)
             .put("rightText", capsuleShortText)
             .put("legacyText", capsuleShortText)
-            .put("bgColor", accentHex)
+            .put("bgColor", "#0A0E17")
 
         val entity = JSONObject()
             .put("entityName", "TASK")
@@ -1313,6 +1301,7 @@ object ColorOsFluidCloudHelper {
 
         val paramIsland = JSONObject()
             .put("islandProperty", 1)
+            .put("islandTimeout", 3600)
             .put("highlightColor", accentHex)
             .put("bigIslandArea", bigIslandArea)
             .put("smallIslandArea", smallIslandArea)
@@ -1335,7 +1324,7 @@ object ColorOsFluidCloudHelper {
             .put("business", "schedule")
             .put("enableFloat", !isCarouselTick)
             .put("updatable", true)
-            .put("ticker", activeFrame.marqueeFullText)
+            .put("ticker", capsuleShortText)
             .put("tickerPic", "miui.focus.pic_ticker")
             .put("aodTitle", capsuleShortText)
             .put("aodPic", "miui.focus.pic_aod")
@@ -1347,21 +1336,19 @@ object ColorOsFluidCloudHelper {
     }
 
     private fun buildMagicOsCapsuleJson(
-        activeFrame: IslandCarouselFrame,
-        accentHex: String
+        capsuleShortText: String
     ): String {
         return JSONObject()
             .put("type", 1)
             .put("status", 1)
-            .put("bgColor", accentHex)
-            .put("title", activeFrame.capsuleLeftTitle)
-            .put("content", activeFrame.capsuleRightContent)
-            .put("remind", activeFrame.marqueeFullText)
+            .put("bgColor", "#0A0E17")
+            .put("title", "")
+            .put("content", capsuleShortText)
+            .put("remind", capsuleShortText)
             .toString()
     }
 
     private fun buildMagicOsLiveViewJson(
-        activeFrame: IslandCarouselFrame,
         capsuleShortText: String,
         titleText: String,
         subtitleText: String,
@@ -1379,104 +1366,11 @@ object ColorOsFluidCloudHelper {
             .put(
                 "capsule",
                 JSONObject()
-                    .put("title", activeFrame.capsuleLeftTitle)
+                    .put("title", "")
                     .put("content", capsuleShortText)
-                    .put("bgColor", accentHex)
+                    .put("bgColor", "#0A0E17")
             )
             .toString()
-    }
-
-    fun postWatchBridgeNotification(
-        context: Context,
-        track: TodayTrackUiModel,
-        sessionKey: String = ""
-    ) {
-        val appContext = context.applicationContext
-        ensureNotificationChannel(appContext)
-        val manager = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-        val dismissIntent = Intent(appContext, CourseReminderReceiver::class.java).apply {
-            action = ACTION_DISMISS_FLUID_CLOUD
-            if (sessionKey.isNotBlank()) {
-                putExtra(CourseAlarmScheduler.EXTRA_SESSION_KEY, sessionKey)
-            }
-        }
-        val dismissPendingIntent = PendingIntent.getBroadcast(
-            appContext,
-            2,
-            dismissIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val openIntent = Intent(appContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val contentPendingIntent = PendingIntent.getActivity(
-            appContext,
-            3,
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val minutes = track.minutesUntilStartOrEnd.coerceAtLeast(1)
-        val statusText = when (track.playState) {
-            TrackPlayState.NOW_PLAYING -> "正在上课 (${minutes}分钟后下课)"
-            TrackPlayState.UPCOMING -> "${minutes}分钟后上课"
-            TrackPlayState.COMPLETED -> "本节已下课"
-        }
-
-        val wearAction = NotificationCompat.Action.Builder(
-            R.drawable.ic_stat_schedule,
-            "已到教室",
-            dismissPendingIntent
-        ).build()
-
-        val wearableExtender = NotificationCompat.WearableExtender().addAction(wearAction)
-        val cleanRoom = sanitizeRoom(track.course.room)
-        val bodyLine = if (isValidRoom(cleanRoom)) {
-            "$cleanRoom · ${track.startTime}-${track.endTime} · $statusText"
-        } else {
-            "${track.startTime}-${track.endTime} · $statusText"
-        }
-
-        val watchNotification = NotificationCompat.Builder(appContext, CHANNEL_ID_WATCH_BRIDGE)
-            .setSmallIcon(R.drawable.ic_stat_schedule)
-            .setColor(0xFF2563EB.toInt())
-            .setContentTitle(sanitizeCourseTitle(track.course.name))
-            .setContentText(bodyLine)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setVibrate(longArrayOf(0, 250, 150, 250))
-            .setContentIntent(contentPendingIntent)
-            .addAction(R.drawable.ic_stat_schedule, "已到教室", dismissPendingIntent)
-            .extend(wearableExtender)
-            .setAutoCancel(true)
-            .setOngoing(false)
-            .build()
-
-        runCatching {
-            manager.notify(NOTIFICATION_ID_WATCH_BRIDGE, watchNotification)
-        }
-    }
-
-    fun sendWatchTestNotification(context: Context) {
-        val testTrack = TodayTrackUiModel(
-            trackNumber = 1,
-            course = CourseItem(
-                name = "无机及分析化学",
-                room = "二教208",
-                dayOfWeek = 1,
-                startSection = 10,
-                endSection = 11
-            ),
-            startTime = "18:30",
-            endTime = "20:05",
-            playState = TrackPlayState.UPCOMING,
-            progressFraction = 0f,
-            minutesUntilStartOrEnd = 6
-        )
-        postWatchBridgeNotification(context, testTrack)
     }
 
     fun cancelFluidCloudNotification(context: Context) {
@@ -1485,7 +1379,7 @@ object ColorOsFluidCloudHelper {
         sessionFixedWhenMs = 0L
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.cancel(NOTIFICATION_ID_FLUID_TRACK)
-        manager.cancel(NOTIFICATION_ID_WATCH_BRIDGE)
+        manager.cancel(LEGACY_NOTIFICATION_ID_WATCH_BRIDGE)
         manager.cancel(LEGACY_NOTIFICATION_ID_MEDIA)
     }
 }
@@ -1566,6 +1460,7 @@ class CourseReminderReceiver : BroadcastReceiver() {
                         }
 
                         CourseAlarmScheduler.rescheduleAll(appContext)
+                        WidgetRefreshDispatcher.refreshAllWidgets(appContext)
                     }
 
                     ColorOsFluidCloudHelper.ACTION_LIVE_TICK_FLUID_CLOUD -> {
@@ -1573,6 +1468,7 @@ class CourseReminderReceiver : BroadcastReceiver() {
                             context = appContext,
                             isSilentUpdate = true
                         )
+                        WidgetRefreshDispatcher.refreshAllWidgets(appContext)
                     }
 
                     ColorOsFluidCloudHelper.ACTION_CHECK_ACTIVE_REMINDER -> {
@@ -1582,10 +1478,7 @@ class CourseReminderReceiver : BroadcastReceiver() {
                             isSilentUpdate = true
                         )
                         CourseAlarmScheduler.rescheduleAll(appContext)
-                    }
-
-                    ColorOsFluidCloudHelper.ACTION_TEST_WATCH_BRIDGE -> {
-                        ColorOsFluidCloudHelper.sendWatchTestNotification(appContext)
+                        WidgetRefreshDispatcher.refreshAllWidgets(appContext)
                     }
 
                     Intent.ACTION_BOOT_COMPLETED,
@@ -1604,6 +1497,7 @@ class CourseReminderReceiver : BroadcastReceiver() {
                             isSilentUpdate = true
                         )
                         CourseAlarmScheduler.rescheduleAll(appContext)
+                        WidgetRefreshDispatcher.refreshAllWidgets(appContext)
                     }
                 }
             } catch (t: Throwable) {

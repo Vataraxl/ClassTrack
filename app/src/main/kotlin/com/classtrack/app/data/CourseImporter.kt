@@ -1,12 +1,12 @@
 package com.classtrack.app.data
 
-import android.util.Base64
 import com.classtrack.app.data.model.CourseItem
 import com.classtrack.app.data.model.CustomThemeConfig
 import com.classtrack.app.data.model.ScheduleBackup
 import com.classtrack.app.data.model.WeekParity
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.util.Base64
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlinx.serialization.Serializable
@@ -68,23 +68,22 @@ object CourseImporter {
         return json.encodeToString(ScheduleBackup.serializer(), backup)
     }
 
-    /**
-     * 主题解析专用：允许 AI 输出 null / 缺字段时回退为默认值
-     */
-    private val themeJson = Json {
-        ignoreUnknownKeys = true
-        isLenient = true
-        coerceInputValues = true
-    }
-
-    private val hexColorRegex = Regex("^#[0-9A-Fa-f]{6}$")
+    const val THEME_SHARE_PREFIX = "【课轨主题】"
 
     /**
-     * 解析主题 JSON 文件内容（自动剥离 DeepSeek 等 AI 回复可能带有的 ```json 代码块包裹），
-     * 并对颜色、数量等字段做合法性校正
+     * 解析主题内容：支持「课轨主题口令」与 AI 生成的完整或精简 JSON（自动剥离 Markdown 代码块）
      */
     fun parseThemeJson(rawText: String): Result<CustomThemeConfig> = runCatching {
-        val cleaned = stripMarkdownCodeBlock(rawText)
+        val trimmed = rawText.trim()
+        if (trimmed.contains(THEME_SHARE_PREFIX) || trimmed.contains("#")) {
+            val decoded = tryDecodeThemeShareToken(trimmed)
+            if (decoded != null) {
+                return@runCatching ThemePaletteGenerator.recomputeFromEditedCore(decoded, recomputeColors = false)
+                    .copy(id = "")
+            }
+        }
+
+        val cleaned = stripMarkdownCodeBlock(trimmed)
         val jsonStart = cleaned.indexOf('{')
         val jsonEnd = cleaned.lastIndexOf('}')
         val payload = if (jsonStart >= 0 && jsonEnd > jsonStart) {
@@ -92,135 +91,130 @@ object CourseImporter {
         } else {
             cleaned
         }
-        sanitizeTheme(themeJson.decodeFromString(CustomThemeConfig.serializer(), payload))
+        val element = json.parseToJsonElement(payload)
+        require(element is JsonObject) { "未找到有效的 JSON 主题对象" }
+        ThemePaletteGenerator.deriveCompleteTheme(element)
     }
 
-    /**
-     * 校正 AI 生成的主题：非法颜色回退默认值、配色列表补齐为 6 个、圆角限制范围、字体限定可选值
-     */
-    private fun sanitizeTheme(cfg: CustomThemeConfig): CustomThemeConfig {
-        val def = CustomThemeConfig()
-        fun color(value: String, fallback: String): String {
-            val v = value.trim().uppercase().let { if (it.length == 6 && !it.startsWith("#")) "#$it" else it }
-            return if (hexColorRegex.matches(v)) v else fallback
+    private fun encodeGzipBase64(rawText: String): String {
+        val bos = ByteArrayOutputStream()
+        GZIPOutputStream(bos).use { gzip ->
+            gzip.write(rawText.toByteArray(Charsets.UTF_8))
         }
-        fun colorList(values: List<String>, fallback: List<String>): List<String> =
-            (0 until 6).map { i -> color(values.getOrElse(i) { "" }, fallback[i]) }
+        return Base64.getEncoder().encodeToString(bos.toByteArray())
+    }
 
-        return cfg.copy(
-            id = "",
-            themeName = cfg.themeName.trim().ifBlank { "我的主题" }.take(16),
-            artistName = cfg.artistName.trim().take(24),
-            subtitle = cfg.subtitle.trim().take(40),
-            fontStyle = cfg.fontStyle.uppercase().takeIf { it in setOf("SANS", "SERIF", "MONO") } ?: "SANS",
-            cardCornerDp = cfg.cardCornerDp.coerceIn(0, 28),
-            backgroundHex = color(cfg.backgroundHex, def.backgroundHex),
-            surfaceHex = color(cfg.surfaceHex, def.surfaceHex),
-            surfaceVariantHex = color(cfg.surfaceVariantHex, def.surfaceVariantHex),
-            primaryHex = color(cfg.primaryHex, def.primaryHex),
-            secondaryHex = color(cfg.secondaryHex, def.secondaryHex),
-            tertiaryHex = color(cfg.tertiaryHex, def.tertiaryHex),
-            onBackgroundHex = color(cfg.onBackgroundHex, def.onBackgroundHex),
-            onSurfaceHex = color(cfg.onSurfaceHex, def.onSurfaceHex),
-            mutedTextHex = color(cfg.mutedTextHex, def.mutedTextHex),
-            borderHex = color(cfg.borderHex, def.borderHex),
-            trackBackgroundHexList = colorList(cfg.trackBackgroundHexList, def.trackBackgroundHexList),
-            trackAccentHexList = colorList(cfg.trackAccentHexList, def.trackAccentHexList),
-            customLyrics = cfg.customLyrics
-                .filter { it.songTitle.isNotBlank() && it.japaneseLyric.isNotBlank() }
-                .take(8)
-                .ifEmpty { def.customLyrics }
-        )
+    private fun decodeGzipBase64(payload: String): String {
+        val normalized = payload.replace('-', '+').replace('_', '/').replace(Regex("\\s+"), "")
+        val compressed = Base64.getMimeDecoder().decode(normalized)
+        return GZIPInputStream(ByteArrayInputStream(compressed))
+            .bufferedReader(Charsets.UTF_8)
+            .use { it.readText() }
     }
 
     /**
-     * 生成「空值主题模板」JSON：所有字段保留、值留空，供 AI 逐项填写
+     * 将自定义主题编码为可直接在微信 / QQ 分享的短口令
+     */
+    fun exportThemeShareToken(config: CustomThemeConfig): String {
+        val cleanJson = compactJson.encodeToString(
+            CustomThemeConfig.serializer(),
+            config.copy(id = "")
+        )
+        val b64 = encodeGzipBase64(cleanJson)
+        return "复制整段口令打开「课轨」即可导入主题「${config.themeName}」：$THEME_SHARE_PREFIX#$b64#"
+    }
+
+    private fun tryDecodeThemeShareToken(text: String): CustomThemeConfig? {
+        val markerIdx = text.indexOf(THEME_SHARE_PREFIX)
+        val searchRegion = if (markerIdx >= 0) text.substring(markerIdx) else return null
+        val match = Regex("#([A-Za-z0-9+/=_\\-\\s]+)#").find(searchRegion) ?: return null
+        val payload = match.groupValues[1]
+        return runCatching {
+            val decompressed = decodeGzipBase64(payload)
+            compactJson.decodeFromString(CustomThemeConfig.serializer(), decompressed)
+        }.getOrNull()
+    }
+
+    /**
+     * 生成精简可读的主题 JSON 模板（用于手动编辑兜底，无需手写 12 个课程格子配色）
      */
     fun buildEmptyThemeTemplateJson(): String = """
 {
   "themeName": "",
   "artistName": "",
   "subtitle": "",
-  "isDark": null,
-  "fontStyle": "",
-  "cardCornerDp": null,
-  "backgroundHex": "",
-  "surfaceHex": "",
-  "surfaceVariantHex": "",
-  "primaryHex": "",
-  "secondaryHex": "",
-  "tertiaryHex": "",
-  "onBackgroundHex": "",
-  "onSurfaceHex": "",
-  "mutedTextHex": "",
-  "borderHex": "",
-  "trackBackgroundHexList": ["", "", "", "", "", ""],
-  "trackAccentHexList": ["", "", "", "", "", ""],
-  "customLyrics": [
+  "isDark": true,
+  "fontStyle": "SANS",
+  "cardCornerDp": 14,
+  "backgroundHex": "#0E1320",
+  "primaryHex": "#38BDF8",
+  "secondaryHex": "#F43F5E",
+  "tertiaryHex": "#A855F7",
+  "lyrics": [
     {
       "songTitle": "",
-      "japaneseLyric": "",
-      "chineseTranslation": ""
-    },
-    {
-      "songTitle": "",
-      "japaneseLyric": "",
-      "chineseTranslation": ""
-    },
-    {
-      "songTitle": "",
-      "japaneseLyric": "",
-      "chineseTranslation": ""
+      "lyric": "",
+      "translation": ""
     }
   ]
 }
     """.trimIndent()
 
     /**
-     * 生成供用户发给 DeepSeek / 豆包 / Kimi 等 AI 的「新建主题」提示词：
-     * 逐项规定每个字段的含义、类型与取值范围，并附带空值模板
-     * @param styleDescription 用户想要的风格描述（可为空，为空时让 AI 先询问）
+     * 生成发给任意 AI 助手的定制主题提示词：
+     * 只需传入用户的灵感或色调要求，AI 仅需返回 4 个核心颜色与 3~4 句歌词，其余表面色与 6 套课表配色由本地引擎自动生成。
      */
     fun buildDeepSeekThemePrompt(styleDescription: String = ""): String {
-        val style = styleDescription.trim().ifBlank { "（我还没想好，请你先推荐 3 个风格方向让我选，我选定后再输出 JSON）" }
+        val style = styleDescription.trim().ifBlank { "请按以下规则设计一套高对比度的耐看课表配色" }
         return """
-你是一名 UI 配色设计师。请为安卓课表 App《课轨》设计一套【全新】的自定义主题，以 JSON 文件形式输出。
+你是一名移动端 UI 配色设计师，请为课程表 App「课轨」设计一套自定义主题。
 
-【我想要的风格】$style
+【主题灵感与风格要求】
+$style
 
-【输出要求】
-1. 只输出一个 ```json 代码块，代码块外不要有任何解释文字。
-2. 必须包含下表中的全部字段，字段名大小写完全一致，不得增删字段。
-3. 我已附上一个「空值模板 JSON」文件（如果附件没有成功发送，模板也贴在本消息末尾），请把其中每一个空值都填好。
+【输出格式要求】
+1. 严格只输出一个 ```json 代码块，不要在代码块外附带解释说明。
+2. 只需填写下面 11 个核心字段（App 会根据你给出的 4 个核心颜色自动推演卡片表面色与 6 套课程格子配色，无需手算其它颜色）。
+3. 所有颜色必须是 "#RRGGBB" 格式的 6 位十六进制色值。
 
-【字段规范】（类型 | 取值要求 | 用途）
-- themeName：字符串 | 2~8 个字 | 主题名称，显示在主题列表和顶栏
-- artistName：字符串 | 不超过 20 字 | 灵感来源的歌手/乐队/作品名
-- subtitle：字符串 | 不超过 24 字 | 一句话描述主题氛围
-- isDark：布尔值 true 或 false（不加引号）| 深色主题填 true，浅色主题填 false
-- fontStyle：字符串 | 只能是 "SANS"（无衬线）、"SERIF"（衬线/书卷感）、"MONO"（等宽/科技感）三者之一
-- cardCornerDp：整数（不加引号）| 0~28 | 课程卡片圆角大小，越大越圆润，推荐 6~16
-- backgroundHex：颜色 | App 整体背景色
-- surfaceHex：颜色 | 卡片、顶栏、底栏的底色，应与背景色有轻微区分
-- surfaceVariantHex：颜色 | 选中态/次级卡片底色，比 surfaceHex 稍亮（深色）或稍暗（浅色）
-- primaryHex：颜色 | 主强调色：按钮、「本周」高亮、「今日」列，需在背景上非常醒目
-- secondaryHex：颜色 | 副强调色：用于「非本周」提醒等警示信息，应与 primaryHex 明显不同
-- tertiaryHex：颜色 | 第三点缀色，用于装饰
-- onBackgroundHex：颜色 | 背景上的主要文字颜色，与 backgroundHex 对比度 ≥ 7:1
-- onSurfaceHex：颜色 | 卡片上的主要文字颜色，与 surfaceHex 对比度 ≥ 7:1
-- mutedTextHex：颜色 | 次要说明文字颜色，与 surfaceHex 对比度 ≥ 4.5:1
-- borderHex：颜色 | 卡片描边和分割线颜色，低调不抢眼
-- trackBackgroundHexList：恰好 6 个颜色的数组 | 6 种课程卡片的底色，彼此色相区分明显
-- trackAccentHexList：恰好 6 个颜色的数组 | 与上面一一对应的课程卡片文字/描边色，与对应底色对比度 ≥ 4.5:1
-- customLyrics：3~6 个对象的数组 | 底部歌词条轮播内容，每个对象包含：
-    - songTitle：歌曲名（字符串，必填）
-    - japaneseLyric：一句原文歌词（字符串，必填，不超过 40 字，可以是任何语言）
-    - chineseTranslation：对应中文翻译（字符串，原文是中文时可填空字符串 ""）
+【JSON 字段模板与说明】
+```json
+{
+  "themeName": "2~8字的主题名称",
+  "artistName": "灵感来源的歌手、作品或风格署名（不超过20字）",
+  "subtitle": "不超过20字的一句话氛围介绍",
+  "isDark": true,
+  "fontStyle": "SANS",
+  "cardCornerDp": 14,
+  "backgroundHex": "#0E1320",
+  "primaryHex": "#38BDF8",
+  "secondaryHex": "#F43F5E",
+  "tertiaryHex": "#A855F7",
+  "lyrics": [
+    {
+      "songTitle": "歌曲或作品名",
+      "lyric": "一句原文歌词或短句（不超过40字）",
+      "translation": "中文翻译或收录专辑年份（原文为中文时可写收录出处或留空）"
+    },
+    {
+      "songTitle": "歌曲或作品名2",
+      "lyric": "第二句原文歌词或短句",
+      "translation": "中文翻译或收录出处"
+    },
+    {
+      "songTitle": "歌曲或作品名3",
+      "lyric": "第三句原文歌词或短句",
+      "translation": "中文翻译或收录出处"
+    }
+  ]
+}
+```
 
-【颜色格式】所有颜色必须是 "#RRGGBB" 形式的 6 位十六进制字符串（例如 "#1A2B3C"），不要带透明度、不要用颜色英文名或 rgb()。
-
-【空值模板】
-${buildEmptyThemeTemplateJson()}
+【字段取值提醒】
+- isDark：深色夜景主题填 true，浅色明亮主题填 false（backgroundHex 的明暗必须与 isDark 一致）。
+- fontStyle：仅限 "SANS"（无衬线）、"SERIF"（衬线）、"MONO"（等宽）三选一。
+- cardCornerDp：推荐 8~20 之间的整数。
+- primaryHex、secondaryHex、tertiaryHex：主强调色与两个点缀色，须在 backgroundHex 上清晰醒目。
         """.trimIndent()
     }
 
@@ -277,23 +271,16 @@ ${buildEmptyThemeTemplateJson()}
      */
     fun exportToShareToken(backup: ScheduleBackup): String {
         val rawJson = compactJson.encodeToString(ScheduleBackup.serializer(), backup)
-        val bos = ByteArrayOutputStream()
-        GZIPOutputStream(bos).use { gzip ->
-            gzip.write(rawJson.toByteArray(Charsets.UTF_8))
-        }
-        val b64 = Base64.encodeToString(bos.toByteArray(), Base64.NO_WRAP)
-        return "复制整段口令打开《课轨》即可导入专辑《${backup.scheduleName}》：【课轨Track】#$b64#"
+        val b64 = encodeGzipBase64(rawJson)
+        return "复制整段口令打开「课轨」即可导入课表《${backup.scheduleName}》：【课轨Track】#$b64#"
     }
 
     private fun tryDecodeShareToken(text: String): ScheduleBackup? {
-        val regex = Regex("#([A-Za-z0-9+/=_\\-]+)#")
+        val regex = Regex("#([A-Za-z0-9+/=_\\-\\s]+)#")
         val match = regex.find(text) ?: return null
         val payload = match.groupValues[1]
         return runCatching {
-            val compressed = Base64.decode(payload, Base64.DEFAULT)
-            val decompressed = GZIPInputStream(ByteArrayInputStream(compressed))
-                .bufferedReader(Charsets.UTF_8)
-                .use { it.readText() }
+            val decompressed = decodeGzipBase64(payload)
             compactJson.decodeFromString(ScheduleBackup.serializer(), decompressed)
         }.getOrNull()
     }
@@ -328,9 +315,9 @@ ${buildEmptyThemeTemplateJson()}
                 if (backup.courses.isNotEmpty()) {
                     return ImportResult(
                         success = true,
-                        sourceType = "课轨专辑备份 (JSON)",
+                        sourceType = "课轨课表备份 (JSON)",
                         courses = backup.courses,
-                        message = "成功解析《${backup.scheduleName}》共 ${backup.courses.size} 门课程",
+                        message = "成功导入《${backup.scheduleName}》共 ${backup.courses.size} 门课程",
                         backupMetadata = backup
                     )
                 }

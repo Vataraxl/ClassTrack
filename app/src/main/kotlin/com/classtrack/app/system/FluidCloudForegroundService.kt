@@ -14,9 +14,9 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.classtrack.app.data.DataRepository
 import com.classtrack.app.data.model.CourseItem
-import com.classtrack.app.data.model.NotificationCardStyle
 import com.classtrack.app.data.model.TodayTrackUiModel
 import com.classtrack.app.data.model.TrackPlayState
+import com.classtrack.app.widget.WidgetRefreshDispatcher
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
@@ -29,11 +29,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 实况课程提醒后台保活前台服务 (FluidCloudForegroundService)
+ * 流体云静态胶囊与实况进度卡片常驻保活与整分同步前台服务 (FluidCloudForegroundService)
  *
- * 1. 同时承载「极简点阵流体卡 (DOT_CARD)」与「状态栏实况胶囊 (LIVE_CAPSULE)」在课前/课中活跃窗口的进程保活；
+ * 1. 统一承载顶部状态栏「流体云静态胶囊」与下拉通知栏「实况进度卡片」在课前/课中活跃窗口的进程保活；
  * 2. 监听系统整分广播 (ACTION_TIME_TICK) 与亮屏解锁 (ACTION_SCREEN_ON / ACTION_USER_PRESENT)，
- *    亮屏或整分瞬间立即用当前真实时间重算通知，避免息屏后剩余分钟卡顿；
+ *    亮屏或整分瞬间立即用当前真实时间重算通知，静态常驻仅整分刷新剩余分钟数；
  * 3. 无人为步数自毁上限，直至下课或用户点击「已到教室」收起时立刻退居后台释放资源。
  */
 class FluidCloudForegroundService : Service() {
@@ -144,7 +144,6 @@ class FluidCloudForegroundService : Service() {
             respectDismissed = true
         )
         val initialTrack = realActive ?: buildFallbackTrack(now)
-        val initialStyle = repository.notificationCardStyle.value
         val initialSessionKey = repository.buildSessionKey(
             date = now.toLocalDate(),
             courseId = initialTrack.course.id,
@@ -155,10 +154,8 @@ class FluidCloudForegroundService : Service() {
             context = applicationContext,
             track = initialTrack,
             artistTheme = repository.artistTheme.value,
-            watchBridgeEnabled = repository.watchBridgeEnabled.value,
             carouselFrameIndex = 0,
             isCarouselTick = true,
-            cardStyle = initialStyle,
             sessionKey = initialSessionKey
         )
 
@@ -205,17 +202,11 @@ class FluidCloudForegroundService : Service() {
         val sessionStartMs = System.currentTimeMillis()
 
         sessionJob = serviceScope.launch {
-            var step = 1
-            Log.i(TAG, "实况课程保活循环启动")
+            Log.i(TAG, "实况课程常驻保活与整分同步循环启动")
 
             while (isActive && System.currentTimeMillis() - sessionStartMs < MAX_SESSION_DURATION_MS) {
-                val style = repository.notificationCardStyle.value
-                val waitMs = if (style == NotificationCardStyle.LIVE_CAPSULE && isScreenInteractive) {
-                    4_500L
-                } else {
-                    (CourseAlarmScheduler.computeNextMinuteTickMillis() - System.currentTimeMillis())
-                        .coerceIn(500L, 61_000L)
-                }
+                val waitMs = (CourseAlarmScheduler.computeNextMinuteTickMillis() - System.currentTimeMillis())
+                    .coerceIn(500L, 61_000L)
 
                 withTimeoutOrNull(waitMs) {
                     refreshSignal.receive()
@@ -234,6 +225,7 @@ class FluidCloudForegroundService : Service() {
                 )
                 if (currentTrack == null || currentTrack.playState == TrackPlayState.COMPLETED) {
                     ColorOsFluidCloudHelper.cancelFluidCloudNotification(applicationContext)
+                    WidgetRefreshDispatcher.refreshAllWidgets(applicationContext)
                     break
                 }
 
@@ -246,15 +238,14 @@ class FluidCloudForegroundService : Service() {
                     context = applicationContext,
                     track = currentTrack,
                     artistTheme = repository.artistTheme.value,
-                    watchBridgeEnabled = repository.watchBridgeEnabled.value,
-                    carouselFrameIndex = step,
+                    carouselFrameIndex = 0,
                     isCarouselTick = true,
                     cardStyle = repository.notificationCardStyle.value,
                     sessionKey = sessionKey,
                     isSilentUpdate = true,
                     startLiveUpdates = false
                 )
-                step++
+                WidgetRefreshDispatcher.refreshAllWidgets(applicationContext)
             }
 
             stopAndExit(removeNotification = false)

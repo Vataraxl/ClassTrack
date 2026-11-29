@@ -1,5 +1,11 @@
 <resources>
     <string name="app_name">课轨</string>
-    <string name="widget_name">课轨 · Now Playing</string>
-    <string name="widget_description">黑胶/磁带风下一轨课程与日音歌词签小组件</string>
+    <string name="widget_name">课轨 · 焦点音轨与歌词</string>
+    <string name="widget_description">展示当前或下一节焦点课程，并附带主题双语歌词签</string>
+    <string name="widget_today_list_name">课轨 · 今日课表清单</string>
+    <string name="widget_today_list_description">纵向展示今日全部课程时段、教室地点与实时上下课状态</string>
+    <string name="widget_today_dual_name">课轨 · 今日双栏课表</string>
+    <string name="widget_today_dual_description">左栏显示当前焦点课与倒计时，右栏展示今日全天课程列表</string>
+    <string name="widget_today_compact_name">课轨 · 今日速览方卡</string>
+    <string name="widget_today_compact_description">2×2 紧凑卡片，快速查看当前课程、教室与后续预告</string>
 </resources>

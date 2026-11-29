@@ -165,7 +165,7 @@ object AiImageCourseExtractor {
             if (parsedResult.success) {
                 parsedResult.copy(
                     sourceType = "AI 课表截图识别",
-                    message = "✨ AI 成功从截图中识别出 ${parsedResult.courses.size} 门课轨"
+                    message = "已从图片识别出 ${parsedResult.courses.size} 门课程"
                 )
             } else {
                 CourseImporter.ImportResult(

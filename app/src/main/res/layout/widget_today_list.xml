@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_list_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_shape_card_border"
+    android:padding="1dp">
+
+    <LinearLayout
+        android:id="@+id/widget_list_surface"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/widget_shape_card_surface"
+        android:orientation="vertical"
+        android:paddingStart="14dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="10dp">
+
+        <!-- 顶栏：日期与周次 + 节数统计胶囊 + 刷新按钮 -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/widget_list_date_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:text="周一 · 11/28"
+                android:textColor="#F3F5FA"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_list_week_tag"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="第1周"
+                android:textColor="#10E898"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_list_summary_pill"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/widget_shape_pill"
+                android:maxLines="1"
+                android:paddingStart="8dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="2dp"
+                android:text="共4节 · 剩2节"
+                android:textColor="#34F5AC"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <FrameLayout
+                android:id="@+id/widget_list_refresh_btn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:padding="4dp">
+
+                <ImageView
+                    android:id="@+id/widget_list_refresh_icon"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:contentDescription="刷新今日课表"
+                    android:src="@drawable/ic_widget_refresh" />
+            </FrameLayout>
+        </LinearLayout>
+
+        <!-- 顶部分隔线（使用 FrameLayout 确保 RemoteViews 100% 兼容） -->
+        <FrameLayout
+            android:id="@+id/widget_list_divider"
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="7dp"
+            android:layout_marginBottom="5dp"
+            android:background="#232A3E" />
+
+        <!-- 今日课程清单容器（动态 addView 填充 1~5 条，不依赖 RemoteViewsService） -->
+        <LinearLayout
+            android:id="@+id/widget_list_rows_container"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:orientation="vertical" />
+
+        <!-- 空课表 / 全部结课状态面板 -->
+        <LinearLayout
+            android:id="@+id/widget_list_empty_panel"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_shape_sub_panel"
+            android:gravity="center_vertical"
+            android:orientation="vertical"
+            android:paddingStart="12dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="10dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/widget_list_empty_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="今日无课"
+                android:textColor="#F3F5FA"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_list_empty_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:text="明日周二共 3 节 · 首节 08:00 高等数学"
+                android:textColor="#94A0BA"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- 底部提示（更多课程或明日首节预告） -->
+        <TextView
+            android:id="@+id/widget_list_footer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="明日周二共 3 节 · 首节 08:00 高等数学"
+            android:textColor="#94A0BA"
+            android:textSize="10sp" />
+    </LinearLayout>
+</FrameLayout>

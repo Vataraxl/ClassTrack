@@ -1,6 +1,7 @@
 package com.classtrack.app.ui.main
 
 import com.classtrack.app.data.CourseImporter
+import com.classtrack.app.data.ThemePaletteGenerator
 import com.classtrack.app.data.model.ArtistTheme
 import com.classtrack.app.data.model.CourseItem
 import com.classtrack.app.data.model.DefaultPresets
@@ -93,16 +94,71 @@ class MainScreenViewModelTest {
     }
 
     @Test
-    fun emptyThemeTemplate_andDetailedPrompt_containAllRequiredFields() {
+    fun emptyThemeTemplate_andDetailedPrompt_containRequiredStyleAndCoreFields() {
         val emptyJson = CourseImporter.buildEmptyThemeTemplateJson()
         assertTrue(emptyJson.contains("\"themeName\": \"\""))
-        assertTrue(emptyJson.contains("\"trackBackgroundHexList\""))
-        assertTrue(emptyJson.contains("\"customLyrics\""))
+        assertTrue(emptyJson.contains("\"primaryHex\""))
+        assertTrue(emptyJson.contains("\"lyrics\""))
 
         val prompt = CourseImporter.buildDeepSeekThemePrompt("孤独摇滚结束乐队")
         assertTrue(prompt.contains("孤独摇滚结束乐队"))
-        assertTrue(prompt.contains("【字段规范】"))
-        assertTrue(prompt.contains("trackBackgroundHexList"))
+        assertTrue(prompt.contains("【主题灵感与风格要求】"))
+        assertTrue(prompt.contains("\"primaryHex\""))
+        assertTrue(prompt.contains("\"lyrics\""))
+    }
+
+    @Test
+    fun themePaletteGenerator_derivesReadableLightTheme_andRoundTripsShareToken() {
+        // 1. 精简浅色 JSON（不含 surface / track 色板 / 文字色，且故意提供低对比度文字色）
+        val minimalLightJson = """
+            ```json
+            {
+              "themeName": "夏日海盐",
+              "artistName": "Kenshi",
+              "subtitle": "清爽海风与浅蓝网格",
+              "isDark": false,
+              "fontStyle": "SERIF",
+              "cardCornerDp": 16,
+              "backgroundHex": "#F3F8FC",
+              "onBackgroundHex": "#FFFFFF",
+              "primaryHex": "#0284C7",
+              "lyrics": [
+                {
+                  "songTitle": "海盐苏打",
+                  "lyric": "夏天的风穿过教学楼走廊。",
+                  "translation": "收录于个人单曲 · 2024"
+                }
+              ]
+            }
+            ```
+        """.trimIndent()
+
+        val parsed = CourseImporter.parseThemeJson(minimalLightJson)
+        assertTrue(parsed.isSuccess)
+        val cfg = parsed.getOrThrow()
+        assertFalse(cfg.isDark)
+        assertEquals("#FFFFFF", cfg.surfaceHex)
+        assertEquals("SERIF", cfg.fontStyle)
+        assertEquals(6, cfg.trackBackgroundHexList.size)
+        assertEquals(6, cfg.trackAccentHexList.size)
+        assertTrue(
+            "浅色主题文字对比度必须自动修正至 >= 6.5",
+            ThemePaletteGenerator.contrastRatio(cfg.onBackgroundHex, cfg.backgroundHex) >= 6.5
+        )
+        assertTrue(
+            "浅色主题卡片底色亮度必须保持亮色",
+            ThemePaletteGenerator.relativeLuminance(cfg.trackBackgroundHexList[0]) > 0.65
+        )
+        assertEquals("海盐苏打", cfg.customLyrics.first().songTitle)
+
+        // 2. 验证主题分享口令往返一致
+        val shareToken = CourseImporter.exportThemeShareToken(cfg)
+        assertTrue(shareToken.contains(CourseImporter.THEME_SHARE_PREFIX))
+        val decoded = CourseImporter.parseThemeJson(shareToken)
+        assertTrue(decoded.isSuccess)
+        assertEquals("夏日海盐", decoded.getOrThrow().themeName)
+        assertFalse(decoded.getOrThrow().isDark)
+        assertEquals(cfg.primaryHex, decoded.getOrThrow().primaryHex)
     }
 
     @Test
@@ -187,21 +243,85 @@ class MainScreenViewModelTest {
     }
 
     @Test
-    fun fluidCloud_semanticFrameCarouselSteps_verifySequence() {
-        val steps = (0..5).map { step ->
-            when (step % 3) {
-                0 -> "课程"
-                1 -> "地点"
-                else -> "时间"
-            }
-        }
-        assertEquals(listOf("课程", "地点", "时间", "课程", "地点", "时间"), steps)
-    }
+    fun fluidCloud_staticResidentCapsule_remainsConstantWithoutScrolling() {
+        val helper = com.classtrack.app.system.ColorOsFluidCloudHelper
+        val maxEm = com.classtrack.app.system.ColorOsFluidCloudHelper.MAX_CAPSULE_EM
 
-    @Test
-    fun watchBridge_channelAndActionConstants_areValid() {
-        assertEquals("classtrack_watch_bridge_v1", com.classtrack.app.system.ColorOsFluidCloudHelper.CHANNEL_ID_WATCH_BRIDGE)
-        assertEquals(202603, com.classtrack.app.system.ColorOsFluidCloudHelper.NOTIFICATION_ID_WATCH_BRIDGE)
+        val upcomingFrames = (0..5).map { step ->
+            helper.buildIslandMarqueeFrame(
+                courseNameRaw = "无机及分析化学",
+                roomRaw = "博学楼 B302",
+                startTimeRaw = "18:30",
+                endTimeRaw = "20:05",
+                minutes = 12,
+                playState = com.classtrack.app.data.model.TrackPlayState.UPCOMING,
+                step = step
+            )
+        }
+        upcomingFrames.forEach { frame ->
+            assertEquals("12m B302", frame.shortCriticalText)
+            assertEquals("12m B302", frame.marqueeFullText)
+            assertTrue(
+                "胶囊文本超宽: ${frame.shortCriticalText}",
+                helper.estimateCapsuleEm(frame.shortCriticalText) <= maxEm
+            )
+        }
+
+        val compactBuildingFrame = helper.buildIslandMarqueeFrame(
+            courseNameRaw = "无机及分析化学",
+            roomRaw = "二教208",
+            startTimeRaw = "18:30",
+            endTimeRaw = "20:05",
+            minutes = 6,
+            playState = com.classtrack.app.data.model.TrackPlayState.UPCOMING
+        )
+        assertEquals("6m二教208", compactBuildingFrame.shortCriticalText)
+        assertTrue(helper.estimateCapsuleEm(compactBuildingFrame.shortCriticalText) <= maxEm)
+
+        val playingFrame = helper.buildIslandMarqueeFrame(
+            courseNameRaw = "无机及分析化学",
+            roomRaw = "博学楼 B302",
+            startTimeRaw = "18:30",
+            endTimeRaw = "20:05",
+            minutes = 78,
+            playState = com.classtrack.app.data.model.TrackPlayState.NOW_PLAYING,
+            step = 2
+        )
+        assertEquals("78m下课", playingFrame.shortCriticalText)
+        assertTrue(helper.estimateCapsuleEm(playingFrame.shortCriticalText) <= maxEm)
+
+        val fallbackCourseFrame = helper.buildIslandMarqueeFrame(
+            courseNameRaw = "高等数学(上)",
+            roomRaw = "待定教室",
+            startTimeRaw = "08:00",
+            endTimeRaw = "09:35",
+            minutes = 12,
+            playState = com.classtrack.app.data.model.TrackPlayState.UPCOMING
+        )
+        assertEquals("12m 高数", fallbackCourseFrame.shortCriticalText)
+        assertTrue(helper.estimateCapsuleEm(fallbackCourseFrame.shortCriticalText) <= maxEm)
+
+        val farUpcomingFrame = helper.buildIslandMarqueeFrame(
+            courseNameRaw = "大学物理",
+            roomRaw = "博学楼 B302",
+            startTimeRaw = "14:00",
+            endTimeRaw = "15:35",
+            minutes = 150,
+            playState = com.classtrack.app.data.model.TrackPlayState.UPCOMING
+        )
+        assertEquals("14:00 B302", farUpcomingFrame.shortCriticalText)
+        assertTrue(helper.estimateCapsuleEm(farUpcomingFrame.shortCriticalText) <= maxEm)
+
+        val completedFrame = helper.buildIslandMarqueeFrame(
+            courseNameRaw = "大学物理",
+            roomRaw = "博学楼 B302",
+            startTimeRaw = "14:00",
+            endTimeRaw = "15:35",
+            minutes = 0,
+            playState = com.classtrack.app.data.model.TrackPlayState.COMPLETED
+        )
+        assertEquals("已下课", completedFrame.shortCriticalText)
+        assertTrue(helper.estimateCapsuleEm(completedFrame.shortCriticalText) <= maxEm)
     }
 
     @Test

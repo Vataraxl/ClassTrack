@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.UserManager
 import android.util.Log
 import com.classtrack.app.data.DataRepository
+import com.classtrack.app.widget.WidgetRefreshDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,8 +52,12 @@ class CourseAlarmWatchdogJobService : JobService() {
                         context = appContext,
                         isSilentUpdate = true
                     )
-                    Log.i(TAG, "Watchdog 后台巡检完成 (jobId=${params?.jobId})")
                 }
+                WidgetRefreshDispatcher.refreshAllWidgets(appContext)
+                if (!repository.fluidCloudEnabled.value && !WidgetRefreshDispatcher.hasAnyActiveWidgets(appContext)) {
+                    cancel(appContext)
+                }
+                Log.i(TAG, "Watchdog 后台巡检完成 (jobId=${params?.jobId})")
             } catch (t: Throwable) {
                 Log.e(TAG, "Watchdog 执行失败: ${t.message}", t)
             } finally {

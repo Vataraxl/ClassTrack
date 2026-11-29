@@ -189,9 +189,6 @@ class DataRepository(context: Context) {
     private val _fluidCloudEnabled = MutableStateFlow(prefs.getBoolean(KEY_FLUID_CLOUD, true))
     val fluidCloudEnabled: StateFlow<Boolean> = _fluidCloudEnabled.asStateFlow()
 
-    private val _watchBridgeEnabled = MutableStateFlow(prefs.getBoolean(KEY_WATCH_BRIDGE, true))
-    val watchBridgeEnabled: StateFlow<Boolean> = _watchBridgeEnabled.asStateFlow()
-
     private val _leadMinutes = MutableStateFlow(prefs.getInt(KEY_LEAD_MINUTES, 20))
     val leadMinutes: StateFlow<Int> = _leadMinutes.asStateFlow()
 
@@ -419,6 +416,23 @@ class DataRepository(context: Context) {
     }
 
     /**
+     * 更新已有自定义主题；若该主题正在使用中，同步刷新实时展示与歌词条
+     */
+    fun updateCustomTheme(updated: CustomThemeConfig) {
+        if (updated.id.isBlank()) return
+        val nextList = _customThemes.value.map { item ->
+            if (item.id == updated.id) updated else item
+        }
+        persistCustomThemes(nextList)
+        if (_customThemeConfig.value.id == updated.id) {
+            _customThemeConfig.value = updated
+            if (_artistTheme.value == ArtistTheme.CUSTOM_JSON) {
+                _currentLyric.value = pickLyricForTheme(ArtistTheme.CUSTOM_JSON, _lyricIndex.value)
+            }
+        }
+    }
+
+    /**
      * 兼容旧调用：导入主题时一律走「新建」逻辑
      */
     fun applyCustomThemeConfig(config: CustomThemeConfig) {
@@ -547,11 +561,6 @@ class DataRepository(context: Context) {
         _fluidCloudEnabled.value = enabled
         prefs.edit().putBoolean(KEY_FLUID_CLOUD, enabled).apply()
         triggerRescheduleSafely()
-    }
-
-    fun setWatchBridgeEnabled(enabled: Boolean) {
-        _watchBridgeEnabled.value = enabled
-        prefs.edit().putBoolean(KEY_WATCH_BRIDGE, enabled).apply()
     }
 
     fun setLeadMinutes(minutes: Int) {
@@ -788,7 +797,6 @@ class DataRepository(context: Context) {
         private const val KEY_MAX_SECTIONS = "key_max_sections"
         private const val KEY_TIME_SLOTS_JSON = "key_time_slots_json"
         private const val KEY_FLUID_CLOUD = "key_fluid_cloud_enabled"
-        private const val KEY_WATCH_BRIDGE = "key_watch_bridge_enabled"
         private const val KEY_LEAD_MINUTES = "key_lead_minutes"
         private const val KEY_UI_STYLE = "key_ui_style"
         private const val KEY_NOTIFICATION_CARD_STYLE = "key_notification_card_style"

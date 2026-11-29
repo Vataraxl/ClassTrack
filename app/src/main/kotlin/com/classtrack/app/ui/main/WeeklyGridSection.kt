@@ -261,13 +261,13 @@ fun WeeklyGridSection(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "尚无课程安排",
+                                    text = "还没有添加课程",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "点击底部「导入」从教务系统一键读取，或点击右上角「+ 加课」手动录入。",
+                                    text = "点击底部「导课」从教务系统导入，或点击右上角「+ 加课」手动添加。",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = visuals.mutedTextColor,
                                     textAlign = TextAlign.Center
@@ -847,7 +847,7 @@ private fun MinimalLyricTickerBar(
                                 spinning = false
                             )
                             Text(
-                                text = "换碟",
+                                text = "主题",
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary

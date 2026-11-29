@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classtrack.app.data.model.CourseItem
+import com.classtrack.app.data.model.WeekParity
 import com.classtrack.app.ui.theme.LocalClassTrackVisuals
 
 private val DialogWeekDays = listOf(
@@ -47,12 +48,14 @@ private val DialogWeekDays = listOf(
 @Composable
 fun CourseEditDialog(
     initialCourse: CourseItem,
+    maxSections: Int = 12,
     onDismiss: () -> Unit,
     onSave: (CourseItem) -> Unit,
     onDelete: (Long) -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
     val isEditingExisting = initialCourse.id > 0L
+    val sectionLimit = maxSections.coerceIn(4, 18)
 
     var name by remember(initialCourse) { mutableStateOf(initialCourse.name) }
     var room by remember(initialCourse) { mutableStateOf(initialCourse.room) }
@@ -166,7 +169,7 @@ fun CourseEditDialog(
                             ) { Text("起−", fontSize = 12.sp) }
                             TextButton(
                                 onClick = {
-                                    startSection = (startSection + 1).coerceAtMost(16)
+                                    startSection = (startSection + 1).coerceAtMost(sectionLimit)
                                     if (endSection < startSection) endSection = startSection
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
@@ -179,7 +182,7 @@ fun CourseEditDialog(
                             ) { Text("止−", fontSize = 12.sp) }
                             TextButton(
                                 onClick = {
-                                    endSection = (endSection + 1).coerceAtMost(16)
+                                    endSection = (endSection + 1).coerceAtMost(sectionLimit)
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                             ) { Text("止+", fontSize = 12.sp) }
@@ -195,6 +198,19 @@ fun CourseEditDialog(
                     shape = RoundedCornerShape(12.dp),
                     label = { Text("上课周次 (如: 1-16 或 2,6,8-9,12-18)") }
                 )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WeekParity.entries.forEach { parity ->
+                        FilterChip(
+                            selected = weekParity == parity,
+                            onClick = { weekParity = parity },
+                            label = { Text(parity.label, fontSize = 12.sp) }
+                        )
+                    }
+                }
 
                 Text(
                     text = "课程色标",

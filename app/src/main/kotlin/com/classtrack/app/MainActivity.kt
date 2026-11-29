@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import com.classtrack.app.system.ColorOsFluidCloudHelper
 import com.classtrack.app.system.CourseAlarmScheduler
 import com.classtrack.app.system.CourseAlarmWatchdogJobService
+import com.classtrack.app.widget.WidgetRefreshDispatcher
 
 class MainActivity : ComponentActivity() {
 
@@ -36,6 +37,7 @@ class MainActivity : ComponentActivity() {
             context = this,
             isSilentUpdate = true
         )
+        WidgetRefreshDispatcher.refreshAllWidgets(this)
     }
 
     override fun onUserLeaveHint() {
@@ -54,6 +56,7 @@ class MainActivity : ComponentActivity() {
         lastBackgroundDispatchMs = nowMs
         ColorOsFluidCloudHelper.triggerAutoBackgroundFluidCloud(this)
         CourseAlarmScheduler.rescheduleAll(this)
+        WidgetRefreshDispatcher.refreshAllWidgets(this)
     }
 
     private fun requestNotificationPermissionIfNeeded() {

@@ -85,7 +85,7 @@ fun CampusWebViewImportDialog(
     val visuals = LocalClassTrackVisuals.current
     var addressInput by remember { mutableStateOf(initialUrl) }
     var activeLoadedUrl by remember { mutableStateOf(initialUrl) }
-    var pageTitle by remember { mutableStateOf("内置智能导课浏览器") }
+    var pageTitle by remember { mutableStateOf("教务系统导课") }
     var loadProgress by remember { mutableIntStateOf(0) }
     fun isDesktopPreferred(url: String): Boolean {
         val lower = url.lowercase()
@@ -527,13 +527,9 @@ fun CampusWebViewImportDialog(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (detectedCourseCount > 0) {
-                                    if (capturedRawJson != null) {
-                                        "已捕获原生教务接口数据 ($detectedCourseCount 门)"
-                                    } else {
-                                        "已识别到 $detectedCourseCount 门课程"
-                                    }
+                                    "已识别到 $detectedCourseCount 门课程"
                                 } else {
-                                    "请登录教务系统并打开「我的课表」页面"
+                                    "请登录教务系统并打开「个人课表」页"
                                 },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -544,10 +540,10 @@ fun CampusWebViewImportDialog(
                                 }
                             )
                             Text(
-                                text = if (activeLoadedUrl.contains("uibe.edu.cn") || activeLoadedUrl.contains("jsxsd")) {
-                                    "UIBE/强智教务已适配：若显示异常可点击顶栏⟳刷新"
+                                text = if (detectedCourseCount > 0) {
+                                    "点击右侧按钮即可保存当前课表"
                                 } else {
-                                    "进入个人课表页后点击右侧按钮导入"
+                                    "若未显示课表，请先进入个人课表页或点击上方刷新"
                                 },
                                 fontSize = 10.sp,
                                 color = visuals.mutedTextColor
@@ -616,9 +612,9 @@ fun CampusWebViewImportDialog(
                         ) {
                             Text(
                                 text = if (detectedCourseCount > 0) {
-                                    "⚡ 一键导入 ($detectedCourseCount 门)"
+                                    "导入当前课表 ($detectedCourseCount 门)"
                                 } else {
-                                    "⚡ 一键抓取本页课表"
+                                    "导入当前课表"
                                 },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold
@@ -724,7 +720,7 @@ fun UniversityPickerSubPageDialog(
                     )
 
                     Text(
-                        text = "点击「选定此高校」可将其设为导课页主展示学校；点击「立即导课」直接打开对应教务系统：",
+                        text = "点击学校可设为常用入口，点击右侧按钮直接进入教务系统：",
                         fontSize = 11.sp,
                         color = visuals.mutedTextColor
                     )

@@ -33,8 +33,8 @@ enum class ArtistTheme(
     ZTMY(
         displayName = "真夜霓虹",
         artistName = "ずっと真夜中でいいのに。",
-        albumConcept = "ACAね · 深夜电台磁带",
-        subtitle = "暗夜录音室 × 荧光薄荷/珊瑚粉 · 赛博律动",
+        albumConcept = "ACAね · 深夜电台",
+        subtitle = "深黑底色搭配荧光薄荷与珊瑚粉",
         badgeText = "ZTMY · MIDNIGHT",
         genre = MusicGenre.JPOP,
         isDarkPreset = true
@@ -42,8 +42,8 @@ enum class ArtistTheme(
     YORUSHIKA(
         displayName = "盗作之夏",
         artistName = "ヨルシカ (Yorushika)",
-        albumConcept = "n-buna & suis · 夏日文学信封",
-        subtitle = "通透海蓝 × 纯白留白 · 诗意手帐",
+        albumConcept = "n-buna & suis · 夏日晴空",
+        subtitle = "通透海蓝与纯白留白配色",
         badgeText = "YORUSHIKA · SUMMER",
         genre = MusicGenre.JPOP,
         isDarkPreset = false
@@ -51,8 +51,8 @@ enum class ArtistTheme(
     FUJII_KAZE(
         displayName = "落日微风",
         artistName = "藤井 風 (Fujii Kaze)",
-        albumConcept = "HEHN RECORDS · 复古黑胶唱盘",
-        subtitle = "落日赤陶橘 × 旅路松针绿 · 胶片松弛感",
+        albumConcept = "HEHN RECORDS · 暖调胶片",
+        subtitle = "落日赤陶橘搭配松针绿",
         badgeText = "KAZE · GROOVE",
         genre = MusicGenre.JPOP,
         isDarkPreset = false
@@ -60,8 +60,8 @@ enum class ArtistTheme(
     JAY_CHOU(
         displayName = "叶惠美·范特西",
         artistName = "周杰伦 (Jay Chou)",
-        albumConcept = "JVR Music · 古典羊皮纸与复古摩卡金",
-        subtitle = "古典暖米羊皮纸 × 琥珀流金/橄榄绿 · 华语经典",
+        albumConcept = "JVR Music · 复古摩卡金",
+        subtitle = "暖米底色搭配琥珀金与橄榄绿",
         badgeText = "JAY · FANTASY",
         genre = MusicGenre.MANDOPOP,
         isDarkPreset = false
@@ -69,8 +69,8 @@ enum class ArtistTheme(
     DAVID_TAO(
         displayName = "黑色柳丁",
         artistName = "陶喆 (David Tao)",
-        albumConcept = "Shock Records · 鲜明柳丁橙与曜石黑",
-        subtitle = "曜石纯黑 × 柳丁暖橙/蓝调琥珀 · R&B 律动",
+        albumConcept = "Shock Records · 黑色柳丁",
+        subtitle = "曜石纯黑搭配柳丁暖橙与琥珀黄",
         badgeText = "TAO · SOUL R&B",
         genre = MusicGenre.MANDOPOP,
         isDarkPreset = true
@@ -78,8 +78,8 @@ enum class ArtistTheme(
     TAYLOR_SWIFT(
         displayName = "午夜星辰",
         artistName = "Taylor Swift",
-        albumConcept = "Midnights & Lover · 星夜靛蓝与霞粉",
-        subtitle = "午夜薰衣草深蓝 × 浪漫霞粉/星光紫 · 欧美流行",
+        albumConcept = "Midnights & Lover · 星夜靛蓝",
+        subtitle = "午夜深蓝搭配浪漫霞粉与薰衣草紫",
         badgeText = "SWIFT · MIDNIGHTS",
         genre = MusicGenre.ENGLISH,
         isDarkPreset = true
@@ -87,17 +87,17 @@ enum class ArtistTheme(
     AESPA(
         displayName = "超新星金属",
         artistName = "aespa (에스파)",
-        albumConcept = "Armageddon & Whiplash · 液态银铬电光紫",
-        subtitle = "金属银铬深空 × 赛博电光紫/激光冰青 · K-Pop",
+        albumConcept = "Armageddon & Whiplash · 银铬紫",
+        subtitle = "金属深空底色搭配电光紫与冰青",
         badgeText = "AESPA · SUPERNOVA",
         genre = MusicGenre.KPOP,
         isDarkPreset = true
     ),
     CUSTOM_JSON(
         displayName = "自定义主题",
-        artistName = "Custom JSON Theme",
-        albumConcept = "AI 定制概念主题",
-        subtitle = "通过主题 JSON 文件导入的个性化皮肤",
+        artistName = "Custom Theme",
+        albumConcept = "自定义配色主题",
+        subtitle = "由 AI 协助或手动创建的个性化主题",
         badgeText = "CUSTOM · THEME",
         genre = MusicGenre.CUSTOM,
         isDarkPreset = true
@@ -161,8 +161,8 @@ data class CustomThemeConfig(
     // 主题唯一标识（由 App 在新建时自动分配，AI 无需填写）
     val id: String = "",
     val themeName: String = "群青夜游",
-    val artistName: String = "YOASOBI / 自定义音乐人",
-    val subtitle: String = "夜色群青 × 星光霓虹 · AI 定制主题",
+    val artistName: String = "YOASOBI",
+    val subtitle: String = "深海群青与霓虹星蓝配色",
     val isDark: Boolean = true,
     val fontStyle: String = "SANS", // "SANS" | "SERIF" | "MONO"
     val cardCornerDp: Int = 10,

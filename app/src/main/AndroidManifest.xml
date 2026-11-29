@@ -15,14 +15,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
-    <!-- Android 11+ 包可见性声明：允许检测并携带空值 JSON 模板文件跳转 DeepSeek 等 AI 助手 -->
+    <!-- Android 11+ 包可见性声明：允许调起支持纯文本分享的 AI 助手与系统面板 -->
     <queries>
-        <package android:name="com.deepseek.chat" />
-        <package android:name="com.larus.nova" />
-        <package android:name="com.moonshot.kimichat" />
         <intent>
             <action android:name="android.intent.action.SEND" />
-            <data android:mimeType="*/*" />
+            <data android:mimeType="text/plain" />
         </intent>
     </queries>
 
@@ -59,17 +56,6 @@
             android:name="com.hihonor.notification.live_view.support"
             android:value="true" />
 
-        <!-- 用于向 DeepSeek 等 AI 应用安全分享空值主题 JSON 模板文件 -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
-
         <activity
             android:name=".MainActivity"
             android:exported="true">
@@ -88,7 +74,6 @@
                 <action android:name="com.classtrack.app.ACTION_TRIGGER_COURSE_REMINDER" />
                 <action android:name="com.classtrack.app.ACTION_LIVE_TICK_FLUID_CLOUD" />
                 <action android:name="com.classtrack.app.ACTION_CHECK_ACTIVE_REMINDER" />
-                <action android:name="com.classtrack.app.ACTION_TEST_WATCH_BRIDGE" />
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
@@ -104,7 +89,7 @@
             android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
-        <!-- 流体云后台平滑轮播前台服务（防止退后台后被 ColorOS 等系统快速冻结进程） -->
+        <!-- 流体云常驻实况保活与整分同步前台服务（防止退后台后被 ColorOS 等系统快速冻结进程） -->
         <service
             android:name=".system.FluidCloudForegroundService"
             android:exported="false"
@@ -114,7 +99,7 @@
                 android:value="Real-time live class schedule status on status bar" />
         </service>
 
-        <!-- 桌面黑胶/磁带小组件 -->
+        <!-- 桌面焦点音轨与歌词小组件 (4×2) -->
         <receiver
             android:name=".widget.ClassTrackWidgetProvider"
             android:exported="true"
@@ -122,10 +107,65 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.classtrack.app.ACTION_NEXT_WIDGET_LYRIC" />
+                <action android:name="com.classtrack.app.ACTION_REFRESH_ALL_WIDGETS" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/classtrack_widget_info" />
+        </receiver>
+
+        <!-- 今日课表清单桌面小组件 (4×3) -->
+        <receiver
+            android:name=".widget.TodayScheduleListWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_today_list_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.classtrack.app.ACTION_REFRESH_ALL_WIDGETS" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_list_info" />
+        </receiver>
+
+        <!-- 今日双栏课表桌面小组件 (4×2) -->
+        <receiver
+            android:name=".widget.TodayDualWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_today_dual_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.classtrack.app.ACTION_REFRESH_ALL_WIDGETS" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_dual_info" />
+        </receiver>
+
+        <!-- 今日速览方卡桌面小组件 (2×2) -->
+        <receiver
+            android:name=".widget.TodayCompactWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_today_compact_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.classtrack.app.ACTION_REFRESH_ALL_WIDGETS" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_compact_info" />
         </receiver>
 
     </application>
