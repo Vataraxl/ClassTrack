@@ -48,7 +48,7 @@
           <a href="#preview">预览</a>
           <a href="#features">特性</a>
           <a href="#albums">色板</a>
-          <a href="#workshop">构建</a>
+          <a href="#faq">问答</a>
         </nav>
       </div>
 
@@ -96,7 +96,7 @@
       <a href="#preview">预览</a>
       <a href="#features">特性</a>
       <a href="#albums">色板</a>
-      <a href="#workshop">构建</a>
+      <a href="#faq">问答</a>
     </div>
     <div class="drawer-theme-row">
       <span class="drawer-theme-label">外观主题</span>
@@ -407,7 +407,7 @@
     </section>
 
     <!-- 50/50 Borderless Morphing Dot Matrix Chambers -->
-    <section class="try-solutions-section reveal-on-scroll" id="workshop" aria-label="个人与高校学子、开源与主题工坊">
+    <section class="try-solutions-section reveal-on-scroll" id="faq" aria-label="个人与高校学子与常见问题">
       <div class="solutions-wrapper">
         <div class="solution-col" data-morph-shape="vinyl">
           <canvas class="morphing-canvas" id="morph-left-canvas" aria-hidden="true"></canvas>
@@ -420,15 +420,46 @@
           <span class="morph-touch-tip" aria-hidden="true">轻触空白处切换粒子形态</span>
         </div>
 
-        <div class="solution-col" data-morph-shape="headphones">
+        <div class="solution-col solution-col--faq" data-morph-shape="headphones">
           <canvas class="morphing-canvas" id="morph-right-canvas" aria-hidden="true"></canvas>
-          <div class="solution-content">
-            <p class="solution-label">支持自由定制</p>
-            <p class="solution-head">开源与主题工坊</p>
-            <p class="solution-subhead">全面定制专属课轨</p>
-            <button type="button" class="pill-btn pill-btn--secondary" id="open-workshop-btn">
-              打开工坊
-            </button>
+          <div class="faq-panel">
+            <div class="faq-panel-head">
+              <p class="solution-label faq-badge">FAQ</p>
+              <h2 class="faq-title">常见问题</h2>
+            </div>
+
+            <div class="faq-list">
+              <details class="faq-item" name="classtrack-faq" open>
+                <summary>需要注册账号或联网吗？课表会上传吗？</summary>
+                <p>不需要。课表、作息和自定义主题全部保存在设备本地 SQLite 与 SharedPreferences 中，无账号体系、无广告，也不会向任何服务器上传数据。</p>
+              </details>
+
+              <details class="faq-item" name="classtrack-faq">
+                <summary>我的学校不在 17 所预置高校里怎么导课？</summary>
+                <p>可在应用内教务 WebView 手动输入任意教务网址登录后抓取，兼容强智、正方/新正方、青果、树维/URP、金智等常见系统；也支持粘贴 CSV 或用内置提示词让大模型整理成 JSON 导入。</p>
+              </details>
+
+              <details class="faq-item" name="classtrack-faq">
+                <summary>实况胶囊提醒支持哪些系统？怎么保证准时？</summary>
+                <p>支持 Android 8.0 及以上，基于 AlarmManager 排定未来 14 天日程并叠加后台巡检，适配 Android 16 实况通知与 ColorOS 流体云、OriginOS 原子岛、HyperOS 焦点通知、MagicOS 实况窗；可在应用「设置」页一键自检通知、精确闹钟与电池白名单。</p>
+              </details>
+
+              <details class="faq-item" name="classtrack-faq">
+                <summary>从早期测试版升级到 v1.0.0 会丢课表吗？</summary>
+                <p>不会。直接在设备覆盖安装新版 APK 即可，已有本地课表、作息和自定义主题会完整保留，也可随时在导课页导出 JSON 备份或分享口令。</p>
+              </details>
+
+              <details class="faq-item" name="classtrack-faq">
+                <summary>如何定制专属主题或自行编译源码？</summary>
+                <p>在应用内「主题」页填写灵感即可生成大模型定制提示词并导入微调；开发者也可在下方打开工坊查看 Gradle 9.1 本地编译指令与主题 JSON 规范。</p>
+              </details>
+            </div>
+
+            <div class="faq-panel-foot">
+              <button type="button" class="faq-workshop-link" id="open-workshop-btn">
+                打开源码构建与主题工坊 →
+              </button>
+            </div>
           </div>
           <span class="morph-touch-tip" aria-hidden="true">轻触空白处切换粒子形态</span>
         </div>
@@ -468,7 +499,7 @@
           <li><a href="#preview">交互预览</a></li>
           <li><a href="#features">核心特性</a></li>
           <li><a href="#albums">专辑色板</a></li>
-          <li><a href="#workshop">构建工坊</a></li>
+          <li><a href="#faq">常见问题</a></li>
         </ul>
       </div>
       <div class="footer-col">

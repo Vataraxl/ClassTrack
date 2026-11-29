@@ -17,7 +17,7 @@ const ARTIST_THEMES = [
     tertiary: '#8B5CF6',
     text: '#F3F5FA',
     border: '#232A3E',
-    glassBg: 'rgba(19, 23, 34, 0.40)',
+    glassBg: 'rgba(19, 23, 34, 0.24)',
     glassBorder: 'rgba(255, 255, 255, 0.22)',
     tracks: ['#1E1B3A', '#0F2E28', '#33182C', '#132842', '#332417', '#1B2436'],
     accents: ['#A78BFA', '#34D399', '#FB7185', '#38BDF8', '#FBBF24', '#818CF8'],
@@ -42,7 +42,7 @@ const ARTIST_THEMES = [
     tertiary: '#991B1B',
     text: '#211A14',
     border: '#E6DEC8',
-    glassBg: 'rgba(255, 252, 246, 0.54)',
+    glassBg: 'rgba(255, 252, 246, 0.38)',
     glassBorder: 'rgba(255, 255, 255, 0.92)',
     tracks: ['#FEF3E2', '#E8F3EE', '#FCECEB', '#EDF1F8', '#F5EEF9', '#F4EFE6'],
     accents: ['#B45309', '#1E5643', '#B91C1C', '#2A4E82', '#6B3FA0', '#7C4D25'],
@@ -67,7 +67,7 @@ const ARTIST_THEMES = [
     tertiary: '#38BDF8',
     text: '#F8F9FC',
     border: '#272C3F',
-    glassBg: 'rgba(21, 23, 32, 0.40)',
+    glassBg: 'rgba(21, 23, 32, 0.24)',
     glassBorder: 'rgba(255, 255, 255, 0.20)',
     tracks: ['#331C12', '#2E2412', '#122738', '#231834', '#122C24', '#2E1622'],
     accents: ['#FF7A2E', '#FBBF24', '#38BDF8', '#A78BFA', '#34D399', '#FB7185'],
@@ -92,7 +92,7 @@ const ARTIST_THEMES = [
     tertiary: '#38BDF8',
     text: '#F8F7FF',
     border: '#283463',
-    glassBg: 'rgba(21, 28, 56, 0.40)',
+    glassBg: 'rgba(21, 28, 56, 0.24)',
     glassBorder: 'rgba(255, 255, 255, 0.22)',
     tracks: ['#321A36', '#221C42', '#142847', '#143036', '#33261A', '#341827'],
     accents: ['#F472B6', '#C084FC', '#60A5FA', '#2DD4BF', '#FBBF24', '#FB7185'],
@@ -117,7 +117,7 @@ const ARTIST_THEMES = [
     tertiary: '#F43F5E',
     text: '#F4F6FB',
     border: '#262D45',
-    glassBg: 'rgba(18, 21, 33, 0.40)',
+    glassBg: 'rgba(18, 21, 33, 0.24)',
     glassBorder: 'rgba(255, 255, 255, 0.22)',
     tracks: ['#26173E', '#102A36', '#331528', '#17223B', '#122E28', '#2A2136'],
     accents: ['#C084FC', '#22D3EE', '#FB7185', '#818CF8', '#34D399', '#E879F9'],
@@ -142,7 +142,7 @@ const ARTIST_THEMES = [
     tertiary: '#E15B45',
     text: '#0F172A',
     border: '#E2E8F0',
-    glassBg: 'rgba(255, 255, 255, 0.52)',
+    glassBg: 'rgba(255, 255, 255, 0.38)',
     glassBorder: 'rgba(255, 255, 255, 0.94)',
     tracks: ['#EBF3FE', '#E6F7F4', '#FEF0ED', '#EEF0FF', '#FEF7E6', '#EAF6FA'],
     accents: ['#1D4ED8', '#0F766E', '#C2410C', '#4338CA', '#B45309', '#0369A1'],
@@ -167,7 +167,7 @@ const ARTIST_THEMES = [
     tertiary: '#C88A4B',
     text: '#1F1A16',
     border: '#E6DFD3',
-    glassBg: 'rgba(255, 252, 246, 0.54)',
+    glassBg: 'rgba(255, 252, 246, 0.38)',
     glassBorder: 'rgba(255, 255, 255, 0.94)',
     tracks: ['#FCEEE9', '#E7F3EC', '#FBF3E0', '#F2ECF8', '#E8F2F5', '#F5ECE4'],
     accents: ['#C84328', '#1E5E3F', '#9E6B14', '#5E3F7A', '#1F6378', '#7D4829'],
@@ -1215,18 +1215,39 @@ const colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let userPausedMotion = reducedMotionQuery.matches;
 let hasCustomThemeSynced = false;
 
+const getSystemDark = () => {
+  try {
+    return window.matchMedia('(prefers-color-scheme: dark)').matches;
+  } catch {
+    return colorSchemeQuery.matches;
+  }
+};
+
+let currentThemePref = (() => {
+  const attr = document.documentElement.getAttribute('data-theme-pref');
+  if (attr === 'auto' || attr === 'light' || attr === 'dark') return attr;
+  try {
+    const saved = localStorage.getItem('classtrack-theme-pref');
+    if (saved === 'auto' || saved === 'light' || saved === 'dark') return saved;
+  } catch {}
+  return 'auto';
+})();
+
+const resolveDarkState = (pref) => (pref === 'auto' ? getSystemDark() : pref === 'dark');
+const initialDarkState = resolveDarkState(currentThemePref);
+
 const heroField = new WebGLParticleField(document.getElementById('hero-canvas'), {
-  theme: colorSchemeQuery.matches ? 'dark' : 'light',
+  theme: initialDarkState ? 'dark' : 'light',
   ringMode: 'hero',
-  colors: colorSchemeQuery.matches ? ANTIGRAVITY_PAGE_DARK_COLORS : ANTIGRAVITY_LIGHT_COLORS,
+  colors: initialDarkState ? ANTIGRAVITY_PAGE_DARK_COLORS : ANTIGRAVITY_LIGHT_COLORS,
   particleScale: 0.92
 });
 
 const morphLeftField = new MorphingParticleField(document.getElementById('morph-left-canvas'), 'vinyl', {
-  isDarkPage: colorSchemeQuery.matches
+  isDarkPage: initialDarkState
 });
 const morphRightField = new MorphingParticleField(document.getElementById('morph-right-canvas'), 'headphones', {
-  isDarkPage: colorSchemeQuery.matches
+  isDarkPage: initialDarkState
 });
 
 const darkField = new WebGLParticleField(document.getElementById('dark-canvas'), {
@@ -1237,9 +1258,9 @@ const darkField = new WebGLParticleField(document.getElementById('dark-canvas'),
 });
 
 const dialogField = new WebGLParticleField(document.getElementById('dialog-canvas'), {
-  theme: colorSchemeQuery.matches ? 'dark' : 'light',
+  theme: initialDarkState ? 'dark' : 'light',
   ringMode: 'halo',
-  colors: colorSchemeQuery.matches ? ANTIGRAVITY_PAGE_DARK_COLORS : ANTIGRAVITY_LIGHT_COLORS,
+  colors: initialDarkState ? ANTIGRAVITY_PAGE_DARK_COLORS : ANTIGRAVITY_LIGHT_COLORS,
   particleScale: 0.95
 });
 dialogField.isVisible = false;
@@ -1260,11 +1281,91 @@ function syncPageColorScheme(isDark) {
   });
 }
 
-if (typeof colorSchemeQuery.addEventListener === 'function') {
-  colorSchemeQuery.addEventListener('change', (e) => syncPageColorScheme(e.matches));
-} else if (typeof colorSchemeQuery.addListener === 'function') {
-  colorSchemeQuery.addListener((e) => syncPageColorScheme(e.matches));
+const THEME_PREF_LABELS = {
+  auto: '跟随系统',
+  light: '浅色',
+  dark: '深色'
+};
+
+function applyThemePreference(pref, persist = false) {
+  const validPref = pref === 'light' || pref === 'dark' ? pref : 'auto';
+  currentThemePref = validPref;
+  const isDark = resolveDarkState(validPref);
+  const resolved = isDark ? 'dark' : 'light';
+  const root = document.documentElement;
+
+  root.setAttribute('data-theme-pref', validPref);
+  root.setAttribute('data-color-scheme', resolved);
+
+  const themeColorMeta = document.getElementById('theme-color-meta');
+  if (themeColorMeta) themeColorMeta.setAttribute('content', isDark ? '#0b0d13' : '#ffffff');
+  const colorSchemeMeta = document.getElementById('color-scheme-meta');
+  if (colorSchemeMeta) colorSchemeMeta.setAttribute('content', resolved);
+
+  const toggleBtn = document.getElementById('theme-toggle');
+  if (toggleBtn) {
+    const label = `主题模式：${THEME_PREF_LABELS[validPref]}（点击切换）`;
+    toggleBtn.setAttribute('title', label);
+    toggleBtn.setAttribute('aria-label', label);
+  }
+
+  document.querySelectorAll('.drawer-theme-btn').forEach((btn) => {
+    const active = btn.getAttribute('data-theme-option') === validPref;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+
+  if (persist) {
+    try {
+      localStorage.setItem('classtrack-theme-pref', validPref);
+    } catch {}
+  }
+
+  syncPageColorScheme(isDark);
 }
+
+applyThemePreference(currentThemePref, false);
+
+const themeToggleBtn = document.getElementById('theme-toggle');
+if (themeToggleBtn) {
+  themeToggleBtn.addEventListener('click', () => {
+    const sys = getSystemDark() ? 'dark' : 'light';
+    const opposite = sys === 'dark' ? 'light' : 'dark';
+    let nextPref = 'auto';
+    if (currentThemePref === 'auto') {
+      nextPref = opposite;
+    } else if (currentThemePref === opposite) {
+      nextPref = sys;
+    } else {
+      nextPref = 'auto';
+    }
+    applyThemePreference(nextPref, true);
+  });
+}
+
+document.querySelectorAll('.drawer-theme-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    applyThemePreference(btn.getAttribute('data-theme-option'), true);
+  });
+});
+
+const refreshAutoThemeIfNeeded = () => {
+  if (currentThemePref === 'auto') {
+    applyThemePreference('auto', false);
+  }
+};
+
+if (typeof colorSchemeQuery.addEventListener === 'function') {
+  colorSchemeQuery.addEventListener('change', refreshAutoThemeIfNeeded);
+} else if (typeof colorSchemeQuery.addListener === 'function') {
+  colorSchemeQuery.addListener(refreshAutoThemeIfNeeded);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refreshAutoThemeIfNeeded();
+});
+window.addEventListener('pageshow', refreshAutoThemeIfNeeded);
+window.addEventListener('focus', refreshAutoThemeIfNeeded);
 
 let startBouncerWave = () => {};
 let stopBouncerWave = () => {};
@@ -1335,7 +1436,7 @@ const bindMorphCol = (selector, morphField) => {
     }
   });
   col.addEventListener('click', (e) => {
-    if (coarseQuery.matches && !e.target.closest('a, button')) {
+    if (coarseQuery.matches && !e.target.closest('a, button, summary, details, .faq-panel')) {
       manualToggled = true;
       morphField.setHover(!morphField.isHovering);
     }
@@ -1366,13 +1467,11 @@ window.addEventListener('scroll', () => {
   heroCanvasEl.style.opacity = String(1 - progress);
 }, { passive: true });
 
-// Header 收缩 & Scroll Reveal 降级
-if (!CSS.supports('(animation-timeline: scroll()) and (animation-range: 0% 100%)')) {
-  const header = document.getElementById('site-header');
-  const onScrollHeader = () => header.classList.toggle('header--scrolled', window.scrollY > 40);
-  onScrollHeader();
-  window.addEventListener('scroll', onScrollHeader, { passive: true });
-}
+// Header 滚动阴影/底色同步 & Scroll Reveal 降级
+const headerEl = document.getElementById('site-header');
+const onScrollHeader = () => headerEl.classList.toggle('header--scrolled', window.scrollY > 40);
+onScrollHeader();
+window.addEventListener('scroll', onScrollHeader, { passive: true });
 
 if (!CSS.supports('(animation-timeline: view()) and (animation-range: entry)') && !reducedMotionQuery.matches) {
   const revealEls = document.querySelectorAll('.reveal-on-scroll');
@@ -1606,22 +1705,12 @@ document.getElementById('lyric-bar').addEventListener('click', () => {
   updateLyricBar();
 });
 
-let styleSwitchTimer = 0;
 document.querySelectorAll('[data-ui-mode]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const mode = btn.getAttribute('data-ui-mode');
     phoneShell.setAttribute('data-ui-style', mode);
     theaterFrame.setAttribute('data-ui-style', mode);
     document.querySelectorAll('[data-ui-mode]').forEach((b) => b.classList.toggle('is-active', b === btn));
-    if (!reducedMotionQuery.matches && !userPausedMotion) {
-      clearTimeout(styleSwitchTimer);
-      phoneShell.classList.remove('is-style-switching');
-      void phoneShell.offsetWidth;
-      phoneShell.classList.add('is-style-switching');
-      styleSwitchTimer = setTimeout(() => {
-        phoneShell.classList.remove('is-style-switching');
-      }, 420);
-    }
   });
 });
 
@@ -1668,13 +1757,59 @@ const statusRegion = document.getElementById('carousel-status');
 const prevBtn = document.getElementById('carousel-prev');
 const nextBtn = document.getElementById('carousel-next');
 
+const carouselMobileQuery = window.matchMedia('(max-width: 640px)');
+let carouselStops = [];
 let settledIndex = 0;
 let pendingIndex = null;
+let settleFallbackTimer = 0;
+
+function computeCarouselStops() {
+  const slides = Array.from(track.children);
+  if (!slides.length) return [];
+  const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+  const padLeft = parseFloat(getComputedStyle(track).paddingLeft) || 0;
+  const isSingleCard = carouselMobileQuery.matches;
+
+  const stops = [];
+  slides.forEach((s, i) => {
+    const rawLeft = isSingleCard
+      ? s.offsetLeft - (track.clientWidth - s.offsetWidth) / 2
+      : s.offsetLeft - padLeft;
+    const clampedLeft = Math.round(Math.max(0, Math.min(maxScroll, rawLeft)));
+    const title = s.querySelector('.vinyl-title')?.textContent || '';
+    if (!stops.length || Math.abs(clampedLeft - stops[stops.length - 1].left) > 4) {
+      stops.push({ left: clampedLeft, slideIndex: i, title });
+    }
+  });
+  return stops;
+}
+
+function updateMarkers(activeIdx) {
+  markersNav.querySelectorAll('.carousel-marker-btn').forEach((b, i) => {
+    if (i === activeIdx) b.setAttribute('aria-current', 'true');
+    else b.removeAttribute('aria-current');
+  });
+}
+
+function renderCarouselMarkers() {
+  carouselStops = computeCarouselStops();
+  markersNav.innerHTML = '';
+  const activeIdx = Math.min(nearestStopIndex(), Math.max(0, carouselStops.length - 1));
+  carouselStops.forEach((_, i) => {
+    const markerBtn = document.createElement('button');
+    markerBtn.type = 'button';
+    markerBtn.className = 'carousel-marker-btn';
+    markerBtn.setAttribute('aria-label', `跳转到第 ${i + 1} 组专辑`);
+    if (i === activeIdx) markerBtn.setAttribute('aria-current', 'true');
+    markerBtn.innerHTML = '<span class="marker-pill"></span>';
+    markerBtn.addEventListener('click', () => scrollToStop(i));
+    markersNav.appendChild(markerBtn);
+  });
+  settledIndex = activeIdx;
+}
 
 function buildVinylGallery() {
   track.innerHTML = '';
-  markersNav.innerHTML = '';
-
   ARTIST_THEMES.forEach((theme, i) => {
     const slide = document.createElement('article');
     slide.className = 'vinyl-slide';
@@ -1704,52 +1839,65 @@ function buildVinylGallery() {
     });
     slide.appendChild(btn);
     track.appendChild(slide);
-
-    const markerBtn = document.createElement('button');
-    markerBtn.type = 'button';
-    markerBtn.className = 'carousel-marker-btn';
-    markerBtn.setAttribute('aria-label', `跳转到第 ${i + 1} 张专辑`);
-    if (i === 0) markerBtn.setAttribute('aria-current', 'true');
-    markerBtn.innerHTML = '<span class="marker-pill"></span>';
-    markerBtn.addEventListener('click', () => scrollToSlide(i));
-    markersNav.appendChild(markerBtn);
   });
+
+  renderCarouselMarkers();
 }
 
-function updateMarkers(activeIdx) {
-  markersNav.querySelectorAll('.carousel-marker-btn').forEach((b, i) => {
-    if (i === activeIdx) b.setAttribute('aria-current', 'true');
-    else b.removeAttribute('aria-current');
-  });
-}
-
-function nearestSlideIndex() {
-  const slides = Array.from(track.children);
-  const trackCenter = track.scrollLeft + track.clientWidth / 2;
+function nearestStopIndex() {
+  if (!carouselStops.length) return 0;
+  const sl = track.scrollLeft;
+  const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+  if (sl <= 2) return 0;
+  if (maxScroll > 2 && sl >= maxScroll - 2) return carouselStops.length - 1;
   let best = 0;
   let minD = Infinity;
-  slides.forEach((s, i) => {
-    const d = Math.abs((s.offsetLeft + s.offsetWidth / 2) - trackCenter);
-    if (d < minD) { minD = d; best = i; }
+  carouselStops.forEach((stop, i) => {
+    const d = Math.abs(stop.left - sl);
+    if (d < minD) {
+      minD = d;
+      best = i;
+    }
   });
   return best;
 }
 
-function scrollToSlide(targetIdx) {
-  const slides = Array.from(track.children);
-  if (!slides.length) return;
-  const wrapped = (targetIdx + slides.length) % slides.length;
+function handleScrollSettled(forcedIdx = null) {
+  clearTimeout(settleFallbackTimer);
+  const idx = typeof forcedIdx === 'number' ? forcedIdx : nearestStopIndex();
+  pendingIndex = null;
+  updateMarkers(idx);
+  if (idx !== settledIndex) {
+    settledIndex = idx;
+    const stop = carouselStops[idx];
+    if (stop) {
+      statusRegion.textContent = `当前第 ${idx + 1} / ${carouselStops.length} 组：${stop.title}`;
+    }
+  }
+}
+
+function scrollToStop(targetIdx) {
+  if (!carouselStops.length) return;
+  const wrapped = ((targetIdx % carouselStops.length) + carouselStops.length) % carouselStops.length;
+  const targetLeft = carouselStops[wrapped].left;
   pendingIndex = wrapped;
   updateMarkers(wrapped);
-  const s = slides[wrapped];
+
+  if (Math.abs(targetLeft - track.scrollLeft) < 2) {
+    handleScrollSettled(wrapped);
+    return;
+  }
+
+  clearTimeout(settleFallbackTimer);
+  settleFallbackTimer = setTimeout(() => handleScrollSettled(), 650);
   track.scrollTo({
-    left: Math.max(0, s.offsetLeft - (track.clientWidth - s.offsetWidth) / 2),
+    left: targetLeft,
     behavior: reducedMotionQuery.matches ? 'auto' : 'smooth'
   });
 }
 
-prevBtn.addEventListener('click', () => scrollToSlide((pendingIndex ?? nearestSlideIndex()) - 1));
-nextBtn.addEventListener('click', () => scrollToSlide((pendingIndex ?? nearestSlideIndex()) + 1));
+prevBtn.addEventListener('click', () => scrollToStop((pendingIndex ?? nearestStopIndex()) - 1));
+nextBtn.addEventListener('click', () => scrollToStop((pendingIndex ?? nearestStopIndex()) + 1));
 
 let rAFScheduled = false;
 track.addEventListener('scroll', () => {
@@ -1757,30 +1905,28 @@ track.addEventListener('scroll', () => {
   rAFScheduled = true;
   requestAnimationFrame(() => {
     rAFScheduled = false;
-    updateMarkers(nearestSlideIndex());
+    updateMarkers(nearestStopIndex());
   });
 }, { passive: true });
 
-function handleScrollSettled() {
-  const idx = nearestSlideIndex();
-  pendingIndex = null;
-  updateMarkers(idx);
-  if (idx !== settledIndex) {
-    settledIndex = idx;
-    const title = track.children[idx]?.querySelector('.vinyl-title')?.textContent || '';
-    statusRegion.textContent = `当前第 ${idx + 1} 张，共 ${ARTIST_THEMES.length} 张：${title}`;
-  }
-}
-
 if ('onscrollend' in window) {
-  track.addEventListener('scrollend', handleScrollSettled);
+  track.addEventListener('scrollend', () => handleScrollSettled());
 } else {
   let tId = 0;
   track.addEventListener('scroll', () => {
     clearTimeout(tId);
-    tId = setTimeout(handleScrollSettled, 140);
+    tId = setTimeout(() => handleScrollSettled(), 140);
   }, { passive: true });
 }
+
+let carouselResizeTimer = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(carouselResizeTimer);
+  carouselResizeTimer = setTimeout(() => {
+    pendingIndex = null;
+    renderCarouselMarkers();
+  }, 120);
+}, { passive: true });
 
 buildVinylGallery();
 
@@ -1824,9 +1970,9 @@ const openWorkshopModal = () => {
   dialogField.stepSimulation(dialogField.time);
   dialogField.draw();
 };
-document.getElementById('open-workshop-btn').addEventListener('click', openWorkshopModal);
-document.getElementById('dark-open-workshop').addEventListener('click', openWorkshopModal);
-document.getElementById('mobile-open-workshop').addEventListener('click', () => {
+document.getElementById('open-workshop-btn')?.addEventListener('click', openWorkshopModal);
+document.getElementById('dark-open-workshop')?.addEventListener('click', openWorkshopModal);
+document.getElementById('mobile-open-workshop')?.addEventListener('click', () => {
   mobileDrawer.close();
   openWorkshopModal();
 });
