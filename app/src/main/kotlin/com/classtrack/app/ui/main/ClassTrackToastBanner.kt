@@ -2,8 +2,10 @@ package com.classtrack.app.ui.main
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -15,6 +17,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -33,16 +36,22 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +63,7 @@ import com.classtrack.app.data.model.BannerMessageType
 import com.classtrack.app.ui.theme.LocalClassTrackVisuals
 import com.classtrack.app.ui.theme.liquidGlassSurface
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 根据消息内容自动推导语义提醒等级，无需逐处改动现有文案调用
@@ -98,6 +108,18 @@ fun ClassTrackFloatingToastHost(
     forceDarkModeOverride: Boolean? = null,
     modifier: Modifier = Modifier
 ) {
+    // 缓存最近一次非空消息，避免 AnimatedVisibility 退场第 0 帧因 message == null 清空子树导致退出动画失效
+    var retainedMessage by remember { mutableStateOf(message) }
+    if (message != null) {
+        retainedMessage = message
+    }
+
+    val animatedBottomPadding by animateDpAsState(
+        targetValue = bottomPadding,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 520f),
+        label = "ToastBottomPadding"
+    )
+
     LaunchedEffect(message?.id) {
         if (message != null) {
             val durationMs = if (message.text.length > 18) 3200L else 2200L
@@ -110,7 +132,7 @@ fun ClassTrackFloatingToastHost(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(start = 24.dp, end = 24.dp, bottom = bottomPadding),
+            .padding(start = 24.dp, end = 24.dp, bottom = animatedBottomPadding),
         contentAlignment = Alignment.BottomCenter
     ) {
         AnimatedVisibility(
@@ -123,18 +145,20 @@ fun ClassTrackFloatingToastHost(
                 initialScale = 0.93f
             ),
             exit = slideOutVertically(
-                animationSpec = tween(150, easing = FastOutSlowInEasing),
+                animationSpec = tween(170, easing = FastOutSlowInEasing),
                 targetOffsetY = { it / 2 }
-            ) + fadeOut(tween(130)) + scaleOut(
-                animationSpec = tween(130),
-                targetScale = 0.95f
+            ) + fadeOut(tween(150, easing = FastOutSlowInEasing)) + scaleOut(
+                animationSpec = tween(150),
+                targetScale = 0.94f
             )
         ) {
-            if (message != null) {
+            val active = retainedMessage
+            if (active != null) {
                 AnimatedContent(
-                    targetState = message,
+                    targetState = active,
                     transitionSpec = {
-                        fadeIn(tween(120)) togetherWith fadeOut(tween(90))
+                        (fadeIn(tween(130)) + scaleIn(initialScale = 0.96f, animationSpec = tween(130))) togetherWith
+                            fadeOut(tween(90))
                     },
                     label = "FloatingBannerSwap"
                 ) { activeMsg ->
@@ -158,8 +182,9 @@ private fun FloatingToastCapsule(
     val visuals = LocalClassTrackVisuals.current
     val useDark = forceDarkModeOverride ?: visuals.isDark
     val useGlass = if (forceDarkModeOverride != null) false else visuals.isGlass
+    val coroutineScope = rememberCoroutineScope()
 
-    val semanticAccent = when (message.type) {
+    val targetAccent = when (message.type) {
         BannerMessageType.SUCCESS -> if (useDark) Color(0xFF34D399) else Color(0xFF10B981)
         BannerMessageType.WARNING -> if (useDark) Color(0xFFFBBF24) else Color(0xFFF59E0B)
         BannerMessageType.ERROR -> if (useDark) Color(0xFFFB7185) else Color(0xFFE11D48)
@@ -169,33 +194,69 @@ private fun FloatingToastCapsule(
             MaterialTheme.colorScheme.primary
         }
     }
+    val semanticAccent by animateColorAsState(
+        targetValue = targetAccent,
+        animationSpec = tween(180),
+        label = "ToastSemanticAccent"
+    )
 
     val shape = RoundedCornerShape(999.dp)
     val dismissInteraction = remember { MutableInteractionSource() }
-    val dragGestureModifier = Modifier.pointerInput(message.id) {
-        var accumulatedDrag = 0f
-        detectVerticalDragGestures(
-            onDragEnd = {
-                if (accumulatedDrag > 24f) onDismiss()
-                accumulatedDrag = 0f
-            },
-            onVerticalDrag = { _, dragAmount ->
-                if (dragAmount > 0f) {
-                    accumulatedDrag += dragAmount
+    val dragOffsetY = remember(message.id) { Animatable(0f) }
+
+    val dragGestureModifier = Modifier
+        .graphicsLayer {
+            val offset = dragOffsetY.value
+            translationY = offset
+            alpha = (1f - (offset / 160f).coerceIn(0f, 0.55f))
+        }
+        .pointerInput(message.id) {
+            detectVerticalDragGestures(
+                onDragEnd = {
+                    if (dragOffsetY.value > 32f) {
+                        onDismiss()
+                    } else {
+                        coroutineScope.launch {
+                            dragOffsetY.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(dampingRatio = 0.72f, stiffness = 560f)
+                            )
+                        }
+                    }
+                },
+                onDragCancel = {
+                    coroutineScope.launch {
+                        dragOffsetY.animateTo(
+                            targetValue = 0f,
+                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 560f)
+                        )
+                    }
+                },
+                onVerticalDrag = { _, dragAmount ->
+                    val next = (dragOffsetY.value + dragAmount).coerceIn(-12f, 140f)
+                    coroutineScope.launch { dragOffsetY.snapTo(next) }
                 }
-            }
-        )
-    }
+            )
+        }
 
     if (useGlass) {
         val glassBorder = BorderStroke(
-            width = 0.9.dp,
-            color = semanticAccent.copy(alpha = if (useDark) 0.45f else 0.35f)
+            width = 1.dp,
+            color = semanticAccent.copy(alpha = if (useDark) 0.52f else 0.38f)
         )
+        // 增强玻璃态背板阻隔度与柔和阴影，避免底部亮色按钮文字透出产生重叠干扰
+        val glassBackdropScrim = if (useDark) {
+            Color(0xFF0E1422).copy(alpha = 0.90f)
+        } else {
+            Color(0xFFFFFFFF).copy(alpha = 0.92f)
+        }
         Box(
             modifier = Modifier
                 .widthIn(min = 128.dp, max = 332.dp)
+                .then(dragGestureModifier)
+                .shadow(elevation = if (useDark) 14.dp else 10.dp, shape = shape, clip = false)
                 .clip(shape)
+                .background(glassBackdropScrim)
                 .liquidGlassSurface(
                     isDark = useDark,
                     accentColor = semanticAccent,
@@ -203,7 +264,6 @@ private fun FloatingToastCapsule(
                     elevated = true
                 )
                 .border(glassBorder, shape)
-                .then(dragGestureModifier)
                 .clickable(
                     interactionSource = dismissInteraction,
                     indication = null,
@@ -214,16 +274,24 @@ private fun FloatingToastCapsule(
                 text = message.text,
                 type = message.type,
                 accentColor = semanticAccent,
-                textColor = MaterialTheme.colorScheme.onSurface
+                textColor = if (useDark) Color(0xFFF3F5FA) else Color(0xFF121317)
             )
         }
     } else {
-        val containerColor = if (useDark) Color(0xFF131826) else Color(0xFFFFFFFF)
-        val borderColor = if (forceDarkModeOverride != null) {
-            if (useDark) Color(0x28FFFFFF) else Color(0x24212226)
-        } else {
-            semanticAccent.copy(alpha = if (useDark) 0.42f else 0.24f)
-        }
+        val containerColor by animateColorAsState(
+            targetValue = if (useDark) Color(0xFF131826) else Color(0xFFFFFFFF),
+            animationSpec = tween(200),
+            label = "ToastClassicBg"
+        )
+        val borderColor by animateColorAsState(
+            targetValue = if (forceDarkModeOverride != null) {
+                if (useDark) Color(0x28FFFFFF) else Color(0x24212226)
+            } else {
+                semanticAccent.copy(alpha = if (useDark) 0.42f else 0.24f)
+            },
+            animationSpec = tween(200),
+            label = "ToastClassicBorder"
+        )
         Surface(
             modifier = Modifier
                 .widthIn(min = 128.dp, max = 332.dp)

@@ -1,5 +1,10 @@
 package com.classtrack.app.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,14 +16,15 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
@@ -87,7 +93,8 @@ data class ClassTrackVisuals(
         )
 }
 
-val LocalClassTrackVisuals = staticCompositionLocalOf {
+// 使用 compositionLocalOf 而非 staticCompositionLocalOf，配合全局主题色渐变时仅重组读取方
+val LocalClassTrackVisuals = compositionLocalOf {
     ClassTrackVisuals(
         artistTheme = ArtistTheme.ZTMY,
         themeDisplayName = ArtistTheme.ZTMY.displayName,
@@ -310,7 +317,7 @@ fun ClassTrackTheme(
     uiStyle: UiStyle = UiStyle.CLASSIC,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when (artistTheme) {
+    val targetColorScheme = when (artistTheme) {
         ArtistTheme.ZTMY -> ZtmyColorScheme
         ArtistTheme.YORUSHIKA -> YorushikaColorScheme
         ArtistTheme.FUJII_KAZE -> FujiiKazeColorScheme
@@ -321,7 +328,7 @@ fun ClassTrackTheme(
         ArtistTheme.CUSTOM_JSON -> buildCustomColorScheme(customThemeConfig)
     }
 
-    val visuals = when (artistTheme) {
+    val targetVisuals = when (artistTheme) {
         ArtistTheme.ZTMY -> ClassTrackVisuals(
             artistTheme = ArtistTheme.ZTMY,
             themeDisplayName = ArtistTheme.ZTMY.displayName,
@@ -429,9 +436,53 @@ fun ClassTrackTheme(
         }
     }
 
+    val colorSpec = tween<Color>(durationMillis = 220, easing = FastOutSlowInEasing)
+    val animatedColorScheme = targetColorScheme.copy(
+        primary = animateColorAsState(targetColorScheme.primary, colorSpec, label = "ThemePrimary").value,
+        onPrimary = animateColorAsState(targetColorScheme.onPrimary, colorSpec, label = "ThemeOnPrimary").value,
+        primaryContainer = animateColorAsState(targetColorScheme.primaryContainer, colorSpec, label = "ThemePrimaryContainer").value,
+        onPrimaryContainer = animateColorAsState(targetColorScheme.onPrimaryContainer, colorSpec, label = "ThemeOnPrimaryContainer").value,
+        secondary = animateColorAsState(targetColorScheme.secondary, colorSpec, label = "ThemeSecondary").value,
+        onSecondary = animateColorAsState(targetColorScheme.onSecondary, colorSpec, label = "ThemeOnSecondary").value,
+        secondaryContainer = animateColorAsState(targetColorScheme.secondaryContainer, colorSpec, label = "ThemeSecondaryContainer").value,
+        onSecondaryContainer = animateColorAsState(targetColorScheme.onSecondaryContainer, colorSpec, label = "ThemeOnSecondaryContainer").value,
+        tertiary = animateColorAsState(targetColorScheme.tertiary, colorSpec, label = "ThemeTertiary").value,
+        background = animateColorAsState(targetColorScheme.background, colorSpec, label = "ThemeBg").value,
+        onBackground = animateColorAsState(targetColorScheme.onBackground, colorSpec, label = "ThemeOnBg").value,
+        surface = animateColorAsState(targetColorScheme.surface, colorSpec, label = "ThemeSurface").value,
+        onSurface = animateColorAsState(targetColorScheme.onSurface, colorSpec, label = "ThemeOnSurface").value,
+        surfaceVariant = animateColorAsState(targetColorScheme.surfaceVariant, colorSpec, label = "ThemeSurfaceVariant").value,
+        onSurfaceVariant = animateColorAsState(targetColorScheme.onSurfaceVariant, colorSpec, label = "ThemeOnSurfaceVariant").value,
+        outline = animateColorAsState(targetColorScheme.outline, colorSpec, label = "ThemeOutline").value
+    )
+
+    val animatedCornerRadius by animateDpAsState(
+        targetValue = targetVisuals.cardCornerRadius,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "ThemeCornerRadius"
+    )
+    val animatedCardBorder by animateColorAsState(targetVisuals.cardBorderColor, colorSpec, label = "ThemeCardBorder")
+    val animatedMutedText by animateColorAsState(targetVisuals.mutedTextColor, colorSpec, label = "ThemeMutedText")
+    val animatedTrackBgs = List(6) { idx ->
+        val src = targetVisuals.trackBackgroundPalette[idx.mod(targetVisuals.trackBackgroundPalette.size.coerceAtLeast(1))]
+        animateColorAsState(src, colorSpec, label = "TrackBg_$idx").value
+    }
+    val animatedTrackAccents = List(6) { idx ->
+        val src = targetVisuals.trackAccentPalette[idx.mod(targetVisuals.trackAccentPalette.size.coerceAtLeast(1))]
+        animateColorAsState(src, colorSpec, label = "TrackAccent_$idx").value
+    }
+
+    val visuals = targetVisuals.copy(
+        cardBorderColor = animatedCardBorder,
+        mutedTextColor = animatedMutedText,
+        cardCornerRadius = animatedCornerRadius,
+        trackBackgroundPalette = animatedTrackBgs,
+        trackAccentPalette = animatedTrackAccents
+    )
+
     CompositionLocalProvider(LocalClassTrackVisuals provides visuals) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = animatedColorScheme,
             typography = buildArtistTypography(artistTheme, customThemeConfig),
             content = content
         )
@@ -499,8 +550,8 @@ fun Modifier.liquidGlassSurface(
 }
 
 /**
- * 跨界面统一一级分组容器（零阴影重分配开销，极致清爽）：
- * - CLASSIC: 纯净卡片底色 + 0.6.dp 极细微对比描边
+ * 跨界面统一一级分组容器（零子树销毁重构，原位平滑过渡经典/液态玻璃）：
+ * - CLASSIC: 纯净卡片底色 + 0.7.dp 极细微对比描边
  * - GLASS: 光学半透磨砂 + 0.8.dp 柔光折射线框
  */
 @Composable
@@ -514,35 +565,84 @@ fun ClassTrackCard(
     val visuals = LocalClassTrackVisuals.current
     val effectiveShape = shape ?: RoundedCornerShape(visuals.cardCornerRadius)
     val accent = MaterialTheme.colorScheme.primary
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
 
-    if (visuals.isGlass) {
-        Box(
-            modifier = modifier
-                .clip(effectiveShape)
-                .liquidGlassSurface(
-                    isDark = visuals.isDark,
-                    accentColor = accent,
-                    tintColor = tintColor,
-                    elevated = true
-                )
-                .border(border ?: visuals.glassCardBorder, effectiveShape)
-        ) {
-            Column(content = content)
-        }
+    val glassBlend by animateFloatAsState(
+        targetValue = if (visuals.isGlass) 1f else 0f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "CardGlassBlend"
+    )
+
+    val resolvedBorder = border ?: if (glassBlend > 0.5f) {
+        visuals.glassCardBorder
     } else {
-        Surface(
-            modifier = modifier,
-            shape = effectiveShape,
-            color = MaterialTheme.colorScheme.surface,
-            border = border ?: BorderStroke(0.7.dp, visuals.cardBorderColor.copy(alpha = 0.75f))
-        ) {
+        BorderStroke(0.7.dp, visuals.cardBorderColor.copy(alpha = 0.75f))
+    }
+
+    // 统一采用单 Box 容器避免 classic/glass 切分支销毁子树引发掉帧
+    Box(
+        modifier = modifier
+            .clip(effectiveShape)
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val baseTopLeft = if (visuals.isDark) {
+                    Color(0xFF1E2538).copy(alpha = 0.72f * glassBlend)
+                } else {
+                    Color.White.copy(alpha = 0.88f * glassBlend)
+                }
+                val baseBottomRight = if (tintColor != Color.Unspecified) {
+                    tintColor.copy(alpha = (if (visuals.isDark) 0.20f else 0.14f) * glassBlend)
+                } else if (visuals.isDark) {
+                    Color(0xFF131826).copy(alpha = 0.68f * glassBlend)
+                } else {
+                    Color(0xFFF4F8FD).copy(alpha = 0.78f * glassBlend)
+                }
+                val glassBodyBrush = Brush.linearGradient(
+                    colors = listOf(baseTopLeft, baseBottomRight),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h)
+                )
+                val topSheenBrush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = (if (visuals.isDark) 0.07f else 0.42f) * glassBlend),
+                        Color.Transparent
+                    ),
+                    startY = 0f,
+                    endY = (h * 0.45f).coerceAtLeast(1f)
+                )
+                val ambientGlowBrush = Brush.radialGradient(
+                    colors = listOf(
+                        accent.copy(alpha = (if (visuals.isDark) 0.08f else 0.06f) * glassBlend),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.9f, h * 0.1f),
+                    radius = (w * 0.7f).coerceAtLeast(24f)
+                )
+
+                onDrawBehind {
+                    val classicAlpha = (1f - glassBlend).coerceIn(0f, 1f)
+                    if (classicAlpha > 0.01f) {
+                        drawRect(color = surfaceColor.copy(alpha = classicAlpha))
+                    }
+                    if (glassBlend > 0.01f) {
+                        drawRect(brush = glassBodyBrush)
+                        drawRect(brush = ambientGlowBrush)
+                        drawRect(brush = topSheenBrush, size = Size(w, h * 0.45f))
+                    }
+                }
+            }
+            .border(resolvedBorder, effectiveShape)
+    ) {
+        CompositionLocalProvider(LocalContentColor provides onSurfaceColor) {
             Column(content = content)
         }
     }
 }
 
 /**
- * 二级内嵌轻量子表面：
+ * 二级内嵌轻量子表面（CLASSIC 与 GLASS 双态均支持选中高亮平滑插值且不销毁子树）：
  * 克制使用边框（仅在高亮选中或必要分隔时强调），消除“盒中盒”的视觉拥挤感。
  */
 @Composable
@@ -558,52 +658,118 @@ fun ClassTrackSubSurface(
 ) {
     val visuals = LocalClassTrackVisuals.current
     val accent = MaterialTheme.colorScheme.primary
-    val effectiveShape = shape ?: RoundedCornerShape(if (visuals.isGlass) 14.dp else 12.dp)
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
 
-    if (visuals.isGlass) {
-        val borderStroke = if (isHighlighted) {
-            visuals.glassAccentBorder(accent, width = 1.2.dp)
-        } else {
-            BorderStroke(
-                width = 0.6.dp,
-                color = Color.White.copy(alpha = if (visuals.isDark) 0.12f else 0.55f)
-            )
-        }
-        Box(
-            modifier = modifier
-                .clip(effectiveShape)
-                .liquidGlassSurface(
-                    isDark = visuals.isDark,
-                    accentColor = accent,
-                    tintColor = glassTintColor,
-                    elevated = isHighlighted
+    val cornerDp by animateDpAsState(
+        targetValue = if (visuals.isGlass) 14.dp else 12.dp,
+        animationSpec = tween(200),
+        label = "SubSurfaceCorner"
+    )
+    val effectiveShape = shape ?: RoundedCornerShape(cornerDp)
+
+    val glassBlend by animateFloatAsState(
+        targetValue = if (visuals.isGlass) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "SubSurfaceGlassBlend"
+    )
+    val highlightProgress by animateFloatAsState(
+        targetValue = if (isHighlighted) 1f else 0f,
+        animationSpec = tween(180, easing = FastOutSlowInEasing),
+        label = "SubSurfaceHighlight"
+    )
+    val animatedClassicBg by animateColorAsState(
+        targetValue = classicColor,
+        animationSpec = tween(180),
+        label = "SubSurfaceClassicBg"
+    )
+    val animatedBorderWidth by animateDpAsState(
+        targetValue = when {
+            visuals.isGlass && isHighlighted -> 1.3.dp
+            visuals.isGlass -> 0.6.dp
+            classicBorder != null -> classicBorder.width
+            isHighlighted -> 1.2.dp
+            else -> 0.dp
+        },
+        animationSpec = tween(180),
+        label = "SubSurfaceBorderWidth"
+    )
+    val glassFallbackBorderColor = Color.White.copy(alpha = if (visuals.isDark) 0.12f else 0.55f)
+    val glassHighlightBorderColor = accent.copy(alpha = if (visuals.isDark) 0.78f else 0.82f)
+    val animatedGlassBorderColor by animateColorAsState(
+        targetValue = if (isHighlighted) glassHighlightBorderColor else glassFallbackBorderColor,
+        animationSpec = tween(180),
+        label = "SubSurfaceGlassBorderColor"
+    )
+    val animatedClassicBorderColor by animateColorAsState(
+        targetValue = if (isHighlighted) accent.copy(alpha = 0.82f) else Color.Transparent,
+        animationSpec = tween(180),
+        label = "SubSurfaceClassicBorderColor"
+    )
+
+    val effectiveBorder: BorderStroke? = when {
+        glassBlend > 0.5f -> BorderStroke(animatedBorderWidth.coerceAtLeast(0.6.dp), animatedGlassBorderColor)
+        classicBorder != null -> BorderStroke(animatedBorderWidth, classicBorder.brush)
+        animatedBorderWidth > 0.05.dp -> BorderStroke(animatedBorderWidth, animatedClassicBorderColor)
+        else -> null
+    }
+
+    Box(
+        modifier = modifier
+            .clip(effectiveShape)
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val topAlpha = (if (visuals.isDark) 0.52f + 0.22f * highlightProgress else 0.74f + 0.16f * highlightProgress) * glassBlend
+                val baseTopLeft = if (visuals.isDark) {
+                    Color(0xFF1E2538).copy(alpha = topAlpha)
+                } else {
+                    Color.White.copy(alpha = topAlpha)
+                }
+                val baseBottomRight = if (glassTintColor != Color.Unspecified) {
+                    glassTintColor.copy(alpha = (if (visuals.isDark) 0.14f + 0.14f * highlightProgress else 0.10f + 0.12f * highlightProgress) * glassBlend)
+                } else if (visuals.isDark) {
+                    Color(0xFF131826).copy(alpha = (0.48f + 0.20f * highlightProgress) * glassBlend)
+                } else {
+                    Color(0xFFF4F8FD).copy(alpha = (0.62f + 0.16f * highlightProgress) * glassBlend)
+                }
+                val glassBodyBrush = Brush.linearGradient(
+                    colors = listOf(baseTopLeft, baseBottomRight),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, h)
                 )
-                .border(borderStroke, effectiveShape)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-            content = content
-        )
-    } else {
-        val effectiveBorder = classicBorder ?: if (isHighlighted) {
-            BorderStroke(1.2.dp, accent.copy(alpha = 0.8f))
-        } else {
-            null
-        }
-        Surface(
-            modifier = modifier
-                .clip(effectiveShape)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-            shape = effectiveShape,
-            color = classicColor,
-            border = effectiveBorder
-        ) {
-            Box(content = content)
+                val highlightGlow = Brush.radialGradient(
+                    colors = listOf(
+                        accent.copy(alpha = (if (visuals.isDark) 0.14f else 0.10f) * highlightProgress * glassBlend),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.85f, h * 0.15f),
+                    radius = (w * 0.75f).coerceAtLeast(24f)
+                )
+                onDrawBehind {
+                    val classicAlpha = (1f - glassBlend).coerceIn(0f, 1f)
+                    if (classicAlpha > 0.01f) {
+                        drawRect(color = animatedClassicBg.copy(alpha = animatedClassicBg.alpha * classicAlpha))
+                    }
+                    if (glassBlend > 0.01f) {
+                        drawRect(brush = glassBodyBrush)
+                        if (highlightProgress > 0.01f) {
+                            drawRect(brush = highlightGlow)
+                        }
+                    }
+                }
+            }
+            .then(if (effectiveBorder != null) Modifier.border(effectiveBorder, effectiveShape) else Modifier)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        CompositionLocalProvider(LocalContentColor provides onSurfaceColor) {
+            content()
         }
     }
 }
 
 /**
- * 零重绘开销全屏流体环境背景（drawWithCache 缓存全部 Brush 对象）：
- * 仅在屏幕尺寸或主题色改变时构建一次渐变对象，日常滑动与页面切换 0 CPU/GPU 分配开销。
+ * 零重绘开销全屏流体环境背景（drawWithCache 缓存全部 Brush 对象，支持深浅与主题色平滑过渡）：
+ * 仅在屏幕尺寸或主题色改变时构建渐变对象，日常滑动与页面切换 0 CPU/GPU 分配开销。
  */
 @Composable
 fun LiquidGlassBackdrop(
@@ -618,6 +784,32 @@ fun LiquidGlassBackdrop(
     val baseBg = colorScheme.background
     val isDark = visuals.isDark
 
+    val bgMid by animateColorAsState(
+        targetValue = if (isDark) Color(0xFF0E1320) else Color(0xFFEDF3FA),
+        animationSpec = tween(240, easing = FastOutSlowInEasing),
+        label = "GlassBackdropMid"
+    )
+    val bgEnd by animateColorAsState(
+        targetValue = if (isDark) Color(0xFF090C14) else Color(0xFFF4EFF8),
+        animationSpec = tween(240, easing = FastOutSlowInEasing),
+        label = "GlassBackdropEnd"
+    )
+    val orb1Alpha by animateFloatAsState(
+        targetValue = if (isDark) 0.22f else 0.15f,
+        animationSpec = tween(240),
+        label = "GlassOrb1Alpha"
+    )
+    val orb2Alpha by animateFloatAsState(
+        targetValue = if (isDark) 0.16f else 0.12f,
+        animationSpec = tween(240),
+        label = "GlassOrb2Alpha"
+    )
+    val orb3Alpha by animateFloatAsState(
+        targetValue = if (isDark) 0.18f else 0.12f,
+        animationSpec = tween(240),
+        label = "GlassOrb3Alpha"
+    )
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -627,27 +819,15 @@ fun LiquidGlassBackdrop(
                 val h = size.height
 
                 val bgBrush = Brush.verticalGradient(
-                    colors = if (isDark) {
-                        listOf(
-                            baseBg,
-                            Color(0xFF0E1320),
-                            Color(0xFF090C14)
-                        )
-                    } else {
-                        listOf(
-                            baseBg,
-                            Color(0xFFEDF3FA),
-                            Color(0xFFF4EFF8)
-                        )
-                    }
+                    colors = listOf(baseBg, bgMid, bgEnd)
                 )
 
                 val orb1Center = Offset(w * 0.85f, h * 0.12f)
                 val orb1Radius = (w * 0.85f).coerceAtLeast(10f)
                 val orb1Brush = Brush.radialGradient(
                     colors = listOf(
-                        primary.copy(alpha = if (isDark) 0.22f else 0.15f),
-                        primary.copy(alpha = if (isDark) 0.06f else 0.04f),
+                        primary.copy(alpha = orb1Alpha),
+                        primary.copy(alpha = orb1Alpha * 0.27f),
                         Color.Transparent
                     ),
                     center = orb1Center,
@@ -658,8 +838,8 @@ fun LiquidGlassBackdrop(
                 val orb2Radius = (w * 0.75f).coerceAtLeast(10f)
                 val orb2Brush = Brush.radialGradient(
                     colors = listOf(
-                        secondary.copy(alpha = if (isDark) 0.16f else 0.12f),
-                        secondary.copy(alpha = if (isDark) 0.04f else 0.03f),
+                        secondary.copy(alpha = orb2Alpha),
+                        secondary.copy(alpha = orb2Alpha * 0.25f),
                         Color.Transparent
                     ),
                     center = orb2Center,
@@ -670,7 +850,7 @@ fun LiquidGlassBackdrop(
                 val orb3Radius = (w * 0.80f).coerceAtLeast(10f)
                 val orb3Brush = Brush.radialGradient(
                     colors = listOf(
-                        tertiary.copy(alpha = if (isDark) 0.18f else 0.12f),
+                        tertiary.copy(alpha = orb3Alpha),
                         Color.Transparent
                     ),
                     center = orb3Center,
