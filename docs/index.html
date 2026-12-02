@@ -31,6 +31,12 @@
       if (tc) tc.setAttribute('content', resolved === 'dark' ? '#0b0d13' : '#ffffff');
       var cs = document.getElementById('color-scheme-meta');
       if (cs) cs.setAttribute('content', resolved);
+      var annId = 'v1.1.0';
+      try {
+        if (localStorage.getItem('classtrack-dismissed-announcement') === annId) {
+          root.setAttribute('data-announcement-dismissed', 'true');
+        }
+      } catch (e) {}
     })();
   </script>
   <link rel="stylesheet" href="./styles.css">
@@ -112,7 +118,7 @@
     </div>
   </dialog>
 
-  <div class="announcement-strip" id="announcement-bar" role="region" aria-label="开源版本公告">
+  <div class="announcement-strip" id="announcement-bar" data-announcement-id="v1.1.0" role="region" aria-label="开源版本公告">
     <span class="announcement-badge">NEW</span>
     <span class="announcement-text">课轨 ClassTrack v1.1.0 正式发布 · 新增日视图时间轴、App 内检查更新与「关于课轨」页</span>
     <a class="announcement-link" href="https://github.com/Vataraxl/ClassTrack/releases" target="_blank" rel="noopener noreferrer">下载 v1.1.0 →</a>

@@ -1897,8 +1897,34 @@ buildVinylGallery();
 // ============================================================
 // 7. 弹窗控制（公告条、移动抽屉、17 所高校清单、常见问题 FAQ）
 // ============================================================
-document.getElementById('announcement-close').addEventListener('click', () => {
-  document.getElementById('announcement-bar').hidden = true;
+const ANNOUNCEMENT_STORAGE_KEY = 'classtrack-dismissed-announcement';
+const announcementBar = document.getElementById('announcement-bar');
+const announcementCloseBtn = document.getElementById('announcement-close');
+const announcementId = announcementBar?.getAttribute('data-announcement-id') || 'v1.1.0';
+
+try {
+  if (localStorage.getItem(ANNOUNCEMENT_STORAGE_KEY) === announcementId && announcementBar) {
+    announcementBar.hidden = true;
+    document.documentElement.setAttribute('data-announcement-dismissed', 'true');
+  }
+} catch {}
+
+announcementCloseBtn?.addEventListener('click', () => {
+  try {
+    localStorage.setItem(ANNOUNCEMENT_STORAGE_KEY, announcementId);
+  } catch {}
+  if (!announcementBar) return;
+  const finishDismiss = () => {
+    announcementBar.hidden = true;
+    announcementBar.classList.remove('is-closing');
+    document.documentElement.setAttribute('data-announcement-dismissed', 'true');
+  };
+  if (reducedMotionQuery.matches || userPausedMotion) {
+    finishDismiss();
+    return;
+  }
+  announcementBar.classList.add('is-closing');
+  setTimeout(finishDismiss, 200);
 });
 
 const mobileDrawer = document.getElementById('mobile-drawer');
