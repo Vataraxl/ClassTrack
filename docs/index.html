@@ -153,19 +153,26 @@
         <div class="floating-cursor-pill" id="cursor-pill" aria-hidden="true">♪ 点击歌词或色点互动</div>
 
         <div class="theater-toolbar">
-          <div class="segmented-control" role="group" aria-label="界面材质切换">
-            <button type="button" class="seg-btn is-active" data-ui-mode="glass">液态玻璃</button>
-            <button type="button" class="seg-btn" data-ui-mode="classic">经典纯净</button>
+          <div class="theater-toolbar-controls">
+            <div class="segmented-control" role="tablist" aria-label="课表视图切换">
+              <button type="button" class="seg-btn is-active" id="tab-schedule-week" role="tab" aria-selected="true" aria-controls="week-schedule-view" data-schedule-view="week">周课表</button>
+              <button type="button" class="seg-btn" id="tab-schedule-day" role="tab" aria-selected="false" aria-controls="day-schedule-view" data-schedule-view="day">日课表</button>
+            </div>
+
+            <div class="segmented-control" role="group" aria-label="界面材质切换">
+              <button type="button" class="seg-btn is-active" data-ui-mode="glass" aria-pressed="true">液态玻璃</button>
+              <button type="button" class="seg-btn" data-ui-mode="classic" aria-pressed="false">经典纯净</button>
+            </div>
           </div>
 
           <div class="theme-dots-bar" id="preview-theme-bar" role="group" aria-label="切换音乐人专辑色板"></div>
         </div>
 
         <div class="theater-stage">
-          <div class="phone-shell" id="phone-shell" data-ui-style="glass" data-tone="dark">
+          <div class="phone-shell" id="phone-shell" data-ui-style="glass" data-tone="dark" data-schedule-view="week">
             <div class="phone-glass-backdrop" aria-hidden="true"></div>
             <div class="phone-status-bar">
-              <span>09:38</span>
+              <span>11:47</span>
               <div class="live-capsule">
                 <span class="capsule-pulse"></span>
                 <span>物理实验 · 实验楼 401</span>
@@ -173,48 +180,72 @@
               <span>120Hz</span>
             </div>
 
-            <div class="schedule-grid" aria-label="周课表示例网格">
-              <div></div>
-              <div class="grid-day-head">周一</div>
-              <div class="grid-day-head">周二</div>
-              <div class="grid-day-head is-today">周三</div>
-              <div class="grid-day-head">周四</div>
-              <div class="grid-day-head">周五</div>
+            <div class="phone-app-bar">
+              <div class="phone-week-meta">
+                <strong>第 14 周</strong>
+                <span class="phone-week-pill">本周</span>
+              </div>
+              <div class="phone-view-switch" role="group" aria-label="手机预览内周日视图切换">
+                <button type="button" class="phone-view-btn is-active" data-schedule-view="week" aria-pressed="true">周</button>
+                <button type="button" class="phone-view-btn" data-schedule-view="day" aria-pressed="false">日</button>
+              </div>
+            </div>
 
-              <div class="grid-sec-num" style="grid-row: 2;">01</div>
-              <div class="grid-sec-num" style="grid-row: 3;">02</div>
-              <div class="grid-sec-num" style="grid-row: 4;">03</div>
-              <div class="grid-sec-num" style="grid-row: 5;">04</div>
-              <div class="grid-sec-num" style="grid-row: 6;">05</div>
-              <div class="grid-sec-num" style="grid-row: 7;">06</div>
+            <div class="schedule-viewport">
+              <div class="schedule-grid" id="week-schedule-view" role="tabpanel" aria-labelledby="tab-schedule-week" aria-label="周课表示例网格">
+                <div></div>
+                <div class="grid-day-head">周一</div>
+                <div class="grid-day-head">周二</div>
+                <div class="grid-day-head is-today">周三</div>
+                <div class="grid-day-head">周四</div>
+                <div class="grid-day-head">周五</div>
 
-              <div class="course-block" data-slot="0" style="grid-column: 2; grid-row: 2 / span 2;">
-                <strong>微积分 A</strong>
-                <span class="course-meta">求是 204</span>
+                <div class="grid-sec-num" style="grid-row: 2;">01</div>
+                <div class="grid-sec-num" style="grid-row: 3;">02</div>
+                <div class="grid-sec-num" style="grid-row: 4;">03</div>
+                <div class="grid-sec-num" style="grid-row: 5;">04</div>
+                <div class="grid-sec-num" style="grid-row: 6;">05</div>
+                <div class="grid-sec-num" style="grid-row: 7;">06</div>
+
+                <div class="course-block" data-slot="0" style="grid-column: 2; grid-row: 2 / span 2;">
+                  <strong>微积分 A</strong>
+                  <span class="course-meta">求是 204</span>
+                </div>
+                <div class="course-block" data-slot="1" style="grid-column: 4; grid-row: 2 / span 3;">
+                  <strong>物理实验长课</strong>
+                  <span class="course-meta">实验 401 · 3 节连堂</span>
+                </div>
+                <div class="course-block" data-slot="2" style="grid-column: 5; grid-row: 2 / span 2;">
+                  <strong>数据结构</strong>
+                  <span class="course-meta">宁远 312 · 单周</span>
+                </div>
+                <div class="course-block" data-slot="3" style="grid-column: 3; grid-row: 4 / span 2;">
+                  <strong>计量经济学</strong>
+                  <span class="course-meta">博学 B302</span>
+                </div>
+                <div class="course-block" data-slot="4" style="grid-column: 6; grid-row: 3 / span 2;">
+                  <strong>设计心理学</strong>
+                  <span class="course-meta">诚信 410</span>
+                </div>
+                <div class="course-block" data-slot="5" style="grid-column: 2; grid-row: 6 / span 2;">
+                  <strong>大学英语</strong>
+                  <span class="course-meta">科研 108</span>
+                </div>
+                <div class="course-block" data-slot="1" style="grid-column: 4; grid-row: 6 / span 2;">
+                  <strong>算法设计</strong>
+                  <span class="course-meta">知行 205</span>
+                </div>
               </div>
-              <div class="course-block" data-slot="1" style="grid-column: 4; grid-row: 2 / span 3;">
-                <strong>物理实验长课</strong>
-                <span class="course-meta">实验 401 · 3 节连堂</span>
-              </div>
-              <div class="course-block" data-slot="2" style="grid-column: 5; grid-row: 2 / span 2;">
-                <strong>数据结构</strong>
-                <span class="course-meta">宁远 312 · 单周</span>
-              </div>
-              <div class="course-block" data-slot="3" style="grid-column: 3; grid-row: 4 / span 2;">
-                <strong>计量经济学</strong>
-                <span class="course-meta">博学 B302</span>
-              </div>
-              <div class="course-block" data-slot="4" style="grid-column: 6; grid-row: 3 / span 2;">
-                <strong>设计心理学</strong>
-                <span class="course-meta">诚信 410</span>
-              </div>
-              <div class="course-block" data-slot="5" style="grid-column: 2; grid-row: 6 / span 2;">
-                <strong>大学英语</strong>
-                <span class="course-meta">科研 108</span>
-              </div>
-              <div class="course-block" data-slot="1" style="grid-column: 4; grid-row: 6 / span 2;">
-                <strong>算法设计</strong>
-                <span class="course-meta">知行 205</span>
+
+              <div class="day-schedule-panel" id="day-schedule-view" role="tabpanel" aria-labelledby="tab-schedule-day" aria-label="日课表时间轴示例" hidden>
+                <div class="day-strip-wrap">
+                  <div class="day-strip" id="day-strip" role="tablist" aria-label="选择本周星期"></div>
+                  <div class="day-strip-meta">
+                    <span id="day-strip-summary">12月2日 周三 · 共 3 门课</span>
+                    <button type="button" class="day-today-btn" id="day-today-btn" hidden>回今天</button>
+                  </div>
+                </div>
+                <div class="day-timeline-scroll" id="day-timeline-list"></div>
               </div>
             </div>
 
@@ -291,18 +322,31 @@
     <section class="feature-explorer" id="features" aria-label="核心特性">
       <article class="feature-row reveal-on-scroll">
         <div class="feature-copy">
-          <h3>跨节音轨与弹性作息</h3>
-          <p>自动合并 3 节及以上的实验课与专业长课，精准解析单双周与离散周次；支持 6–16 节每日课表与作息顺延。</p>
+          <h3>周/日双视图与跨节音轨</h3>
+          <p>支持周课表网格与日视图时间轴一键切换，实时标注上课进度与课间空档；自动合并 3 节以上实验长课，精准解析单双周与 6–16 节弹性作息。</p>
         </div>
         <div class="feature-media media-pastel-aura">
           <div class="showcase-sheet">
+            <div class="showcase-sheet-head">
+              <span class="showcase-sheet-date">12月2日 周三 · 日视图时间轴</span>
+              <span class="showcase-sheet-pill">进行中</span>
+            </div>
             <div class="showcase-slot showcase-slot--warm">
-              <strong>高等数学 (II)</strong>
-              <span>01-02 节</span>
+              <div>
+                <strong>物理实验综合长课</strong>
+                <small>09:50–12:15 · 实验楼 401</small>
+              </div>
+              <span>3 节连堂</span>
+            </div>
+            <div class="showcase-gap-divider" aria-hidden="true">
+              <span>空闲 1 小时 45 分钟</span>
             </div>
             <div class="showcase-slot">
-              <strong>物理实验综合长课</strong>
-              <span>3 节连堂 · 2,6,8-18周</span>
+              <div>
+                <strong>算法设计</strong>
+                <small>14:00–15:35 · 知行 205</small>
+              </div>
+              <span>06-07 节</span>
             </div>
           </div>
         </div>
@@ -376,18 +420,42 @@
         </div>
       </article>
 
-      <article class="feature-row reveal-on-scroll">
+      <article class="feature-row reveal-on-scroll" id="widgets">
         <div class="feature-copy">
-          <h3>实况提醒与今日课表桌面小组件</h3>
-          <p>基于 AlarmManager 排定未来 14 天课前提醒与后台巡检，适配 Android 16 实况通知及四大国产系统顶栏胶囊，并附带 4 款今日课表桌面小组件。</p>
+          <h3>实况提醒与 <span style="white-space: nowrap;">4 款</span>桌面小组件</h3>
+          <p>基于 AlarmManager 排定未来 14 天课前提醒与后台巡检，适配 Android 16 实况通知及四大国产系统顶栏胶囊；附带 4×3 清单、4×2 双栏、2×2 速览方卡与 4×2 音轨歌词桌面小组件，自动同步 7 套专辑主题。</p>
         </div>
-        <div class="feature-media media-orbital-halo">
-          <div class="orbital-ring">
-            <div class="live-capsule">
-              <span class="capsule-pulse" style="background: #7189ff; box-shadow: 0 0 10px #7189ff;"></span>
-              <span>12 分钟后 · 博学楼 B302</span>
+        <div class="feature-media media-orbital-halo media-widget-showcase">
+          <div class="widget-showcase-shell" id="widget-showcase">
+            <div class="widget-top-row">
+              <div class="live-capsule live-capsule--compact">
+                <span class="capsule-pulse" id="widget-capsule-pulse"></span>
+                <span id="widget-live-capsule-text">物理实验 · 距下课 28 分钟</span>
+              </div>
+              <button type="button" class="widget-theme-cycle" id="widget-theme-cycle" aria-label="切换桌面小组件色板主题">
+                <span class="widget-theme-dot" id="widget-theme-dot" aria-hidden="true"></span>
+                <span id="widget-theme-name">真夜霓虹</span>
+                <span class="widget-theme-arrow" aria-hidden="true">↻</span>
+              </button>
             </div>
-            <span>Android 16 · ColorOS · OriginOS · HyperOS · MagicOS · 4 款桌面小组件</span>
+
+            <div class="widget-tabs" role="tablist" aria-label="切换 4 款今日课表桌面小组件">
+              <button type="button" class="widget-tab is-active" id="wtab-list" role="tab" aria-selected="true" aria-controls="widget-stage-panel" data-widget-type="list">清单 4×3</button>
+              <button type="button" class="widget-tab" id="wtab-dual" role="tab" aria-selected="false" aria-controls="widget-stage-panel" data-widget-type="dual">双栏 4×2</button>
+              <button type="button" class="widget-tab" id="wtab-compact" role="tab" aria-selected="false" aria-controls="widget-stage-panel" data-widget-type="compact">方卡 2×2</button>
+              <button type="button" class="widget-tab" id="wtab-vinyl" role="tab" aria-selected="false" aria-controls="widget-stage-panel" data-widget-type="vinyl">音轨 4×2</button>
+            </div>
+
+            <div class="widget-stage" id="widget-stage-panel" role="tabpanel" aria-labelledby="wtab-list"></div>
+
+            <div class="widget-bottom-row">
+              <div class="widget-phase-group" role="group" aria-label="模拟小组件当日课表阶段">
+                <button type="button" class="widget-phase-btn is-active" data-widget-phase="in_progress" aria-pressed="true">上课中</button>
+                <button type="button" class="widget-phase-btn" data-widget-phase="upcoming" aria-pressed="false">待上课</button>
+                <button type="button" class="widget-phase-btn" data-widget-phase="completed" aria-pressed="false">已结课</button>
+              </div>
+              <span class="widget-os-hint">Android 16 · ColorOS · OriginOS · HyperOS · MagicOS</span>
+            </div>
           </div>
         </div>
       </article>

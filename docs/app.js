@@ -1587,14 +1587,257 @@ const statementObserver = new IntersectionObserver((entries) => {
 statementObserver.observe(statementEl);
 
 // ============================================================
-// 5. 预览台色点切换、材质切换、歌词切换与 28 点阵交互
+// 5. 预览台色点切换、周/日视图切换、材质切换、歌词切换与 28 点阵交互
 // ============================================================
 let currentTheme = ARTIST_THEMES[0];
 let currentLyricIndex = 0;
+let currentScheduleView = 'week';
+let selectedDayOfWeek = 3; // 默认周三（今天）
+
+const TODAY_DAY_OF_WEEK = 3;
+const DAY_SCHEDULE_DATA = [
+  {
+    day: 1,
+    shortLabel: '一',
+    fullLabel: '周一',
+    dateNum: '30',
+    dateText: '11月30日',
+    courses: [
+      { name: '微积分 A', start: '08:00', end: '09:35', sections: '1-2节', room: '求是 204', teacher: '林教授', weekSpan: '1-16周', slot: 0, state: 'completed' },
+      { name: '大学英语', start: '14:00', end: '15:35', sections: '5-6节', room: '科研 108', teacher: '陈老师', weekSpan: '1-16周', slot: 5, state: 'completed', gapBefore: '空闲 4 小时 25 分钟' }
+    ]
+  },
+  {
+    day: 2,
+    shortLabel: '二',
+    fullLabel: '周二',
+    dateNum: '01',
+    dateText: '12月1日',
+    courses: [
+      { name: '计量经济学', start: '09:50', end: '11:25', sections: '3-4节', room: '博学 B302', teacher: '周教授', weekSpan: '1-16周', slot: 3, state: 'completed' }
+    ]
+  },
+  {
+    day: 3,
+    shortLabel: '三',
+    fullLabel: '周三',
+    dateNum: '02',
+    dateText: '12月2日',
+    focus: {
+      statusLabel: '正在上课',
+      remainText: '距下课 28 分钟',
+      title: '物理实验长课',
+      meta: '09:50–12:15 · 实验楼 401',
+      progress: 80
+    },
+    courses: [
+      { name: '线性代数', start: '08:00', end: '09:35', sections: '1-2节', room: '求是 204', teacher: '王教授', weekSpan: '1-16周', slot: 0, state: 'completed' },
+      { name: '物理实验长课', start: '09:50', end: '12:15', sections: '3-5节', room: '实验楼 401', teacher: '3 节连堂', weekSpan: '2,6,8-18周', slot: 1, state: 'live' },
+      { name: '算法设计', start: '14:00', end: '15:35', sections: '6-7节', room: '知行 205', teacher: '赵教授', weekSpan: '1-16周', slot: 2, state: 'upcoming', gapBefore: '空闲 1 小时 45 分钟' }
+    ]
+  },
+  {
+    day: 4,
+    shortLabel: '四',
+    fullLabel: '周四',
+    dateNum: '03',
+    dateText: '12月3日',
+    courses: [
+      { name: '数据结构', start: '08:00', end: '09:35', sections: '1-2节', room: '宁远 312', teacher: '刘教授', weekSpan: '1-16周·单周', slot: 2, state: 'upcoming' },
+      { name: '人工智能导论', start: '14:00', end: '15:35', sections: '5-6节', room: '信息楼 A302', teacher: '孙教授', weekSpan: '1-16周', slot: 4, state: 'upcoming', gapBefore: '空闲 4 小时 25 分钟' }
+    ]
+  },
+  {
+    day: 5,
+    shortLabel: '五',
+    fullLabel: '周五',
+    dateNum: '04',
+    dateText: '12月4日',
+    courses: [
+      { name: '设计心理学', start: '09:50', end: '11:25', sections: '3-4节', room: '诚信 410', teacher: '吴老师', weekSpan: '1-16周', slot: 4, state: 'upcoming' }
+    ]
+  },
+  {
+    day: 6,
+    shortLabel: '六',
+    fullLabel: '周六',
+    dateNum: '05',
+    dateText: '12月5日',
+    courses: []
+  },
+  {
+    day: 7,
+    shortLabel: '日',
+    fullLabel: '周日',
+    dateNum: '06',
+    dateText: '12月6日',
+    courses: []
+  }
+];
 
 const theaterFrame = document.getElementById('theater-frame');
 const phoneShell = document.getElementById('phone-shell');
 const previewThemeBar = document.getElementById('preview-theme-bar');
+const weekScheduleView = document.getElementById('week-schedule-view');
+const dayScheduleView = document.getElementById('day-schedule-view');
+const dayStripEl = document.getElementById('day-strip');
+const dayStripSummaryEl = document.getElementById('day-strip-summary');
+const dayTodayBtn = document.getElementById('day-today-btn');
+const dayTimelineListEl = document.getElementById('day-timeline-list');
+
+function renderDayStrip() {
+  if (!dayStripEl) return;
+  dayStripEl.innerHTML = '';
+  DAY_SCHEDULE_DATA.forEach((item) => {
+    const isToday = item.day === TODAY_DAY_OF_WEEK;
+    const isSelected = item.day === selectedDayOfWeek;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `day-chip${isToday ? ' is-today' : ''}${isSelected ? ' is-selected' : ''}`;
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+    btn.setAttribute('aria-label', `${item.dateText} ${item.fullLabel}，共 ${item.courses.length} 门课`);
+    btn.innerHTML = `
+      <span class="day-chip-wk">${item.shortLabel}</span>
+      <span class="day-chip-date">${item.dateNum}</span>
+      <span class="day-chip-dot${item.courses.length ? '' : ' is-empty'}" aria-hidden="true"></span>
+    `;
+    btn.addEventListener('click', () => {
+      selectedDayOfWeek = item.day;
+      renderDaySchedule();
+    });
+    dayStripEl.appendChild(btn);
+  });
+}
+
+function renderDayTimeline() {
+  if (!dayTimelineListEl || !dayStripSummaryEl) return;
+  const dayData = DAY_SCHEDULE_DATA.find((d) => d.day === selectedDayOfWeek) || DAY_SCHEDULE_DATA[2];
+  const isToday = dayData.day === TODAY_DAY_OF_WEEK;
+
+  dayStripSummaryEl.textContent = `${dayData.dateText} ${dayData.fullLabel} · 共 ${dayData.courses.length} 门课`;
+  if (dayTodayBtn) {
+    dayTodayBtn.hidden = isToday;
+  }
+
+  dayTimelineListEl.innerHTML = '';
+  dayTimelineListEl.scrollTop = 0;
+
+  if (!dayData.courses.length) {
+    const empty = document.createElement('div');
+    empty.className = 'day-empty-card';
+    empty.innerHTML = `
+      <strong>${dayData.dateText}无排课</strong>
+      <p>第 14 周${dayData.fullLabel}为自由时间，适合自习或切换音乐人主题小憩。</p>
+    `;
+    dayTimelineListEl.appendChild(empty);
+    return;
+  }
+
+  if (isToday && dayData.focus) {
+    const focusCard = document.createElement('div');
+    focusCard.className = 'day-focus-card';
+    focusCard.innerHTML = `
+      <div class="day-focus-top">
+        <span class="day-focus-live"><span class="day-focus-dot" aria-hidden="true"></span>${dayData.focus.statusLabel}</span>
+        <span class="day-focus-remain">${dayData.focus.remainText}</span>
+      </div>
+      <div class="day-focus-main">
+        <span class="day-focus-title">${dayData.focus.title}</span>
+        <span class="day-focus-meta">${dayData.focus.meta}</span>
+      </div>
+      <div class="day-focus-track" aria-hidden="true">
+        <span class="day-focus-fill" style="width: ${dayData.focus.progress}%;"></span>
+      </div>
+    `;
+    dayTimelineListEl.appendChild(focusCard);
+  }
+
+  dayData.courses.forEach((course, idx) => {
+    if (course.gapBefore) {
+      const gap = document.createElement('div');
+      gap.className = 'day-gap-row';
+      gap.textContent = course.gapBefore;
+      dayTimelineListEl.appendChild(gap);
+    }
+
+    const rowBg = currentTheme.tracks[course.slot % currentTheme.tracks.length];
+    const rowAccent = currentTheme.accents[course.slot % currentTheme.accents.length];
+    const isLive = isToday && course.state === 'live';
+    const isDone = isToday && course.state === 'completed';
+
+    let badgeHtml = '';
+    if (isToday) {
+      const badgeLabel = isLive ? '进行中' : isDone ? '已结束' : '待上';
+      const badgeColor = isLive ? currentTheme.primary : isDone ? '#8b95ad' : rowAccent;
+      badgeHtml = `<span class="day-course-badge" style="--badge-color: ${badgeColor};">${badgeLabel}</span>`;
+    }
+
+    const row = document.createElement('div');
+    row.className = `day-timeline-row${isLive ? ' is-live' : ''}${isDone ? ' is-done' : ''}${idx === 0 ? ' is-first' : ''}${idx === dayData.courses.length - 1 ? ' is-last' : ''}`;
+    row.style.setProperty('--row-bg', rowBg);
+    row.style.setProperty('--row-accent', rowAccent);
+    row.innerHTML = `
+      <div class="day-time-col">
+        <span class="day-time-start">${course.start}</span>
+        <span class="day-time-end">${course.end}</span>
+        <span class="day-time-sec">${course.sections}</span>
+      </div>
+      <div class="day-track-axis" aria-hidden="true">
+        <span class="day-track-node"></span>
+      </div>
+      <div class="day-course-card">
+        <span class="day-course-bar" aria-hidden="true"></span>
+        <div class="day-course-body">
+          <div class="day-course-head">
+            <span class="day-course-name">${course.name}</span>
+            ${badgeHtml}
+          </div>
+          <div class="day-course-meta">${course.room} · ${course.teacher} · ${course.weekSpan}</div>
+        </div>
+      </div>
+    `;
+    dayTimelineListEl.appendChild(row);
+  });
+}
+
+function renderDaySchedule() {
+  renderDayStrip();
+  renderDayTimeline();
+}
+
+function setScheduleView(viewMode) {
+  const next = viewMode === 'day' ? 'day' : 'week';
+  currentScheduleView = next;
+  phoneShell.setAttribute('data-schedule-view', next);
+  if (weekScheduleView) weekScheduleView.hidden = next !== 'week';
+  if (dayScheduleView) dayScheduleView.hidden = next !== 'day';
+
+  document.querySelectorAll('[data-schedule-view]').forEach((btn) => {
+    const active = btn.getAttribute('data-schedule-view') === next;
+    btn.classList.toggle('is-active', active);
+    if (btn.getAttribute('role') === 'tab') {
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    } else {
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  });
+
+  if (next === 'day') {
+    renderDaySchedule();
+  }
+}
+
+document.querySelectorAll('[data-schedule-view]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    setScheduleView(btn.getAttribute('data-schedule-view'));
+  });
+});
+
+dayTodayBtn?.addEventListener('click', () => {
+  selectedDayOfWeek = TODAY_DAY_OF_WEEK;
+  renderDaySchedule();
+});
 
 function buildPreviewThemeDots() {
   previewThemeBar.innerHTML = '';
@@ -1629,6 +1872,7 @@ function applyTheme(themeId, syncParticles = false) {
   if (!found) return;
   currentTheme = found;
   currentLyricIndex = 0;
+  widgetLyricIndex = 0;
 
   theaterFrame.setAttribute('data-preview-tone', found.isDark ? 'dark' : 'light');
   theaterFrame.style.setProperty('--preview-primary', found.primary);
@@ -1650,6 +1894,10 @@ function applyTheme(themeId, syncParticles = false) {
   });
 
   updateLyricBar();
+  renderDaySchedule();
+  if (typeof renderWidgetShowcase === 'function') {
+    renderWidgetShowcase();
+  }
   buildPreviewThemeDots();
 
   if (syncParticles) {
@@ -1674,7 +1922,11 @@ document.querySelectorAll('[data-ui-mode]').forEach((btn) => {
     const mode = btn.getAttribute('data-ui-mode');
     phoneShell.setAttribute('data-ui-style', mode);
     theaterFrame.setAttribute('data-ui-style', mode);
-    document.querySelectorAll('[data-ui-mode]').forEach((b) => b.classList.toggle('is-active', b === btn));
+    document.querySelectorAll('[data-ui-mode]').forEach((b) => {
+      const active = b === btn;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
   });
 });
 
@@ -1707,6 +1959,350 @@ theaterFrame.addEventListener('pointermove', (e) => {
 }, { passive: true });
 theaterFrame.addEventListener('pointerleave', () => {
   cursorPill.style.opacity = '0';
+});
+
+// ============================================================
+// 5B. 4 款桌面小组件实时展示（1:1 复刻 WidgetThemePalette & 4 套 XML）
+// ============================================================
+const WIDGET_PALETTES = {
+  ZTMY: {
+    surface: '#111521', elevated: '#1A2031', border: '#283149', divider: '#232A3E',
+    primary: '#10E898', secondary: '#FF477E', onSurface: '#F3F5FA', muted: '#94A0BA',
+    completed: '#646F87', activeRowBg: '#15292A', pillBg: '#16352E', pillText: '#34F5AC'
+  },
+  JAY_CHOU: {
+    surface: '#FEFBF4', elevated: '#F4EDE0', border: '#E6DCC5', divider: '#ECE3CF',
+    primary: '#B45309', secondary: '#235347', onSurface: '#211A14', muted: '#786B5E',
+    completed: '#A6998C', activeRowBg: '#FCF1DF', pillBg: '#FBE9CE', pillText: '#9A4407'
+  },
+  DAVID_TAO: {
+    surface: '#12141D', elevated: '#1C1F2D', border: '#2B3146', divider: '#24293B',
+    primary: '#FF6B1A', secondary: '#F59E0B', onSurface: '#F6F7FB', muted: '#989EB4',
+    completed: '#666D84', activeRowBg: '#2B1D16', pillBg: '#362115', pillText: '#FF8847'
+  },
+  TAYLOR_SWIFT: {
+    surface: '#131933', elevated: '#1D264A', border: '#2D396B', divider: '#26315C',
+    primary: '#F472B6', secondary: '#A78BFA', onSurface: '#F5F3FF', muted: '#A2AAD0',
+    completed: '#6E769E', activeRowBg: '#2B1C3D', pillBg: '#381E46', pillText: '#F9A8D4'
+  },
+  AESPA: {
+    surface: '#10131F', elevated: '#191E30', border: '#2A324D', divider: '#22283F',
+    primary: '#C084FC', secondary: '#22D3EE', onSurface: '#F2F5FA', muted: '#939DB8',
+    completed: '#616B86', activeRowBg: '#241A3B', pillBg: '#2B1D46', pillText: '#D8B4FE'
+  },
+  YORUSHIKA: {
+    surface: '#FCFDFF', elevated: '#F1F5FB', border: '#DCE5F1', divider: '#E6ECF5',
+    primary: '#2563EB', secondary: '#0D9488', onSurface: '#0F172A', muted: '#64748B',
+    completed: '#94A3B8', activeRowBg: '#EAF1FE', pillBg: '#E1ECFE', pillText: '#1D4ED8'
+  },
+  FUJII_KAZE: {
+    surface: '#FDFBF7', elevated: '#F4EFE5', border: '#E6DEC8', divider: '#ECE5D8',
+    primary: '#D95338', secondary: '#2B6E4E', onSurface: '#1F1A16', muted: '#786E65',
+    completed: '#A3988D', activeRowBg: '#FBECE6', pillBg: '#F9E5DD', pillText: '#C24127'
+  }
+};
+
+const WIDGET_BILINGUAL_LYRICS = {
+  ZTMY: [
+    { orig: '「このまま奪って隠して忘れたい」— 秒針を噛む', cn: '真想就这样夺走、藏起然后忘却。' },
+    { orig: '「理性的な感情論が綺麗で」— お勉強しといてよ', cn: '理性的感性论那么美，却又让人犹豫不决。' }
+  ],
+  JAY_CHOU: [
+    { orig: '「故事的小黄花，从出生那年就飘着」— 晴天', cn: '童年的荡秋千，随记忆一直晃到现在。' },
+    { orig: '「窗外的麻雀在电线杆上多嘴」— 七里香', cn: '你说这一句，很有夏天的感觉。' }
+  ],
+  DAVID_TAO: [
+    { orig: '「今天我心情有一点怪怪的」— 黑色柳丁', cn: '在暗夜与鼓点里，保持清醒与锋芒。' },
+    { orig: '「等待，我随时随地在等待」— 普通朋友', cn: '做你节奏里的陪伴，每节课都准时赴约。' }
+  ],
+  TAYLOR_SWIFT: [
+    { orig: '“Meet me at midnight, staring at the ceiling.” — Midnights', cn: '午夜相见，在薰衣草薄雾里数着星光。' },
+    { orig: '“Can I go where you go?” — Lover', cn: '能否与你同行，把这一季时光永远珍藏。' }
+  ],
+  AESPA: [
+    { orig: '“Event horizon, 사건의 지평선 너머로.” — Supernova', cn: '跨越事件视界，像超新星一样点亮节奏。' },
+    { orig: '“Beat drop with a big flash, 집중해.” — Whiplash', cn: '鼓点落下瞬间，保持专注全力加速。' }
+  ],
+  YORUSHIKA: [
+    { orig: '「晴れに晴れ、花よ咲け」— 晴る', cn: '放晴吧放晴吧，花朵绽放皆因春风。' },
+    { orig: '「散る花びらを拾うように時間を数えよう」— 春泥棒', cn: '像拾起飘落的花瓣一样，细数每一刻时光。' }
+  ],
+  FUJII_KAZE: [
+    { orig: '「手を放す、軽くなる、満ちてゆく」— 満ちてゆく', cn: '松开双手、变得轻盈、内心渐渐丰盈。' },
+    { orig: '「新しい日々も拙い過去も、全部がきらり」— きらり', cn: '全新的每一天与笨拙的过去，全都闪闪发光。' }
+  ]
+};
+
+const WIDGET_PHASE_SNAPSHOTS = {
+  in_progress: {
+    capsuleText: '物理实验 · 距下课 28 分钟',
+    summaryPill: '共3节 · 剩2节',
+    compactBadge: '剩2节',
+    focusTitle: '物理实验长课',
+    focusTimeRoom: '09:50-12:15 · 实验楼 401',
+    focusVinylMeta: '09:50-12:15 · 03-05 节 · 实验楼 401',
+    focusStatus: '上课中 · 剩28m',
+    compactNext: '随后 14:00 算法设计 · 知行 205',
+    footerText: '明日周四共 2 节 · 首节 08:00 数据结构 · 宁远 312',
+    rows: [
+      { start: '08:00', end: '09:35', name: '线性代数', room: '求是 204', meta: '求是 204 · 01-02 节', status: '已下课', state: 'done', slot: 0 },
+      { start: '09:50', end: '12:15', name: '物理实验长课', room: '实验401', meta: '实验楼 401 · 03-05 节', status: '上课中 · 28m', state: 'active', slot: 1 },
+      { start: '14:00', end: '15:35', name: '算法设计', room: '知行205', meta: '知行 205 · 06-07 节', status: '待上课', state: 'upcoming', slot: 2 }
+    ]
+  },
+  upcoming: {
+    capsuleText: '12 分钟后 · 实验楼 401',
+    summaryPill: '共3节 · 剩2节',
+    compactBadge: '剩2节',
+    focusTitle: '物理实验长课',
+    focusTimeRoom: '09:50-12:15 · 实验楼 401',
+    focusVinylMeta: '09:50-12:15 · 03-05 节 · 实验楼 401',
+    focusStatus: '12m 后上课',
+    compactNext: '随后 14:00 算法设计 · 知行 205',
+    footerText: '明日周四共 2 节 · 首节 08:00 数据结构 · 宁远 312',
+    rows: [
+      { start: '08:00', end: '09:35', name: '线性代数', room: '求是 204', meta: '求是 204 · 01-02 节', status: '已下课', state: 'done', slot: 0 },
+      { start: '09:50', end: '12:15', name: '物理实验长课', room: '实验401', meta: '实验楼 401 · 03-05 节', status: '12m后', state: 'active', slot: 1 },
+      { start: '14:00', end: '15:35', name: '算法设计', room: '知行205', meta: '知行 205 · 06-07 节', status: '待上课', state: 'upcoming', slot: 2 }
+    ]
+  },
+  completed: {
+    capsuleText: '今日已结课 · 明日首节 08:00',
+    summaryPill: '共3节 · 已结课',
+    compactBadge: '已结课',
+    focusTitle: '今日课程已结束',
+    focusTimeRoom: '共 3 节课程已全部完成',
+    focusVinylMeta: '今日 3 节音轨已全部播放完毕',
+    focusStatus: '今日已结课',
+    compactNext: '明日周四 08:00 数据结构 · 宁远 312',
+    footerText: '明日周四共 2 节 · 首节 08:00 数据结构 · 宁远 312',
+    emptyTitle: '今日课程已全部结束',
+    emptySub: '明日周四共 2 节 · 首节 08:00 数据结构 · 宁远 312',
+    rows: []
+  }
+};
+
+const REFRESH_ICON_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
+
+let activeWidgetType = 'list';
+let activeWidgetPhase = 'in_progress';
+let widgetLyricIndex = 0;
+
+const widgetShowcaseEl = document.getElementById('widget-showcase');
+const widgetStageEl = document.getElementById('widget-stage-panel');
+const widgetThemeCycleBtn = document.getElementById('widget-theme-cycle');
+const widgetThemeNameEl = document.getElementById('widget-theme-name');
+const widgetLiveCapsuleTextEl = document.getElementById('widget-live-capsule-text');
+
+function syncWidgetPaletteVars(palette) {
+  if (!widgetShowcaseEl) return;
+  widgetShowcaseEl.style.setProperty('--w-surface', palette.surface);
+  widgetShowcaseEl.style.setProperty('--w-elevated', palette.elevated);
+  widgetShowcaseEl.style.setProperty('--w-border', palette.border);
+  widgetShowcaseEl.style.setProperty('--w-divider', palette.divider);
+  widgetShowcaseEl.style.setProperty('--w-primary', palette.primary);
+  widgetShowcaseEl.style.setProperty('--w-secondary', palette.secondary);
+  widgetShowcaseEl.style.setProperty('--w-on-surface', palette.onSurface);
+  widgetShowcaseEl.style.setProperty('--w-muted', palette.muted);
+  widgetShowcaseEl.style.setProperty('--w-completed', palette.completed);
+  widgetShowcaseEl.style.setProperty('--w-active-bg', palette.activeRowBg);
+  widgetShowcaseEl.style.setProperty('--w-pill-bg', palette.pillBg);
+  widgetShowcaseEl.style.setProperty('--w-pill-text', palette.pillText);
+}
+
+function renderWidgetShowcase() {
+  if (!widgetStageEl) return;
+  const palette = WIDGET_PALETTES[currentTheme.id] || WIDGET_PALETTES.ZTMY;
+  const snap = WIDGET_PHASE_SNAPSHOTS[activeWidgetPhase] || WIDGET_PHASE_SNAPSHOTS.in_progress;
+  const accents = currentTheme.accents;
+
+  syncWidgetPaletteVars(palette);
+  if (widgetThemeNameEl) widgetThemeNameEl.textContent = currentTheme.displayName;
+  if (widgetLiveCapsuleTextEl) widgetLiveCapsuleTextEl.textContent = snap.capsuleText;
+
+  widgetStageEl.setAttribute('aria-labelledby', `wtab-${activeWidgetType}`);
+
+  if (activeWidgetType === 'list') {
+    const bodyHtml = snap.rows.length
+      ? `<div class="ct-widget-rows">${snap.rows.map((r) => `
+          <div class="ct-widget-row${r.state === 'active' ? ' is-active' : ''}${r.state === 'done' ? ' is-done' : ''}">
+            <span class="ct-widget-bar" style="--item-accent: ${accents[r.slot % accents.length]};" aria-hidden="true"></span>
+            <div class="ct-widget-time">
+              <strong>${r.start}</strong>
+              <span>${r.end}</span>
+            </div>
+            <div class="ct-widget-info">
+              <strong>${r.name}</strong>
+              <span>${r.meta}</span>
+            </div>
+            <span class="ct-widget-row-status">${r.status}</span>
+          </div>`).join('')}</div>`
+      : `<div class="ct-widget-empty-box">
+          <strong>${snap.emptyTitle}</strong>
+          <span>${snap.emptySub}</span>
+        </div>`;
+
+    widgetStageEl.innerHTML = `
+      <div class="ct-widget ct-widget--list" aria-label="4乘3 今日课表清单桌面小组件预览">
+        <div class="ct-widget-surface">
+          <div class="ct-widget-head">
+            <span class="ct-widget-date">周三 · 12/02</span>
+            <span class="ct-widget-week">第14周</span>
+            <span class="ct-widget-pill">${snap.summaryPill}</span>
+            <button type="button" class="ct-widget-refresh" data-widget-refresh aria-label="刷新今日课表小组件">${REFRESH_ICON_SVG}</button>
+          </div>
+          <div class="ct-widget-divider" aria-hidden="true"></div>
+          ${bodyHtml}
+          <div class="ct-widget-footer">${snap.footerText}</div>
+        </div>
+      </div>`;
+  } else if (activeWidgetType === 'dual') {
+    const rightRowsHtml = snap.rows.length
+      ? `<div class="ct-dual-mini-rows">${snap.rows.map((r) => `
+          <div class="ct-dual-mini-row${r.state === 'active' ? ' is-active' : ''}${r.state === 'done' ? ' is-done' : ''}">
+            <span class="ct-dual-mini-bar" style="--item-accent: ${accents[r.slot % accents.length]};" aria-hidden="true"></span>
+            <span class="ct-dual-mini-time">${r.start}</span>
+            <span class="ct-dual-mini-name">${r.name}</span>
+            <span class="ct-dual-mini-room">${r.room}</span>
+          </div>`).join('')}</div>`
+      : `<div class="ct-widget-empty-box" style="margin: auto 0; padding: 10px;">
+          <strong style="font-size: 11.5px;">今日已结课</strong>
+          <span style="font-size: 10px;">明日周四共 2 节<br>首节 08:00 数据结构</span>
+        </div>`;
+
+    widgetStageEl.innerHTML = `
+      <div class="ct-widget ct-widget--dual" aria-label="4乘2 今日双栏课表桌面小组件预览">
+        <div class="ct-widget-surface">
+          <div class="ct-dual-left">
+            <div class="ct-dual-left-head">
+              <span class="ct-widget-week">周三 · 第14周</span>
+              <button type="button" class="ct-widget-refresh" data-widget-refresh aria-label="刷新双栏小组件">${REFRESH_ICON_SVG}</button>
+            </div>
+            <div class="ct-dual-left-title">${snap.focusTitle}</div>
+            <div>
+              <div class="ct-dual-left-meta">${snap.focusTimeRoom}</div>
+              <span class="ct-widget-pill" style="display: inline-block; margin-top: 5px;">${snap.focusStatus}</span>
+            </div>
+          </div>
+          <div class="ct-dual-right">
+            <div class="ct-dual-right-head">
+              <strong>今日日程</strong>
+              <span>${snap.summaryPill}</span>
+            </div>
+            ${rightRowsHtml}
+          </div>
+        </div>
+      </div>`;
+  } else if (activeWidgetType === 'compact') {
+    widgetStageEl.innerHTML = `
+      <div class="ct-widget ct-widget--compact" aria-label="2乘2 今日速览方卡桌面小组件预览">
+        <div class="ct-widget-surface">
+          <div class="ct-widget-head">
+            <span class="ct-widget-week">周三 · 第14周</span>
+            <span class="ct-widget-pill">${snap.compactBadge}</span>
+          </div>
+          <div class="ct-compact-body">
+            <div class="ct-compact-title-row">
+              <span class="ct-compact-bar" aria-hidden="true"></span>
+              <span class="ct-compact-title">${snap.focusTitle}</span>
+            </div>
+            <div class="ct-compact-meta">${snap.focusTimeRoom}</div>
+            <div class="ct-compact-status">${snap.focusStatus}</div>
+          </div>
+          <div>
+            <div class="ct-widget-divider" style="margin: 4px 0 5px;" aria-hidden="true"></div>
+            <div class="ct-widget-footer" style="margin-top: 0;">${snap.compactNext}</div>
+          </div>
+        </div>
+      </div>`;
+  } else {
+    const lyricList = WIDGET_BILINGUAL_LYRICS[currentTheme.id] || WIDGET_BILINGUAL_LYRICS.ZTMY;
+    const lyricPair = lyricList[widgetLyricIndex % lyricList.length];
+    widgetStageEl.innerHTML = `
+      <div class="ct-widget ct-widget--vinyl" aria-label="4乘2 焦点音轨与歌词桌面小组件预览">
+        <div class="ct-widget-surface">
+          <div class="ct-widget-head">
+            <span class="ct-widget-week">${currentTheme.displayName} · 周三 · 第14周</span>
+            <span class="ct-widget-pill">${snap.summaryPill}</span>
+            <button type="button" class="ct-vinyl-lyric-btn" id="widget-next-lyric-btn" aria-label="切换下一句双语歌词">换词</button>
+          </div>
+          <div class="ct-vinyl-focus">
+            <span class="ct-vinyl-focus-bar" aria-hidden="true"></span>
+            <div class="ct-vinyl-focus-body">
+              <strong>${snap.focusTitle}</strong>
+              <span>${snap.focusVinylMeta}</span>
+            </div>
+          </div>
+          <div class="ct-vinyl-lyrics">
+            <div class="ct-vinyl-lyric-orig">${lyricPair.orig}</div>
+            <div class="ct-vinyl-lyric-cn">${lyricPair.cn}</div>
+          </div>
+        </div>
+      </div>`;
+  }
+}
+
+document.querySelectorAll('[data-widget-type]').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    activeWidgetType = tab.getAttribute('data-widget-type') || 'list';
+    document.querySelectorAll('[data-widget-type]').forEach((t) => {
+      const active = t === tab;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    renderWidgetShowcase();
+  });
+});
+
+document.querySelectorAll('[data-widget-phase]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    activeWidgetPhase = btn.getAttribute('data-widget-phase') || 'in_progress';
+    document.querySelectorAll('[data-widget-phase]').forEach((b) => {
+      const active = b === btn;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    renderWidgetShowcase();
+  });
+});
+
+widgetThemeCycleBtn?.addEventListener('click', () => {
+  const idx = ARTIST_THEMES.findIndex((t) => t.id === currentTheme.id);
+  const next = ARTIST_THEMES[(idx + 1) % ARTIST_THEMES.length];
+  widgetLyricIndex = 0;
+  applyTheme(next.id, false);
+});
+
+widgetStageEl?.addEventListener('click', (e) => {
+  const target = e.target instanceof Element ? e.target : null;
+  if (!target) return;
+  const lyricBtn = target.closest('#widget-next-lyric-btn');
+  if (lyricBtn) {
+    widgetLyricIndex += 1;
+    renderWidgetShowcase();
+    return;
+  }
+  const refreshBtn = target.closest('[data-widget-refresh]');
+  if (refreshBtn) {
+    refreshBtn.classList.remove('is-spinning');
+    void refreshBtn.offsetWidth;
+    refreshBtn.classList.add('is-spinning');
+  }
+});
+
+document.querySelectorAll('[role="tablist"]').forEach((tablist) => {
+  tablist.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+    const tabs = Array.from(tablist.querySelectorAll('[role="tab"]'));
+    const cur = tabs.indexOf(document.activeElement);
+    if (cur < 0 || !tabs.length) return;
+    e.preventDefault();
+    const nextIdx = e.key === 'Home' ? 0
+      : e.key === 'End' ? tabs.length - 1
+      : (cur + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    tabs[nextIdx].focus();
+    tabs[nextIdx].click();
+  });
 });
 
 renderDotMatrix(18);
