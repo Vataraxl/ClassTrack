@@ -31,7 +31,7 @@
       if (tc) tc.setAttribute('content', resolved === 'dark' ? '#0b0d13' : '#ffffff');
       var cs = document.getElementById('color-scheme-meta');
       if (cs) cs.setAttribute('content', resolved);
-      var annId = 'v1.1.0';
+      var annId = 'v1.1.1';
       try {
         if (localStorage.getItem('classtrack-dismissed-announcement') === annId) {
           root.setAttribute('data-announcement-dismissed', 'true');
@@ -118,10 +118,10 @@
     </div>
   </dialog>
 
-  <div class="announcement-strip" id="announcement-bar" data-announcement-id="v1.1.0" role="region" aria-label="开源版本公告">
+  <div class="announcement-strip" id="announcement-bar" data-announcement-id="v1.1.1" role="region" aria-label="开源版本公告">
     <span class="announcement-badge">NEW</span>
-    <span class="announcement-text">课轨 ClassTrack v1.1.0 正式发布 · 新增日视图时间轴、App 内检查更新与「关于课轨」页</span>
-    <a class="announcement-link" href="https://github.com/Vataraxl/ClassTrack/releases" target="_blank" rel="noopener noreferrer">下载 v1.1.0 →</a>
+    <span class="announcement-text">课轨 ClassTrack v1.1.1 正式发布 · 全量 120Hz 动效覆盖升级与交互体验打磨</span>
+    <a class="announcement-link" href="https://github.com/Vataraxl/ClassTrack/releases" target="_blank" rel="noopener noreferrer">下载 v1.1.1 →</a>
     <button type="button" class="announcement-close" id="announcement-close" aria-label="关闭公告">✕</button>
   </div>
 
@@ -598,7 +598,7 @@
       </details>
 
       <details class="faq-item" name="classtrack-faq">
-        <summary>从 v1.0.0 或早期测试版升级到 v1.1.0 会丢课表吗？</summary>
+        <summary>从 v1.1.0 或早期版本升级到 v1.1.1 会丢课表吗？</summary>
         <p>不会。直接在设备覆盖安装新版 APK 即可，已有本地课表、作息和自定义主题会完整保留。</p>
       </details>
 
