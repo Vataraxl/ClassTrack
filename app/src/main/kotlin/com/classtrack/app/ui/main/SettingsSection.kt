@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -104,6 +105,8 @@ fun SettingsSection(
     onToggleAlarmClockPriority: (Boolean) -> Unit,
     onTriggerFluidCloudPreview: (LiveCapsuleOsFamily) -> Unit,
     onRefreshAutomaticAlarms: () -> Unit,
+    hasAvailableUpdate: Boolean = false,
+    onOpenAboutPage: () -> Unit = {},
     onShowMessage: (String) -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
@@ -771,25 +774,94 @@ fun SettingsSection(
             }
         }
 
-        // 底部安静收口信息
-        Column(
+        // 底部「关于课轨」二级页面入口卡片
+        val settingsIconBitmap = remember(context) { loadLauncherIconBitmap(context, 108) }
+        ClassTrackCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+                .padding(bottom = 16.dp)
         ) {
-            Text(
-                text = "课轨 ClassTrack · v$appVersionName",
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = visuals.mutedTextColor.copy(alpha = 0.85f)
-            )
-            Text(
-                text = "课表与主题设置仅保存在本地设备",
-                fontSize = 10.5.sp,
-                color = visuals.mutedTextColor.copy(alpha = 0.6f)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenAboutPage)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (settingsIconBitmap != null) {
+                        Image(
+                            bitmap = settingsIconBitmap,
+                            contentDescription = "课轨图标",
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "课",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "关于课轨 ClassTrack",
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "v$appVersionName · 检查更新、设备信息与开源说明",
+                            fontSize = 11.sp,
+                            color = visuals.mutedTextColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (hasAvailableUpdate) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xFFF97316).copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = "有新版",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFF97316),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "›",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = visuals.mutedTextColor
+                    )
+                }
+            }
         }
     }
 

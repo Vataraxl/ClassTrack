@@ -46,8 +46,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -100,6 +102,7 @@ fun WeeklyGridSection(
     onReturnToCurrentWeek: () -> Unit,
     onSetAsCurrentWeek: (Int) -> Unit,
     onSelectDay: (Int) -> Unit,
+    onOpenDayView: (Int) -> Unit = {},
     onEditCourse: (CourseItem) -> Unit,
     onAddCourseAt: (dayOfWeek: Int, startSection: Int) -> Unit
 ) {
@@ -120,28 +123,46 @@ fun WeeklyGridSection(
         initialPage = (viewingWeek - 1).coerceIn(0, (totalWeeks - 1).coerceAtLeast(0)),
         pageCount = { totalWeeks.coerceAtLeast(1) }
     )
+    var programmaticTargetWeekPage by remember { mutableStateOf<Int?>(null) }
 
-    // 1. 手势滑动停止后同步周次
+    // 1. 手势滑动静止后同步周次（消除快速滑翻时与外部驱动互抢造成的回弹）
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }.collect { settledPage ->
-            val targetWeek = settledPage + 1
-            if (targetWeek != currentViewingWeek) {
-                onSelectWeek(targetWeek)
+        snapshotFlow { pagerState.isScrollInProgress to pagerState.currentPage }
+            .collect { (scrolling, currentPage) ->
+                if (!scrolling) {
+                    val lockedTarget = programmaticTargetWeekPage
+                    if (lockedTarget != null) {
+                        if (currentPage == lockedTarget) {
+                            programmaticTargetWeekPage = null
+                        }
+                    } else {
+                        val targetWeek = currentPage + 1
+                        if (targetWeek != currentViewingWeek) {
+                            onSelectWeek(targetWeek)
+                        }
+                    }
+                }
             }
-        }
     }
 
-    // 2. 顶栏切换周次时平滑驱动 Pager
+    // 2. 顶栏或外部按钮切换周次时平滑驱动 Pager
     LaunchedEffect(viewingWeek, totalWeeks) {
         val targetPage = (viewingWeek - 1).coerceIn(0, (totalWeeks - 1).coerceAtLeast(0))
-        if (pagerState.currentPage != targetPage && pagerState.targetPage != targetPage) {
-            pagerState.animateScrollToPage(
-                page = targetPage,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = 520f
+        if (!pagerState.isScrollInProgress && pagerState.currentPage != targetPage) {
+            programmaticTargetWeekPage = targetPage
+            try {
+                pagerState.animateScrollToPage(
+                    page = targetPage,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = 520f
+                    )
                 )
-            )
+            } finally {
+                if (programmaticTargetWeekPage == targetPage) {
+                    programmaticTargetWeekPage = null
+                }
+            }
         }
     }
 
@@ -234,7 +255,13 @@ fun WeeklyGridSection(
                     targetIsCurrentWeek = targetIsCurrentWeek,
                     todayDayOfWeek = todayDayOfWeek,
                     selectedDayOfWeek = selectedDayOfWeek,
-                    onSelectDay = onSelectDay
+                    onSelectDay = { clickedDay ->
+                        if (clickedDay == selectedDayOfWeek) {
+                            onOpenDayView(clickedDay)
+                        } else {
+                            onSelectDay(clickedDay)
+                        }
+                    }
                 )
 
                 HorizontalDivider(
@@ -760,7 +787,7 @@ private fun AnimatedCourseCell(
 }
 
 @Composable
-private fun MinimalLyricTickerBar(
+internal fun MinimalLyricTickerBar(
     lyricQuote: LyricQuote,
     onNextLyric: () -> Unit,
     onOpenThemeCabinet: () -> Unit = {}

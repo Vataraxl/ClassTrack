@@ -3,27 +3,39 @@ package com.classtrack.app.ui.main
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.classtrack.app.data.CourseImporter
 import com.classtrack.app.data.DataRepository
+import com.classtrack.app.data.model.AppBannerMessage
 import com.classtrack.app.data.model.ArtistTheme
+import com.classtrack.app.data.model.BannerMessageType
 import com.classtrack.app.data.model.CourseItem
 import com.classtrack.app.data.model.CustomThemeConfig
 import com.classtrack.app.data.model.LyricQuote
 import com.classtrack.app.data.model.NotificationCardStyle
+import com.classtrack.app.data.model.ScheduleViewMode
 import com.classtrack.app.data.model.TimeSlot
 import com.classtrack.app.data.model.TodayTrackUiModel
 import com.classtrack.app.data.model.TrackPlayState
 import com.classtrack.app.data.model.UiStyle
+import com.classtrack.app.system.AppReleaseInfo
+import com.classtrack.app.system.AppUpdateManager
+import com.classtrack.app.system.AppUpdateState
 import com.classtrack.app.system.ColorOsFluidCloudHelper
 import com.classtrack.app.system.CourseAlarmScheduler
 import com.classtrack.app.system.CourseAlarmWatchdogJobService
 import com.classtrack.app.system.LiveCapsuleOsFamily
 import com.classtrack.app.widget.ClassTrackWidgetProvider
 import com.classtrack.app.widget.WidgetRefreshDispatcher
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 enum class MainTab(val title: String) {
     WEEKLY_GRID("课表"),
@@ -65,10 +77,26 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     val notificationCardStyle: StateFlow<NotificationCardStyle> = repository.notificationCardStyle
     val alarmClockPriorityEnabled: StateFlow<Boolean> = repository.alarmClockPriorityEnabled
     val uiStyle: StateFlow<UiStyle> = repository.uiStyle
+    val scheduleViewMode: StateFlow<ScheduleViewMode> = repository.scheduleViewMode
     val nextReminderInfo: StateFlow<String> = CourseAlarmScheduler.nextReminderInfo
 
     private val _uiStyleTransitionTrigger = MutableStateFlow<UiStyleTransitionEvent?>(null)
     val uiStyleTransitionTrigger: StateFlow<UiStyleTransitionEvent?> = _uiStyleTransitionTrigger.asStateFlow()
+
+    fun setScheduleViewMode(mode: ScheduleViewMode) {
+        if (scheduleViewMode.value == mode) return
+        repository.setScheduleViewMode(mode)
+    }
+
+    fun openDayView(dayOfWeek: Int) {
+        repository.setSelectedDayOfWeek(dayOfWeek)
+        repository.setScheduleViewMode(ScheduleViewMode.DAY)
+    }
+
+    fun returnToToday() {
+        _viewingWeek.value = currentWeek.value
+        repository.setSelectedDayOfWeek(LocalDate.now().dayOfWeek.value)
+    }
 
     fun setUiStyle(newStyle: UiStyle) {
         if (uiStyle.value == newStyle) return
@@ -80,7 +108,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             timestamp = System.currentTimeMillis()
         )
         ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-        _toastMessage.value = "已切换为${newStyle.displayName}风格"
+        showMessage("已切换为${newStyle.displayName}风格", BannerMessageType.SUCCESS)
     }
 
     fun clearUiStyleTransition() {
@@ -99,8 +127,18 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     private val _showThemeCabinetSheet = MutableStateFlow(false)
     val showThemeCabinetSheet: StateFlow<Boolean> = _showThemeCabinetSheet.asStateFlow()
 
+    private val messageIdSeq = AtomicLong(0L)
+    private val _bannerMessage = MutableStateFlow<AppBannerMessage?>(null)
+    val bannerMessage: StateFlow<AppBannerMessage?> = _bannerMessage.asStateFlow()
+
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
+
+    private val _updateState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
+    val updateState: StateFlow<AppUpdateState> = _updateState.asStateFlow()
+
+    private var lastFetchedRelease: AppReleaseInfo? = null
+    private var downloadJob: Job? = null
 
     fun openThemeCabinetSheet() {
         _showThemeCabinetSheet.value = true
@@ -114,12 +152,157 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         _activeTab.value = tab
     }
 
-    fun clearToastMessage() {
+    fun clearBannerMessage() {
+        _bannerMessage.value = null
         _toastMessage.value = null
     }
 
-    fun showMessage(msg: String) {
-        _toastMessage.value = msg
+    fun clearToastMessage() {
+        clearBannerMessage()
+    }
+
+    fun showMessage(msg: String, type: BannerMessageType? = null) {
+        val trimmed = msg.trim()
+        if (trimmed.isEmpty()) return
+        val resolvedType = type ?: inferBannerMessageType(trimmed)
+        _bannerMessage.value = AppBannerMessage(
+            id = messageIdSeq.incrementAndGet(),
+            text = trimmed,
+            type = resolvedType
+        )
+        _toastMessage.value = trimmed
+    }
+
+    fun checkForAppUpdate() {
+        val cur = _updateState.value
+        if (cur is AppUpdateState.Checking || cur is AppUpdateState.Downloading) return
+
+        val app = getApplication<Application>()
+        val (localVersion, _) = AppUpdateManager.readInstalledVersionInfo(app)
+        _updateState.value = AppUpdateState.Checking
+
+        viewModelScope.launch {
+            val result = AppUpdateManager.fetchLatestRelease(localVersion)
+            result.fold(
+                onSuccess = { release ->
+                    lastFetchedRelease = release
+                    val cmp = AppUpdateManager.compareSemanticVersions(release.normalizedVersion, localVersion)
+                    if (cmp > 0) {
+                        _updateState.value = AppUpdateState.UpdateAvailable(release)
+                        showMessage("发现新版本 v${release.normalizedVersion}", BannerMessageType.INFO)
+                    } else {
+                        _updateState.value = AppUpdateState.UpToDate(
+                            checkedVersion = release.normalizedVersion,
+                            checkedAtMillis = System.currentTimeMillis()
+                        )
+                        showMessage("当前已是最新版本 v$localVersion", BannerMessageType.SUCCESS)
+                    }
+                },
+                onFailure = { err ->
+                    val reason = err.message ?: "检查更新失败，请检查网络连接"
+                    _updateState.value = AppUpdateState.Error(reason)
+                    showMessage(reason, BannerMessageType.ERROR)
+                }
+            )
+        }
+    }
+
+    fun startDownloadUpdate() {
+        val release = when (val cur = _updateState.value) {
+            is AppUpdateState.UpdateAvailable -> cur.release
+            is AppUpdateState.ReadyToInstall -> {
+                installDownloadedUpdate()
+                return
+            }
+            is AppUpdateState.InstallPermissionRequired -> {
+                installDownloadedUpdate()
+                return
+            }
+            else -> lastFetchedRelease
+        } ?: return
+
+        if (_updateState.value is AppUpdateState.Downloading) return
+        val app = getApplication<Application>()
+        val (localVersion, _) = AppUpdateManager.readInstalledVersionInfo(app)
+
+        downloadJob?.cancel()
+        downloadJob = viewModelScope.launch {
+            _updateState.value = AppUpdateState.Downloading(
+                release = release,
+                downloadedBytes = 0L,
+                totalBytes = release.apkSizeBytes
+            )
+            try {
+                val downloadResult = AppUpdateManager.downloadApk(
+                    context = app,
+                    release = release,
+                    currentVersionName = localVersion
+                ) { downloaded, total ->
+                    _updateState.value = AppUpdateState.Downloading(
+                        release = release,
+                        downloadedBytes = downloaded,
+                        totalBytes = total
+                    )
+                }
+                downloadResult.fold(
+                    onSuccess = { apkFile ->
+                        if (AppUpdateManager.canRequestPackageInstalls(app)) {
+                            _updateState.value = AppUpdateState.ReadyToInstall(release, apkFile)
+                            val launched = AppUpdateManager.launchApkInstaller(app, apkFile)
+                            if (!launched) {
+                                showMessage("安装包已下载，请点击立即安装", BannerMessageType.INFO)
+                            }
+                        } else {
+                            _updateState.value = AppUpdateState.InstallPermissionRequired(release, apkFile)
+                            showMessage("下载完成，请允许安装未知应用", BannerMessageType.WARNING)
+                        }
+                    },
+                    onFailure = { err ->
+                        val msg = err.message ?: "安装包下载失败"
+                        _updateState.value = AppUpdateState.Error(msg, release.htmlUrl)
+                        showMessage(msg, BannerMessageType.ERROR)
+                    }
+                )
+            } catch (_: CancellationException) {
+                _updateState.value = AppUpdateState.UpdateAvailable(release)
+                showMessage("已取消下载", BannerMessageType.INFO)
+            }
+        }
+    }
+
+    fun cancelDownloadUpdate() {
+        downloadJob?.cancel()
+        downloadJob = null
+    }
+
+    fun installDownloadedUpdate() {
+        val app = getApplication<Application>()
+        val (release, apkFile) = when (val cur = _updateState.value) {
+            is AppUpdateState.ReadyToInstall -> cur.release to cur.apkFile
+            is AppUpdateState.InstallPermissionRequired -> cur.release to cur.apkFile
+            else -> return
+        }
+        if (!apkFile.exists()) {
+            _updateState.value = AppUpdateState.UpdateAvailable(release)
+            showMessage("安装包缓存已失效，请重新下载", BannerMessageType.WARNING)
+            return
+        }
+        if (!AppUpdateManager.canRequestPackageInstalls(app)) {
+            val opened = AppUpdateManager.openUnknownAppSourcesSettings(app)
+            if (!opened) {
+                showMessage("请先在系统设置中允许课轨安装应用", BannerMessageType.WARNING)
+            }
+            return
+        }
+        _updateState.value = AppUpdateState.ReadyToInstall(release, apkFile)
+        val launched = AppUpdateManager.launchApkInstaller(app, apkFile)
+        if (!launched) {
+            showMessage("未能调起系统安装器，请前往 Releases 手动安装", BannerMessageType.ERROR)
+        }
+    }
+
+    fun resetUpdateState() {
+        _updateState.value = AppUpdateState.Idle
     }
 
     fun setArtistTheme(theme: ArtistTheme) {
@@ -130,7 +313,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         } else {
             theme.displayName
         }
-        _toastMessage.value = "已切换主题：$name"
+        showMessage("已切换主题：$name")
     }
 
     fun cycleArtistTheme() {
@@ -159,20 +342,20 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     fun selectCustomTheme(id: String) {
         repository.selectCustomTheme(id)
         ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-        _toastMessage.value = "已切换主题：${customThemeConfig.value.themeName}"
+        showMessage("已切换主题：${customThemeConfig.value.themeName}")
     }
 
     fun deleteCustomTheme(id: String) {
         val targetName = customThemes.value.firstOrNull { it.id == id }?.themeName ?: "自定义主题"
         repository.deleteCustomTheme(id)
         ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-        _toastMessage.value = "已删除主题：$targetName"
+        showMessage("已删除主题：$targetName")
     }
 
     fun updateCustomTheme(updated: CustomThemeConfig) {
         repository.updateCustomTheme(updated)
         ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-        _toastMessage.value = "已保存主题修改：${updated.themeName}"
+        showMessage("已保存主题修改：${updated.themeName}")
     }
 
     fun exportCustomThemeShareToken(config: CustomThemeConfig): String {
@@ -189,11 +372,11 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             onSuccess = { cfg ->
                 val created = repository.addCustomTheme(cfg)
                 ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-                _toastMessage.value = "已启用主题：${created.themeName}"
+                showMessage("已启用主题：${created.themeName}")
                 true
             },
             onFailure = {
-                _toastMessage.value = "未识别到有效的主题内容，请确认已完整复制 AI 回复的代码或主题口令"
+                showMessage("未识别到有效的主题内容，请确认已完整复制 AI 回复的代码或主题口令", BannerMessageType.WARNING)
                 false
             }
         )
@@ -244,7 +427,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         repository.setCurrentWeek(coerced)
         _viewingWeek.value = coerced
         ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-        _toastMessage.value = "已将第 $coerced 周设为当前周"
+        showMessage("已将第 $coerced 周设为当前周")
     }
 
     fun setTotalWeeks(weeks: Int) {
@@ -258,25 +441,25 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     fun setMaxSections(count: Int) {
         repository.setMaxSections(count)
         ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-        _toastMessage.value = "每日课程总节数已设为 ${repository.maxSections.value} 节"
+        showMessage("每日课程总节数已设为 ${repository.maxSections.value} 节")
     }
 
     fun updateSingleTimeSlot(section: Int, startTime: String, endTime: String) {
         repository.updateSingleTimeSlot(section, startTime, endTime)
         ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-        _toastMessage.value = "已更新第 $section 节时间：$startTime - $endTime"
+        showMessage("已更新第 $section 节时间：$startTime - $endTime")
     }
 
     fun updateTimeSlots(slots: List<TimeSlot>) {
         repository.updateAllTimeSlots(slots, maxSections.value)
         ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-        _toastMessage.value = "已更新作息时间表"
+        showMessage("已更新作息时间表")
     }
 
     fun resetTimeSlotsToDefault() {
         repository.resetTimeSlotsToDefault()
         ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-        _toastMessage.value = "已恢复默认 12 节作息时间"
+        showMessage("已恢复默认 12 节作息时间")
     }
 
     fun setScheduleName(name: String) {
@@ -312,7 +495,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun saveCourse(course: CourseItem) {
         if (course.name.isBlank()) {
-            _toastMessage.value = "请输入课程名称"
+            showMessage("请输入课程名称", BannerMessageType.WARNING)
             return
         }
         repository.saveCourse(
@@ -322,14 +505,14 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         )
         dismissCourseDialog()
         ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-        _toastMessage.value = "已保存《${course.name}》"
+        showMessage("已保存《${course.name}》")
     }
 
     fun deleteCourse(courseId: Long) {
         repository.deleteCourse(courseId)
         dismissCourseDialog()
         ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-        _toastMessage.value = "已删除该课程"
+        showMessage("已删除该课程")
     }
 
     fun buildTracksForSelectedDay(): List<TodayTrackUiModel> {
@@ -360,7 +543,10 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             _viewingWeek.value = repository.currentWeek.value
             ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
         }
-        _toastMessage.value = result.message
+        showMessage(
+            result.message,
+            if (result.success) BannerMessageType.SUCCESS else BannerMessageType.WARNING
+        )
         return result
     }
 
@@ -379,13 +565,16 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             _viewingWeek.value = repository.currentWeek.value
             ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
         }
-        _toastMessage.value = result.message
+        showMessage(
+            result.message,
+            if (result.success) BannerMessageType.SUCCESS else BannerMessageType.WARNING
+        )
     }
 
     fun clearAllCourses() {
         repository.clearAllCourses()
         ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
-        _toastMessage.value = "已清空当前课表"
+        showMessage("已清空当前课表")
     }
 
     fun resetToSampleCourses() {
@@ -423,7 +612,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setNotificationCardStyle(style: NotificationCardStyle) {
         repository.setNotificationCardStyle(style)
-        _toastMessage.value = "已切换通知样式：${style.displayName}"
+        showMessage("已切换通知样式：${style.displayName}")
         if (ColorOsFluidCloudHelper.islandPreviewState.value.isActive) {
             triggerFluidCloudLivePreview(getApplication())
         }
@@ -431,16 +620,14 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setAlarmClockPriorityEnabled(enabled: Boolean) {
         repository.setAlarmClockPriorityEnabled(enabled)
-        _toastMessage.value = if (enabled) {
-            "已开启高优先级准时唤醒"
-        } else {
-            "已切换为标准定时提醒模式"
-        }
+        showMessage(
+            if (enabled) "已开启高优先级准时唤醒" else "已切换为标准定时提醒模式"
+        )
     }
 
     fun refreshAutomaticAlarms(context: Context) {
         CourseAlarmScheduler.rescheduleAll(context)
-        _toastMessage.value = "已刷新后续课程提醒计划"
+        showMessage("已刷新后续课程提醒计划")
     }
 
     fun triggerFluidCloudLivePreview(
@@ -463,12 +650,10 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                 respectDismissed = false,
                 referenceNow = now
             )
-            _toastMessage.value = if (diag == null) {
-                "请先开启流体云提醒总开关"
-            } else if (!diag.canPostPromoted) {
-                "已推送实况通知；如需顶栏胶囊收缩请开启实况权限"
-            } else {
-                diag.statusSummary
+            when {
+                diag == null -> showMessage("请先开启流体云提醒总开关", BannerMessageType.WARNING)
+                !diag.canPostPromoted -> showMessage("已推送实况通知；如需顶栏胶囊收缩请开启实况权限", BannerMessageType.INFO)
+                else -> showMessage(diag.statusSummary, BannerMessageType.SUCCESS)
             }
             return
         }
@@ -508,13 +693,13 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
                 isSilentUpdate = false,
                 startLiveUpdates = false
             )
-            _toastMessage.value = if (!diag.canPostPromoted) {
-                "已发送提醒预览（如需顶栏胶囊，请开启实况通知权限）"
+            if (!diag.canPostPromoted) {
+                showMessage("已发送提醒预览（如需顶栏胶囊，请开启实况通知权限）", BannerMessageType.INFO)
             } else {
-                "已发送提醒预览：${previewTrack.course.name}"
+                showMessage("已发送提醒预览：${previewTrack.course.name}", BannerMessageType.SUCCESS)
             }
         } catch (_: Exception) {
-            _toastMessage.value = "已发送提醒预览：${previewTrack.course.name}"
+            showMessage("已发送提醒预览：${previewTrack.course.name}", BannerMessageType.SUCCESS)
         }
     }
 }

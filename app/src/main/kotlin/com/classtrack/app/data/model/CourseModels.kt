@@ -390,3 +390,30 @@ data class ScheduleBackup(
     val timeSlots: List<TimeSlot> = DefaultPresets.defaultTimeSlots,
     val customTheme: CustomThemeConfig? = null
 )
+
+/**
+ * 课表展示视图模式（周课表网格 / 单日时间轴视图）
+ */
+enum class ScheduleViewMode(val label: String) {
+    WEEK("周"),
+    DAY("日")
+}
+
+/**
+ * 应用内悬浮胶囊消息语义等级
+ */
+enum class BannerMessageType {
+    INFO,
+    SUCCESS,
+    WARNING,
+    ERROR
+}
+
+/**
+ * 应用内悬浮胶囊消息模型（唯一 id 确保同文连续触发也可重置计时并立即展示）
+ */
+data class AppBannerMessage(
+    val id: Long,
+    val text: String,
+    val type: BannerMessageType = BannerMessageType.INFO
+)

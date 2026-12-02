@@ -9,6 +9,7 @@ import com.classtrack.app.data.model.DefaultPresets
 import com.classtrack.app.data.model.LyricQuote
 import com.classtrack.app.data.model.NotificationCardStyle
 import com.classtrack.app.data.model.ScheduleBackup
+import com.classtrack.app.data.model.ScheduleViewMode
 import com.classtrack.app.data.model.TimeSlot
 import com.classtrack.app.data.model.TodayTrackUiModel
 import com.classtrack.app.data.model.TrackPlayState
@@ -202,6 +203,19 @@ class DataRepository(context: Context) {
 
     private val _uiStyle = MutableStateFlow(loadSavedUiStyle())
     val uiStyle: StateFlow<UiStyle> = _uiStyle.asStateFlow()
+
+    private val _scheduleViewMode = MutableStateFlow(loadSavedScheduleViewMode())
+    val scheduleViewMode: StateFlow<ScheduleViewMode> = _scheduleViewMode.asStateFlow()
+
+    private fun loadSavedScheduleViewMode(): ScheduleViewMode {
+        val raw = prefs.getString(KEY_SCHEDULE_VIEW_MODE, ScheduleViewMode.WEEK.name) ?: ScheduleViewMode.WEEK.name
+        return runCatching { ScheduleViewMode.valueOf(raw) }.getOrDefault(ScheduleViewMode.WEEK)
+    }
+
+    fun setScheduleViewMode(mode: ScheduleViewMode) {
+        _scheduleViewMode.value = mode
+        prefs.edit().putString(KEY_SCHEDULE_VIEW_MODE, mode.name).apply()
+    }
 
     private fun loadSavedNotificationCardStyle(): NotificationCardStyle {
         val raw = prefs.getString(KEY_NOTIFICATION_CARD_STYLE, NotificationCardStyle.DOT_CARD.name)
@@ -799,6 +813,7 @@ class DataRepository(context: Context) {
         private const val KEY_FLUID_CLOUD = "key_fluid_cloud_enabled"
         private const val KEY_LEAD_MINUTES = "key_lead_minutes"
         private const val KEY_UI_STYLE = "key_ui_style"
+        private const val KEY_SCHEDULE_VIEW_MODE = "key_schedule_view_mode"
         private const val KEY_NOTIFICATION_CARD_STYLE = "key_notification_card_style"
         private const val KEY_ALARM_CLOCK_PRIORITY = "key_alarm_clock_priority"
         private const val KEY_DISMISSED_SESSION_KEY = "key_dismissed_session_key"

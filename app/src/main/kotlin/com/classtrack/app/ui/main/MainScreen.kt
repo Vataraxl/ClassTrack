@@ -7,6 +7,7 @@ import android.os.Build
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -17,7 +18,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -25,6 +31,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,8 +56,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,6 +89,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.classtrack.app.data.model.ArtistTheme
+import com.classtrack.app.data.model.ScheduleViewMode
+import com.classtrack.app.system.AppUpdateState
 import com.classtrack.app.system.LiveCapsuleOsFamily
 import com.classtrack.app.ui.theme.ClassTrackTheme
 import com.classtrack.app.ui.theme.LiquidGlassBackdrop
@@ -120,12 +127,14 @@ fun MainScreen(
     val notificationCardStyle by viewModel.notificationCardStyle.collectAsStateWithLifecycle()
     val alarmClockPriorityEnabled by viewModel.alarmClockPriorityEnabled.collectAsStateWithLifecycle()
     val uiStyle by viewModel.uiStyle.collectAsStateWithLifecycle()
+    val scheduleViewMode by viewModel.scheduleViewMode.collectAsStateWithLifecycle()
     val uiStyleTransition by viewModel.uiStyleTransitionTrigger.collectAsStateWithLifecycle()
     val nextReminderInfo by viewModel.nextReminderInfo.collectAsStateWithLifecycle()
-    val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+    val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
 
-    val snackbarHostState = remember { SnackbarHostState() }
     var showWeekStrip by remember { mutableStateOf(false) }
+    var showAboutPage by remember { mutableStateOf(false) }
 
     // 真正意义上的常驻内存保活容器：
     // 访问过的 Tab 保留在 Composition 树中，隐藏时通过 layout 不放置节点（0 绘制、0 点击拦截），
@@ -139,13 +148,8 @@ fun MainScreen(
         if (activeTab != MainTab.WEEKLY_GRID) {
             showWeekStrip = false
         }
-    }
-
-    LaunchedEffect(toastMessage) {
-        val msg = toastMessage
-        if (!msg.isNullOrBlank()) {
-            snackbarHostState.showSnackbar(msg)
-            viewModel.clearToastMessage()
+        if (activeTab != MainTab.SETTINGS) {
+            showAboutPage = false
         }
     }
 
@@ -187,12 +191,14 @@ fun MainScreen(
             val visuals = LocalClassTrackVisuals.current
 
             val view = LocalView.current
+            val isSystemDark = isSystemInDarkTheme()
+            val effectiveDarkSystemBars = if (showAboutPage) isSystemDark else visuals.isDark
             if (!view.isInEditMode) {
                 SideEffect {
                     val window = (view.context as? Activity)?.window ?: return@SideEffect
                     WindowCompat.getInsetsController(window, view).apply {
-                        isAppearanceLightStatusBars = !visuals.isDark
-                        isAppearanceLightNavigationBars = !visuals.isDark
+                        isAppearanceLightStatusBars = !effectiveDarkSystemBars
+                        isAppearanceLightNavigationBars = !effectiveDarkSystemBars
                     }
                 }
             }
@@ -220,19 +226,22 @@ fun MainScreen(
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = scaffoldBgColor,
-                    snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                     topBar = {
                         ClassTrackMinimalTopBar(
                             activeTab = activeTab,
+                            scheduleViewMode = scheduleViewMode,
                             viewingWeek = viewingWeek,
                             currentWeek = currentWeek,
                             totalWeeks = totalWeeks,
                             showWeekStrip = showWeekStrip,
-                            artistTheme = artistTheme,
                             themeDisplayName = visuals.themeDisplayName,
+                            onSelectScheduleViewMode = { mode ->
+                                runCatching {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                }
+                                viewModel.setScheduleViewMode(mode)
+                            },
                             onToggleWeekStrip = { showWeekStrip = !showWeekStrip },
-                            onPrevWeek = { viewModel.changeWeek(-1) },
-                            onNextWeek = { viewModel.changeWeek(1) },
                             onSelectWeek = {
                                 viewModel.selectViewingWeek(it)
                                 showWeekStrip = false
@@ -273,30 +282,70 @@ fun MainScreen(
                                 ) {
                                     when (tab) {
                                         MainTab.WEEKLY_GRID -> {
-                                            WeeklyGridSection(
-                                                viewingWeek = viewingWeek,
-                                                currentWeek = currentWeek,
-                                                totalWeeks = totalWeeks,
-                                                maxSections = maxSections,
-                                                selectedDayOfWeek = selectedDayOfWeek,
-                                                courses = courses,
-                                                timeSlots = timeSlots,
-                                                lyricQuote = currentLyric,
-                                                onNextLyric = { viewModel.nextLyricQuote() },
-                                                onOpenThemeCabinet = { viewModel.openThemeCabinetSheet() },
-                                                onChangeWeek = { viewModel.changeWeek(it) },
-                                                onSelectWeek = { viewModel.selectViewingWeek(it) },
-                                                onReturnToCurrentWeek = { viewModel.returnToCurrentWeek() },
-                                                onSetAsCurrentWeek = { viewModel.setActualCurrentWeek(it) },
-                                                onSelectDay = { viewModel.selectDayOfWeek(it) },
-                                                onEditCourse = { viewModel.openEditCourseDialog(it) },
-                                                onAddCourseAt = { day, sec ->
-                                                    viewModel.openAddCourseDialog(
-                                                        defaultDay = day,
-                                                        defaultStartSection = sec
-                                                    )
+                                            AnimatedContent(
+                                                targetState = scheduleViewMode,
+                                                transitionSpec = {
+                                                    (fadeIn(tween(180)) + scaleIn(
+                                                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 560f),
+                                                        initialScale = 0.985f
+                                                    )) togetherWith (fadeOut(tween(120)) + scaleOut(
+                                                        animationSpec = tween(120),
+                                                        targetScale = 0.985f
+                                                    ))
+                                                },
+                                                label = "ScheduleViewModeSwitch"
+                                            ) { mode ->
+                                                when (mode) {
+                                                    ScheduleViewMode.WEEK -> {
+                                                        WeeklyGridSection(
+                                                            viewingWeek = viewingWeek,
+                                                            currentWeek = currentWeek,
+                                                            totalWeeks = totalWeeks,
+                                                            maxSections = maxSections,
+                                                            selectedDayOfWeek = selectedDayOfWeek,
+                                                            courses = courses,
+                                                            timeSlots = timeSlots,
+                                                            lyricQuote = currentLyric,
+                                                            onNextLyric = { viewModel.nextLyricQuote() },
+                                                            onOpenThemeCabinet = { viewModel.openThemeCabinetSheet() },
+                                                            onChangeWeek = { viewModel.changeWeek(it) },
+                                                            onSelectWeek = { viewModel.selectViewingWeek(it) },
+                                                            onReturnToCurrentWeek = { viewModel.returnToCurrentWeek() },
+                                                            onSetAsCurrentWeek = { viewModel.setActualCurrentWeek(it) },
+                                                            onSelectDay = { viewModel.selectDayOfWeek(it) },
+                                                            onOpenDayView = { day -> viewModel.openDayView(day) },
+                                                            onEditCourse = { viewModel.openEditCourseDialog(it) },
+                                                            onAddCourseAt = { day, sec ->
+                                                                viewModel.openAddCourseDialog(
+                                                                    defaultDay = day,
+                                                                    defaultStartSection = sec
+                                                                )
+                                                            }
+                                                        )
+                                                    }
+
+                                                    ScheduleViewMode.DAY -> {
+                                                        DayScheduleSection(
+                                                            viewingWeek = viewingWeek,
+                                                            currentWeek = currentWeek,
+                                                            selectedDayOfWeek = selectedDayOfWeek,
+                                                            courses = courses,
+                                                            timeSlots = timeSlots,
+                                                            lyricQuote = currentLyric,
+                                                            onNextLyric = { viewModel.nextLyricQuote() },
+                                                            onOpenThemeCabinet = { viewModel.openThemeCabinetSheet() },
+                                                            onSelectDay = { viewModel.selectDayOfWeek(it) },
+                                                            onReturnToCurrentWeek = { viewModel.returnToCurrentWeek() },
+                                                            onSetAsCurrentWeek = { viewModel.setActualCurrentWeek(it) },
+                                                            onReturnToToday = { viewModel.returnToToday() },
+                                                            onEditCourse = { viewModel.openEditCourseDialog(it) },
+                                                            onAddCourseForDay = { day ->
+                                                                viewModel.openAddCourseDialog(defaultDay = day)
+                                                            }
+                                                        )
+                                                    }
                                                 }
-                                            )
+                                            }
                                         }
 
                                         MainTab.IMPORT_CENTER -> {
@@ -358,6 +407,9 @@ fun MainScreen(
                                                 onToggleAlarmClockPriority = { viewModel.setAlarmClockPriorityEnabled(it) },
                                                 onTriggerFluidCloudPreview = handleTriggerFluidCloud,
                                                 onRefreshAutomaticAlarms = { viewModel.refreshAutomaticAlarms(context) },
+                                                hasAvailableUpdate = updateState is AppUpdateState.UpdateAvailable ||
+                                                    updateState is AppUpdateState.ReadyToInstall,
+                                                onOpenAboutPage = { showAboutPage = true },
                                                 onShowMessage = { viewModel.showMessage(it) }
                                             )
                                         }
@@ -390,6 +442,47 @@ fun MainScreen(
                         onDismiss = { viewModel.dismissThemeCabinetSheet() }
                     )
                 }
+
+                // 设置页独立科技感二级页面：「关于课轨」
+                AnimatedVisibility(
+                    visible = showAboutPage,
+                    enter = slideInHorizontally(
+                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 520f),
+                        initialOffsetX = { it }
+                    ) + fadeIn(tween(160)),
+                    exit = slideOutHorizontally(
+                        animationSpec = tween(160, easing = FastOutSlowInEasing),
+                        targetOffsetX = { it }
+                    ) + fadeOut(tween(130)),
+                    modifier = Modifier.zIndex(10f)
+                ) {
+                    AboutClassTrackPage(
+                        courseCount = courses.size,
+                        totalWeeks = totalWeeks,
+                        builtInThemeCount = ArtistTheme.builtInThemes.size,
+                        customThemeCount = customThemes.size,
+                        currentLyric = currentLyric,
+                        updateState = updateState,
+                        onBack = { showAboutPage = false },
+                        onCheckUpdate = { viewModel.checkForAppUpdate() },
+                        onDownloadUpdate = { viewModel.startDownloadUpdate() },
+                        onCancelDownload = { viewModel.cancelDownloadUpdate() },
+                        onInstallDownloadedApk = { viewModel.installDownloadedUpdate() },
+                        onResetUpdateError = { viewModel.resetUpdateState() },
+                        onShowMessage = { msg, type -> viewModel.showMessage(msg, type) }
+                    )
+                }
+
+                // 底部居中浮出定制悬浮胶囊消息提醒（替代原生 Snackbar）
+                ClassTrackFloatingToastHost(
+                    message = bannerMessage,
+                    onDismiss = { viewModel.clearBannerMessage() },
+                    bottomPadding = if (showAboutPage) 28.dp else 78.dp,
+                    forceDarkModeOverride = if (showAboutPage) isSystemDark else null,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .zIndex(20f)
+                )
             }
         }
     }
@@ -453,15 +546,14 @@ private fun KeepAliveTabLayer(
 @Composable
 private fun ClassTrackMinimalTopBar(
     activeTab: MainTab,
+    scheduleViewMode: ScheduleViewMode,
     viewingWeek: Int,
     currentWeek: Int,
     totalWeeks: Int,
     showWeekStrip: Boolean,
-    artistTheme: ArtistTheme,
     themeDisplayName: String,
+    onSelectScheduleViewMode: (ScheduleViewMode) -> Unit,
     onToggleWeekStrip: () -> Unit,
-    onPrevWeek: () -> Unit,
-    onNextWeek: () -> Unit,
     onSelectWeek: (Int) -> Unit,
     onReturnToCurrentWeek: () -> Unit,
     onCycleTheme: () -> Unit,
@@ -494,20 +586,19 @@ private fun ClassTrackMinimalTopBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 左侧主标题与周次控制区
+            // 左侧主标题与轻量化周状态标签
             if (isWeeklyGridTab) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // 点击展开周次滑条的大标题
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
                             .clickable { onToggleWeekStrip() }
-                            .padding(vertical = 2.dp, horizontal = 3.dp)
+                            .padding(vertical = 2.dp, horizontal = 4.dp)
                     ) {
                         Text(
                             text = "第 $viewingWeek 周",
@@ -525,60 +616,32 @@ private fun ClassTrackMinimalTopBar(
                         )
                     }
 
-                    // 紧凑型左右切周与状态胶囊
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable {
+                                if (!isCurrentWeek) onReturnToCurrentWeek() else onToggleWeekStrip()
+                            },
+                        shape = RoundedCornerShape(999.dp),
                         color = if (isCurrentWeek) {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (visuals.isGlass) 0.55f else 0.85f)
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (visuals.isGlass) 0.50f else 0.80f)
                         } else {
                             MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)
                         }
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "‹",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isCurrentWeek) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable { onPrevWeek() }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-
-                            Text(
-                                text = if (isCurrentWeek) "本周" else "回本周",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                softWrap = false,
-                                color = if (isCurrentWeek) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.secondary
-                                },
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        if (!isCurrentWeek) onReturnToCurrentWeek() else onToggleWeekStrip()
-                                    }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                            )
-
-                            Text(
-                                text = "›",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isCurrentWeek) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable { onNextWeek() }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                        Text(
+                            text = if (isCurrentWeek) "本周" else "回本周",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            color = if (isCurrentWeek) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.secondary
+                            },
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
+                        )
                     }
                 }
             } else {
@@ -591,10 +654,10 @@ private fun ClassTrackMinimalTopBar(
                 ) {
                     Text(
                         text = when (activeTab) {
+                            MainTab.WEEKLY_GRID -> "课表"
                             MainTab.IMPORT_CENTER -> "导课与备份"
                             MainTab.THEME_STUDIO -> "主题"
                             MainTab.SETTINGS -> "设置"
-                            else -> activeTab.title
                         },
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
@@ -621,11 +684,46 @@ private fun ClassTrackMinimalTopBar(
                 }
             }
 
-            // 右侧操作区（极简主题切换胶囊 + 加课按钮）
+            // 右侧操作区（周/日切换 + 精简圆形黑胶主题钮 + 加课按钮）
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
+                if (isWeeklyGridTab) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (visuals.isGlass) 0.55f else 0.9f)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(2.5.dp)
+                        ) {
+                            ScheduleViewMode.entries.forEach { mode ->
+                                val selected = scheduleViewMode == mode
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                                        )
+                                        .clickable { onSelectScheduleViewMode(mode) }
+                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = mode.label,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else visuals.mutedTextColor
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 val themeInteraction = remember { MutableInteractionSource() }
                 val isThemePressed by themeInteraction.collectIsPressedAsState()
                 val themeScale by animateFloatAsState(
@@ -634,47 +732,76 @@ private fun ClassTrackMinimalTopBar(
                     label = "ThemeBtnScale"
                 )
 
-                Surface(
-                    modifier = Modifier
-                        .graphicsLayer {
-                            scaleX = themeScale
-                            scaleY = themeScale
-                        }
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable(
-                            interactionSource = themeInteraction,
-                            indication = null,
-                            onClick = onCycleTheme
-                        ),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (visuals.isGlass) 0.55f else 0.9f)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                if (isWeeklyGridTab) {
+                    // 课表页使用极简纯圆形黑胶按钮，避免主题长名称在顶栏截断成省略号
+                    Surface(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .graphicsLayer {
+                                scaleX = themeScale
+                                scaleY = themeScale
+                            }
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = themeInteraction,
+                                indication = null,
+                                onClick = onCycleTheme
+                            ),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (visuals.isGlass) 0.55f else 0.9f)
                     ) {
-                        VinylRecordDisc(
-                            primaryColor = MaterialTheme.colorScheme.primary,
-                            secondaryColor = MaterialTheme.colorScheme.secondary,
-                            size = 15.dp,
-                            spinning = false
-                        )
-                        Text(
-                            text = themeDisplayName,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.widthIn(max = 88.dp)
-                        )
-                        Text(
-                            text = "▾",
-                            fontSize = 9.5.sp,
-                            color = visuals.mutedTextColor
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            VinylRecordDisc(
+                                primaryColor = MaterialTheme.colorScheme.primary,
+                                secondaryColor = MaterialTheme.colorScheme.secondary,
+                                size = 18.dp,
+                                spinning = false
+                            )
+                        }
+                    }
+                } else {
+                    Surface(
+                        modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = themeScale
+                                scaleY = themeScale
+                            }
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(
+                                interactionSource = themeInteraction,
+                                indication = null,
+                                onClick = onCycleTheme
+                            ),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (visuals.isGlass) 0.55f else 0.9f)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        ) {
+                            VinylRecordDisc(
+                                primaryColor = MaterialTheme.colorScheme.primary,
+                                secondaryColor = MaterialTheme.colorScheme.secondary,
+                                size = 15.dp,
+                                spinning = false
+                            )
+                            Text(
+                                text = themeDisplayName,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.widthIn(max = 96.dp)
+                            )
+                            Text(
+                                text = "▾",
+                                fontSize = 9.5.sp,
+                                color = visuals.mutedTextColor
+                            )
+                        }
                     }
                 }
 
@@ -693,13 +820,13 @@ private fun ClassTrackMinimalTopBar(
                                 scaleX = addScale
                                 scaleY = addScale
                             }
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(RoundedCornerShape(999.dp))
                             .clickable(
                                 interactionSource = addInteraction,
                                 indication = null,
                                 onClick = onAddCourse
                             ),
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(999.dp),
                         color = MaterialTheme.colorScheme.primary
                     ) {
                         Text(
@@ -709,7 +836,7 @@ private fun ClassTrackMinimalTopBar(
                             maxLines = 1,
                             softWrap = false,
                             color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.5.dp)
                         )
                     }
                 }
