@@ -1,26 +1,39 @@
 package com.classtrack.app.ui.main
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +69,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classtrack.app.data.model.CourseItem
@@ -66,10 +80,13 @@ import com.classtrack.app.data.model.WeekParity
 import com.classtrack.app.ui.theme.ClassTrackCard
 import com.classtrack.app.ui.theme.ClassTrackSubSurface
 import com.classtrack.app.ui.theme.LocalClassTrackVisuals
+import com.classtrack.app.ui.theme.PulsingStatusDot
+import com.classtrack.app.ui.theme.pressScaleClickable
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.TemporalAdjusters
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -267,11 +284,24 @@ fun DayScheduleSection(
             }
     }
 
-    // 外部点击「回今天」等非点击日期条触发的状态变更，仅在未滑动且无编程跳转时同步落位
+    // 外部点击「回今天」等非点击日期条触发的状态变更，平滑动画翻页而非瞬切
     LaunchedEffect(selectedDayOfWeek) {
         val targetPage = (selectedDayOfWeek - 1).coerceIn(0, 6)
         if (programmaticTargetPage == null && !pagerState.isScrollInProgress && pagerState.currentPage != targetPage) {
-            pagerState.scrollToPage(targetPage)
+            programmaticTargetPage = targetPage
+            try {
+                pagerState.animateScrollToPage(
+                    page = targetPage,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = 520f
+                    )
+                )
+            } finally {
+                if (programmaticTargetPage == targetPage) {
+                    programmaticTargetPage = null
+                }
+            }
         }
     }
 
@@ -329,13 +359,19 @@ fun DayScheduleSection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "正在预览第 $viewingWeek 周（当前为第 $currentWeek 周）",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.weight(1f)
-                    )
+                    AnimatedContent(
+                        targetState = viewingWeek,
+                        transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+                        modifier = Modifier.weight(1f),
+                        label = "DayPreviewWeekBannerText"
+                    ) { w ->
+                        Text(
+                            text = "正在预览第 $w 周（当前为第 $currentWeek 周）",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(
                             onClick = { onSetAsCurrentWeek(viewingWeek) },
@@ -432,6 +468,12 @@ private fun DayWeekStripBar(
     onReturnToToday: () -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val selectedIdx = (selectedDayOfWeek - 1).coerceIn(0, 6)
+    val animatedSelectedIdx by animateFloatAsState(
+        targetValue = selectedIdx.toFloat(),
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 540f),
+        label = "DayStripSlidingThumb"
+    )
 
     Column(
         modifier = Modifier
@@ -439,78 +481,119 @@ private fun DayWeekStripBar(
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            for (idx in 0 until 7) {
-                val dayNum = idx + 1
-                val date = weekMondayDate.plusDays(idx.toLong())
-                val isToday = isCurrentWeek && dayNum == todayDayOfWeek
-                val isSelected = dayNum == selectedDayOfWeek
-                val count = dayHasCourseMap[dayNum] ?: 0
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val slotWidth = maxWidth / 7f
 
-                val bgColor = when {
-                    isSelected -> MaterialTheme.colorScheme.primary
-                    isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                    else -> Color.Transparent
-                }
-                val labelColor = when {
-                    isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-                    isToday -> MaterialTheme.colorScheme.primary
-                    else -> visuals.mutedTextColor
-                }
-                val dateColor = when {
-                    isSelected -> MaterialTheme.colorScheme.onPrimary
-                    isToday -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.onSurface
-                }
-                val dotColor = when {
-                    isSelected -> MaterialTheme.colorScheme.onPrimary
-                    else -> MaterialTheme.colorScheme.primary
-                }
+            // 物理跟随滑动的日期选中主色滑块
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            x = (slotWidth.toPx() * animatedSelectedIdx).roundToInt(),
+                            y = 0
+                        )
+                    }
+                    .width(slotWidth)
+                    .height(54.dp)
+                    .padding(horizontal = 2.5.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+            )
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(bgColor)
-                        .clickable { onSelectDay(dayNum) }
-                        .padding(vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = DayShortLabels[idx],
-                        fontSize = 10.5.sp,
-                        fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
-                        color = labelColor
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (idx in 0 until 7) {
+                    val dayNum = idx + 1
+                    val date = weekMondayDate.plusDays(idx.toLong())
+                    val isToday = isCurrentWeek && dayNum == todayDayOfWeek
+                    val isSelected = dayNum == selectedDayOfWeek
+                    val count = dayHasCourseMap[dayNum] ?: 0
+
+                    val todayHintBg by animateColorAsState(
+                        targetValue = if (isToday && !isSelected) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        } else {
+                            Color.Transparent
+                        },
+                        animationSpec = tween(180),
+                        label = "DayStripTodayHint_$dayNum"
                     )
-                    Text(
-                        text = "%02d".format(date.dayOfMonth),
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = dateColor
+                    val labelColor by animateColorAsState(
+                        targetValue = when {
+                            isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f)
+                            isToday -> MaterialTheme.colorScheme.primary
+                            else -> visuals.mutedTextColor
+                        },
+                        animationSpec = tween(160),
+                        label = "DayStripLabel_$dayNum"
                     )
-                    Box(
-                        modifier = Modifier.height(5.dp),
-                        contentAlignment = Alignment.Center
+                    val dateColor by animateColorAsState(
+                        targetValue = when {
+                            isSelected -> MaterialTheme.colorScheme.onPrimary
+                            isToday -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                        animationSpec = tween(160),
+                        label = "DayStripDate_$dayNum"
+                    )
+                    val dotColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.95f)
+                        } else {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+                        },
+                        animationSpec = tween(160),
+                        label = "DayStripDot_$dayNum"
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(54.dp)
+                            .padding(horizontal = 2.5.dp)
+                            .pressScaleClickable(
+                                pressedScale = 0.92f,
+                                clipShape = RoundedCornerShape(12.dp),
+                                showRipple = false
+                            ) { onSelectDay(dayNum) }
+                            .background(todayHintBg)
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        if (count > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .size(4.5.dp)
-                                    .clip(CircleShape)
-                                    .background(dotColor.copy(alpha = if (isSelected) 0.95f else 0.72f))
-                            )
+                        Text(
+                            text = DayShortLabels[idx],
+                            fontSize = 10.5.sp,
+                            fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
+                            color = labelColor
+                        )
+                        Text(
+                            text = "%02d".format(date.dayOfMonth),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = dateColor
+                        )
+                        Box(
+                            modifier = Modifier.height(5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (count > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.5.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        val selectedDate = weekMondayDate.plusDays((selectedDayOfWeek - 1).coerceIn(0, 6).toLong())
+        val selectedDate = weekMondayDate.plusDays(selectedIdx.toLong())
         val selectedCount = dayHasCourseMap[selectedDayOfWeek] ?: 0
         Row(
             modifier = Modifier
@@ -519,17 +602,32 @@ private fun DayWeekStripBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "${selectedDate.monthValue}月${selectedDate.dayOfMonth}日 ${DayFullLabels[(selectedDayOfWeek - 1).coerceIn(0, 6)]} · 共 $selectedCount 门课",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = visuals.mutedTextColor
-            )
-            if (showBackToToday) {
+            AnimatedContent(
+                targetState = "${selectedDate.monthValue}月${selectedDate.dayOfMonth}日 ${DayFullLabels[selectedIdx]} · 共 $selectedCount 门课",
+                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+                label = "DaySummaryText"
+            ) { summary ->
+                Text(
+                    text = summary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = visuals.mutedTextColor
+                )
+            }
+            AnimatedVisibility(
+                visible = showBackToToday,
+                enter = fadeIn(tween(150)) + scaleIn(
+                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 560f),
+                    initialScale = 0.86f
+                ),
+                exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.86f)
+            ) {
                 Surface(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(onClick = onReturnToToday),
+                    modifier = Modifier.pressScaleClickable(
+                        pressedScale = 0.92f,
+                        clipShape = RoundedCornerShape(999.dp),
+                        onClick = onReturnToToday
+                    ),
                     shape = RoundedCornerShape(999.dp),
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
                 ) {
@@ -558,97 +656,115 @@ private fun DayTimelinePage(
 ) {
     val visuals = LocalClassTrackVisuals.current
 
-    if (entries.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            ClassTrackCard(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = if (isToday) "今天没有课程安排" else "${pageDate.monthValue}月${pageDate.dayOfMonth}日无排课",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "第 $viewingWeek 周${DayFullLabels[(dayOfWeek - 1).coerceIn(0, 6)]}为自由时间，可在需要时手动补充课程。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = visuals.mutedTextColor,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Button(
-                        onClick = onAddCourseForDay,
-                        shape = RoundedCornerShape(12.dp)
+    Crossfade(
+        targetState = entries.isEmpty(),
+        animationSpec = tween(220),
+        label = "DayPageEmptyCrossfade"
+    ) { isEmpty ->
+        if (isEmpty) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                ClassTrackCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("+ 添加本日课程", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (isToday) "今天没有课程安排" else "${pageDate.monthValue}月${pageDate.dayOfMonth}日无排课",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "第 $viewingWeek 周${DayFullLabels[(dayOfWeek - 1).coerceIn(0, 6)]}为自由时间，可在需要时手动补充课程。",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = visuals.mutedTextColor,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Button(
+                            onClick = onAddCourseForDay,
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("+ 添加本日课程", fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
-        }
-        return
-    }
+        } else {
+            val activeNow = entries.firstOrNull { it.playState == TrackPlayState.NOW_PLAYING }
+            val nextUp = entries.firstOrNull { it.playState == TrackPlayState.UPCOMING }
 
-    val activeNow = entries.firstOrNull { it.playState == TrackPlayState.NOW_PLAYING }
-    val nextUp = entries.firstOrNull { it.playState == TrackPlayState.UPCOMING }
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        if (isToday) {
-            item(key = "today_focus_banner") {
-                TodayStatusFocusCard(
-                    activeEntry = activeNow,
-                    nextEntry = nextUp,
-                    onClickEntry = { entry -> onEditCourse(entry.course) }
-                )
-            }
-        }
-
-        itemsIndexed(
-            items = entries,
-            key = { index, item -> "${item.course.id}_${item.course.startSection}_$index" }
-        ) { index, entry ->
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (index > 0 && entry.gapMinutesBefore >= DayScheduleHelper.MIN_GAP_DISPLAY_MINUTES) {
-                    GapDividerRow(gapMinutes = entry.gapMinutesBefore)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (isToday) {
+                    item(key = "today_focus_banner") {
+                        TodayStatusFocusCard(
+                            activeEntry = activeNow,
+                            nextEntry = nextUp,
+                            onClickEntry = { entry -> onEditCourse(entry.course) },
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = tween(180),
+                                placementSpec = spring(dampingRatio = 0.85f, stiffness = 460f),
+                                fadeOutSpec = tween(140)
+                            )
+                        )
+                    }
                 }
 
-                DayTimelineRow(
-                    entry = entry,
-                    isToday = isToday,
-                    isFirst = index == 0,
-                    isLast = index == entries.lastIndex,
-                    onClick = { onEditCourse(entry.course) }
-                )
-            }
-        }
+                // 去掉 key 中导致重建错位的 $index，启用稳定唯一键 + animateItem 位移补间
+                itemsIndexed(
+                    items = entries,
+                    key = { _, item -> "${item.course.id}_${item.course.dayOfWeek}_${item.course.startSection}" }
+                ) { index, entry ->
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(180),
+                            placementSpec = spring(dampingRatio = 0.85f, stiffness = 460f),
+                            fadeOutSpec = tween(140)
+                        )
+                    ) {
+                        if (index > 0 && entry.gapMinutesBefore >= DayScheduleHelper.MIN_GAP_DISPLAY_MINUTES) {
+                            GapDividerRow(gapMinutes = entry.gapMinutesBefore)
+                        }
 
-        item(key = "day_footer_add") {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp, bottom = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                TextButton(onClick = onAddCourseForDay) {
-                    Text(
-                        text = "+ 为今天添加课程",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                        DayTimelineRow(
+                            entry = entry,
+                            isToday = isToday,
+                            isFirst = index == 0,
+                            isLast = index == entries.lastIndex,
+                            onClick = { onEditCourse(entry.course) }
+                        )
+                    }
+                }
+
+                item(key = "day_footer_add") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp, bottom = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        TextButton(onClick = onAddCourseForDay) {
+                            Text(
+                                text = "+ 为今天添加课程",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -659,140 +775,161 @@ private fun DayTimelinePage(
 private fun TodayStatusFocusCard(
     activeEntry: DayCourseEntry?,
     nextEntry: DayCourseEntry?,
-    onClickEntry: (DayCourseEntry) -> Unit
+    onClickEntry: (DayCourseEntry) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val targetEntry = activeEntry ?: nextEntry
+    val focusModeKey = when {
+        activeEntry != null -> "ACTIVE_${activeEntry.course.id}"
+        nextEntry != null -> "NEXT_${nextEntry.course.id}"
+        else -> "DONE"
+    }
 
     ClassTrackCard(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 480f))
             .let { mod ->
-                val target = activeEntry ?: nextEntry
-                if (target != null) mod.clickable { onClickEntry(target) } else mod
+                if (targetEntry != null) {
+                    mod.pressScaleClickable(pressedScale = 0.975f) { onClickEntry(targetEntry) }
+                } else {
+                    mod
+                }
             }
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        AnimatedContent(
+            targetState = focusModeKey,
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+            label = "TodayFocusStateSwitch"
         ) {
-            when {
-                activeEntry != null -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                when {
+                    activeEntry != null -> {
+                        val animatedProgress by animateFloatAsState(
+                            targetValue = activeEntry.progressFraction.coerceIn(0f, 1f),
+                            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                            label = "ActiveCourseProgress"
+                        )
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                PulsingStatusDot(
+                                    color = MaterialTheme.colorScheme.primary,
+                                    active = true,
+                                    dotSize = 6.5.dp
+                                )
+                                Text(
+                                    text = "正在上课",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                             Text(
-                                text = "正在上课",
+                                text = "距下课 ${activeEntry.minutesUntilStartOrEnd} 分钟",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = visuals.mutedTextColor
+                            )
+                        }
+
+                        Text(
+                            text = activeEntry.course.name,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        Text(
+                            text = "${activeEntry.startTime}–${activeEntry.endTime} · ${activeEntry.course.room.ifBlank { "地点待定" }}",
+                            fontSize = 12.sp,
+                            color = visuals.mutedTextColor
+                        )
+
+                        LinearProgressIndicator(
+                            progress = { animatedProgress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(5.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                        )
+                    }
+
+                    nextEntry != null -> {
+                        val waitText = if (nextEntry.minutesUntilStartOrEnd >= 60) {
+                            val h = nextEntry.minutesUntilStartOrEnd / 60
+                            val m = nextEntry.minutesUntilStartOrEnd % 60
+                            if (m > 0) "${h} 小时 ${m} 分钟后上课" else "${h} 小时后上课"
+                        } else {
+                            "${nextEntry.minutesUntilStartOrEnd} 分钟后上课"
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "下一节课",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                            Text(
+                                text = waitText,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.secondary
                             )
                         }
                         Text(
-                            text = "距下课 ${activeEntry.minutesUntilStartOrEnd} 分钟",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            text = nextEntry.course.name,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${nextEntry.startTime}–${nextEntry.endTime} · ${nextEntry.course.room.ifBlank { "地点待定" }}",
+                            fontSize = 12.sp,
                             color = visuals.mutedTextColor
                         )
                     }
 
-                    Text(
-                        text = activeEntry.course.name,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Text(
-                        text = "${activeEntry.startTime}–${activeEntry.endTime} · ${activeEntry.course.room.ifBlank { "地点待定" }}",
-                        fontSize = 12.sp,
-                        color = visuals.mutedTextColor
-                    )
-
-                    LinearProgressIndicator(
-                        progress = { activeEntry.progressFraction.coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(999.dp)),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                    )
-                }
-
-                nextEntry != null -> {
-                    val waitText = if (nextEntry.minutesUntilStartOrEnd >= 60) {
-                        val h = nextEntry.minutesUntilStartOrEnd / 60
-                        val m = nextEntry.minutesUntilStartOrEnd % 60
-                        if (m > 0) "${h} 小时 ${m} 分钟后上课" else "${h} 小时后上课"
-                    } else {
-                        "${nextEntry.minutesUntilStartOrEnd} 分钟后上课"
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "下一节课",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                        Text(
-                            text = waitText,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.secondary
-                        )
-                    }
-                    Text(
-                        text = nextEntry.course.name,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "${nextEntry.startTime}–${nextEntry.endTime} · ${nextEntry.course.room.ifBlank { "地点待定" }}",
-                        fontSize = 12.sp,
-                        color = visuals.mutedTextColor
-                    )
-                }
-
-                else -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "今日课程已全部结束",
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "COMPLETED",
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            color = visuals.mutedTextColor
-                        )
+                    else -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "今日课程已全部结束",
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "COMPLETED",
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = visuals.mutedTextColor
+                            )
+                        }
                     }
                 }
             }
@@ -860,10 +997,34 @@ private fun DayTimelineRow(
     val isLive = entry.playState == TrackPlayState.NOW_PLAYING
     val isDone = isToday && entry.playState == TrackPlayState.COMPLETED
 
-    val nodeColor = when {
-        isLive -> MaterialTheme.colorScheme.primary
-        isDone -> visuals.mutedTextColor.copy(alpha = 0.45f)
-        else -> accent
+    val nodeColor by animateColorAsState(
+        targetValue = when {
+            isLive -> MaterialTheme.colorScheme.primary
+            isDone -> visuals.mutedTextColor.copy(alpha = 0.45f)
+            else -> accent
+        },
+        animationSpec = tween(220),
+        label = "TimelineNodeColor"
+    )
+    val contentAlpha by animateFloatAsState(
+        targetValue = if (isDone) 0.62f else 1f,
+        animationSpec = tween(220),
+        label = "TimelineDoneAlpha"
+    )
+    val liveHaloPhase = if (isLive) {
+        val infinite = rememberInfiniteTransition(label = "LiveNodeHalo")
+        val value by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "LiveNodeHaloPhase"
+        )
+        value
+    } else {
+        0f
     }
 
     Row(
@@ -881,7 +1042,7 @@ private fun DayTimelineRow(
                 fontSize = 13.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                color = if (isDone) visuals.mutedTextColor else MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
             )
             Text(
                 text = entry.endTime,
@@ -896,7 +1057,7 @@ private fun DayTimelineRow(
             )
         }
 
-        // 中央垂直轨道连线 + 节拍节点
+        // 中央垂直轨道连线 + 动态节拍节点
         Box(
             modifier = Modifier
                 .width(20.dp)
@@ -924,9 +1085,10 @@ private fun DayTimelineRow(
                     )
                 }
                 if (isLive) {
+                    val pulseRadius = (4.5f + 5.2f * liveHaloPhase).dp.toPx()
                     drawCircle(
-                        color = nodeColor.copy(alpha = 0.25f),
-                        radius = 7.dp.toPx(),
+                        color = nodeColor.copy(alpha = (1f - liveHaloPhase) * 0.40f),
+                        radius = pulseRadius,
                         center = Offset(cx, cy)
                     )
                 }
@@ -938,18 +1100,24 @@ private fun DayTimelineRow(
             }
         }
 
-        // 右侧课程详情卡片
+        // 右侧课程详情卡片（带按压缩放反馈与状态徽标过渡）
+        val cardShape = RoundedCornerShape(visuals.cardCornerRadius)
         ClassTrackSubSurface(
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(visuals.cardCornerRadius),
+            modifier = Modifier
+                .weight(1f)
+                .pressScaleClickable(
+                    pressedScale = 0.97f,
+                    clipShape = cardShape,
+                    onClick = onClick
+                ),
+            shape = cardShape,
             classicColor = if (visuals.isDark) {
                 bgTint.copy(alpha = if (isDone) 0.58f else 0.92f)
             } else {
                 bgTint.copy(alpha = if (isDone) 0.60f else 1f)
             },
             glassTintColor = bgTint,
-            isHighlighted = isLive,
-            onClick = onClick
+            isHighlighted = isLive
         ) {
             Row(
                 modifier = Modifier
@@ -979,34 +1147,44 @@ private fun DayTimelineRow(
                             text = entry.course.name,
                             fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDone) 0.62f else 1f),
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
 
                         if (isToday) {
-                            val badgeText = when (entry.playState) {
-                                TrackPlayState.NOW_PLAYING -> "进行中"
-                                TrackPlayState.UPCOMING -> "待上"
-                                TrackPlayState.COMPLETED -> "已结束"
-                            }
-                            val badgeColor = when (entry.playState) {
-                                TrackPlayState.NOW_PLAYING -> MaterialTheme.colorScheme.primary
-                                TrackPlayState.UPCOMING -> accent
-                                TrackPlayState.COMPLETED -> visuals.mutedTextColor
-                            }
+                            val badgeColor by animateColorAsState(
+                                targetValue = when (entry.playState) {
+                                    TrackPlayState.NOW_PLAYING -> MaterialTheme.colorScheme.primary
+                                    TrackPlayState.UPCOMING -> accent
+                                    TrackPlayState.COMPLETED -> visuals.mutedTextColor
+                                },
+                                animationSpec = tween(200),
+                                label = "DayBadgeColor"
+                            )
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
                                 color = badgeColor.copy(alpha = 0.14f)
                             ) {
-                                Text(
-                                    text = badgeText,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = badgeColor,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
+                                AnimatedContent(
+                                    targetState = entry.playState,
+                                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+                                    label = "DayBadgeText"
+                                ) { state ->
+                                    val badgeText = when (state) {
+                                        TrackPlayState.NOW_PLAYING -> "进行中"
+                                        TrackPlayState.UPCOMING -> "待上"
+                                        TrackPlayState.COMPLETED -> "已结束"
+                                    }
+                                    Text(
+                                        text = badgeText,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = badgeColor,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
                             }
                         }
                     }

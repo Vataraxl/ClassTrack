@@ -2,6 +2,9 @@ package com.classtrack.app.ui.main
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -13,7 +16,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -78,6 +81,7 @@ import com.classtrack.app.data.model.TimeSlot
 import com.classtrack.app.ui.theme.ClassTrackCard
 import com.classtrack.app.ui.theme.ClassTrackSubSurface
 import com.classtrack.app.ui.theme.LocalClassTrackVisuals
+import com.classtrack.app.ui.theme.pressScaleClickable
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -191,13 +195,19 @@ fun WeeklyGridSection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "正在预览第 $viewingWeek 周（当前为第 $currentWeek 周）",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.weight(1f)
-                    )
+                    AnimatedContent(
+                        targetState = viewingWeek,
+                        transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+                        modifier = Modifier.weight(1f),
+                        label = "PreviewWeekBannerText"
+                    ) { w ->
+                        Text(
+                            text = "正在预览第 $w 周（当前为第 $currentWeek 周）",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(
                             onClick = { onSetAsCurrentWeek(viewingWeek) },
@@ -269,72 +279,78 @@ fun WeeklyGridSection(
                     color = visuals.cardBorderColor.copy(alpha = if (visuals.isGlass) 0.28f else 0.45f)
                 )
 
-                if (courses.isEmpty()) {
-                    // 纯净空状态引导
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ClassTrackCard(
-                            modifier = Modifier.fillMaxWidth()
+                Crossfade(
+                    targetState = courses.isEmpty(),
+                    animationSpec = tween(220),
+                    label = "WeeklyEmptyStateCrossfade"
+                ) { isEmpty ->
+                    if (isEmpty) {
+                        // 纯净空状态引导
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 24.dp, vertical = 28.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ClassTrackCard(
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
-                                    text = "还没有添加课程",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "点击底部「导课」从教务系统导入，或点击右上角「+ 加课」手动添加。",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = visuals.mutedTextColor,
-                                    textAlign = TextAlign.Center
-                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 24.dp, vertical = 28.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "还没有添加课程",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "点击底部「导课」从教务系统导入，或点击右上角「+ 加课」手动添加。",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = visuals.mutedTextColor,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                             }
                         }
-                    }
-                } else {
-                    // 单层自定义 Layout 课表网格（将 84 个格子降维至仅渲染实际课程节点，性能提升 8 倍）
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clipToBounds()
-                            .verticalScroll(pageScrollState)
-                            .padding(end = 6.dp, bottom = 8.dp)
-                    ) {
-                        // 左侧节次与时间轴栏 (38.dp)
-                        TimeAxisColumn(
-                            sectionCount = sectionCount,
-                            slotHeight = slotHeight,
-                            slotMap = slotMap
-                        )
+                    } else {
+                        // 单层自定义 Layout 课表网格（将 84 个格子降维至仅渲染实际课程节点，性能提升 8 倍）
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clipToBounds()
+                                .verticalScroll(pageScrollState)
+                                .padding(end = 6.dp, bottom = 8.dp)
+                        ) {
+                            // 左侧节次与时间轴栏 (38.dp)
+                            TimeAxisColumn(
+                                sectionCount = sectionCount,
+                                slotHeight = slotHeight,
+                                slotMap = slotMap
+                            )
 
-                        // 右侧 7 天单遍绘制与精确定位网格
-                        ScheduleWeekCanvasGrid(
-                            sectionCount = sectionCount,
-                            slotHeight = slotHeight,
-                            weekCourses = weekCourses,
-                            todayColumn = if (targetIsCurrentWeek) todayDayOfWeek else -1,
-                            selectedColumn = selectedDayOfWeek,
-                            gridLineColor = visuals.cardBorderColor.copy(
-                                alpha = if (visuals.isGlass) 0.18f else 0.32f
-                            ),
-                            todayHighlightColor = MaterialTheme.colorScheme.primary.copy(
-                                alpha = if (visuals.isDark) 0.05f else 0.035f
-                            ),
-                            onEmptySlotTap = onAddCourseAt,
-                            onEditCourse = onEditCourse,
-                            modifier = Modifier.weight(1f)
-                        )
+                            // 右侧 7 天单遍绘制与精确定位网格
+                            ScheduleWeekCanvasGrid(
+                                sectionCount = sectionCount,
+                                slotHeight = slotHeight,
+                                weekCourses = weekCourses,
+                                todayColumn = if (targetIsCurrentWeek) todayDayOfWeek else -1,
+                                selectedColumn = selectedDayOfWeek,
+                                gridLineColor = visuals.cardBorderColor.copy(
+                                    alpha = if (visuals.isGlass) 0.18f else 0.32f
+                                ),
+                                todayHighlightColor = MaterialTheme.colorScheme.primary.copy(
+                                    alpha = if (visuals.isDark) 0.05f else 0.035f
+                                ),
+                                onEmptySlotTap = onAddCourseAt,
+                                onEditCourse = onEditCourse,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
@@ -366,6 +382,15 @@ private fun WeekDayHeaderBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // 左上角月份标识
+        val monthColor by animateColorAsState(
+            targetValue = if (targetIsCurrentWeek) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onBackground
+            },
+            animationSpec = tween(180),
+            label = "HeaderMonthColor"
+        )
         Box(
             modifier = Modifier.width(38.dp),
             contentAlignment = Alignment.Center
@@ -376,11 +401,7 @@ private fun WeekDayHeaderBar(
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     lineHeight = 14.sp,
-                    color = if (targetIsCurrentWeek) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onBackground
-                    }
+                    color = monthColor
                 )
                 Text(
                     text = "月",
@@ -391,7 +412,7 @@ private fun WeekDayHeaderBar(
             }
         }
 
-        // 周一至周日表头
+        // 周一至周日表头（补齐颜色平滑过渡与按压缩放反馈）
         ShortWeekDays.forEachIndexed { idx, dayName ->
             val dayNum = idx + 1
             val date = weekMondayDate.plusDays(idx.toLong())
@@ -399,29 +420,43 @@ private fun WeekDayHeaderBar(
             val isSelected = dayNum == selectedDayOfWeek
 
             val bgShape = RoundedCornerShape(10.dp)
-            val pillBg = when {
-                isToday -> MaterialTheme.colorScheme.primary
-                isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                else -> Color.Transparent
-            }
-            val titleColor = when {
-                isToday -> MaterialTheme.colorScheme.onPrimary
-                isSelected -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.onSurface
-            }
-            val dateColor = when {
-                isToday -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.90f)
-                isSelected -> MaterialTheme.colorScheme.primary
-                else -> visuals.mutedTextColor
-            }
+            val pillBg by animateColorAsState(
+                targetValue = when {
+                    isToday -> MaterialTheme.colorScheme.primary
+                    isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                    else -> Color.Transparent
+                },
+                animationSpec = tween(180),
+                label = "WeekHeaderPillBg_$dayNum"
+            )
+            val titleColor by animateColorAsState(
+                targetValue = when {
+                    isToday -> MaterialTheme.colorScheme.onPrimary
+                    isSelected -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+                animationSpec = tween(180),
+                label = "WeekHeaderTitle_$dayNum"
+            )
+            val dateColor by animateColorAsState(
+                targetValue = when {
+                    isToday -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.90f)
+                    isSelected -> MaterialTheme.colorScheme.primary
+                    else -> visuals.mutedTextColor
+                },
+                animationSpec = tween(180),
+                label = "WeekHeaderDate_$dayNum"
+            )
 
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 2.dp)
-                    .clip(bgShape)
+                    .pressScaleClickable(
+                        pressedScale = 0.93f,
+                        clipShape = bgShape
+                    ) { onSelectDay(dayNum) }
                     .background(pillBg)
-                    .clickable { onSelectDay(dayNum) }
                     .padding(vertical = 5.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(1.dp)
@@ -539,6 +574,16 @@ private fun ScheduleWeekCanvasGrid(
         result
     }
 
+    // 选中列丝滑横向滑移微光高亮（激活之前未使用的 selectedColumn 参数）
+    val animatedSelectedCol by animateFloatAsState(
+        targetValue = (selectedColumn.coerceIn(1, 7) - 1).toFloat(),
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
+        label = "SelectedColumnHighlight"
+    )
+    val selectedColumnColor = MaterialTheme.colorScheme.primary.copy(
+        alpha = if (visuals.isDark) 0.045f else 0.030f
+    )
+
     Layout(
         modifier = modifier
             .fillMaxWidth()
@@ -546,6 +591,15 @@ private fun ScheduleWeekCanvasGrid(
             .drawBehind {
                 val colWidth = size.width / 7f
                 val rowHeight = size.height / sectionCount
+
+                // 0. 绘制选中列平滑跟随微光
+                if (selectedColumn in 1..7 && selectedColumn != todayColumn) {
+                    drawRect(
+                        color = selectedColumnColor,
+                        topLeft = Offset(animatedSelectedCol * colWidth, 0f),
+                        size = Size(colWidth, size.height)
+                    )
+                }
 
                 // 1. 绘制今日列微光背景
                 if (todayColumn in 1..7) {
@@ -588,14 +642,16 @@ private fun ScheduleWeekCanvasGrid(
             },
         content = {
             resolvedCourses.forEach { course ->
-                val bgColor = visuals.trackBackground(course.trackColorIndex)
-                val accentColor = visuals.trackAccent(course.trackColorIndex)
-                AnimatedCourseCell(
-                    course = course,
-                    bgColor = bgColor,
-                    accentColor = accentColor,
-                    onClick = { onEditCourse(course) }
-                )
+                key(course.id, course.dayOfWeek, course.startSection, course.endSection) {
+                    val bgColor = visuals.trackBackground(course.trackColorIndex)
+                    val accentColor = visuals.trackAccent(course.trackColorIndex)
+                    AnimatedCourseCell(
+                        course = course,
+                        bgColor = bgColor,
+                        accentColor = accentColor,
+                        onClick = { onEditCourse(course) }
+                    )
+                }
             }
         }
     ) { measurables, constraints ->
@@ -639,7 +695,14 @@ private fun AnimatedCourseCell(
     val visuals = LocalClassTrackVisuals.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    val enterProgress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enterProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(dampingRatio = 0.84f, stiffness = 560f)
+        )
+    }
+    val pressScale by animateFloatAsState(
         targetValue = if (isPressed) 0.94f else 1f,
         animationSpec = spring(
             dampingRatio = 0.75f,
@@ -647,6 +710,7 @@ private fun AnimatedCourseCell(
         ),
         label = "CourseCellPressScale"
     )
+    val scale = pressScale * (0.94f + 0.06f * enterProgress.value)
 
     val span = (course.endSection - course.startSection + 1).coerceAtLeast(1)
     val cornerRadius = if (visuals.isGlass) 10.dp else 8.dp
@@ -672,6 +736,7 @@ private fun AnimatedCourseCell(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
+                alpha = enterProgress.value.coerceIn(0f, 1f)
             }
             .clip(cellShape)
             .drawWithCache {
@@ -802,52 +867,55 @@ internal fun MinimalLyricTickerBar(
         classicColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         onClick = onNextLyric
     ) {
-        AnimatedContent(
-            targetState = lyricQuote,
-            transitionSpec = {
-                (slideInVertically(
-                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
-                    initialOffsetY = { it }
-                ) + fadeIn(tween(150))) togetherWith
-                    (slideOutVertically(
-                        animationSpec = tween(120),
-                        targetOffsetY = { -it }
-                    ) + fadeOut(tween(100)))
-            },
-            label = "LyricRollTransition"
-        ) { quote ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        // 仅对左侧歌词与歌名执行滚动切换，右侧「主题」按钮锚定不动避免误跟随抖动
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AnimatedContent(
+                targetState = lyricQuote,
+                transitionSpec = {
+                    (slideInVertically(
+                        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
+                        initialOffsetY = { it }
+                    ) + fadeIn(tween(150))) togetherWith
+                        (slideOutVertically(
+                            animationSpec = tween(120),
+                            targetOffsetY = { -it }
+                        ) + fadeOut(tween(100)))
+                },
+                modifier = Modifier.weight(1f),
+                label = "LyricRollTransition"
+            ) { quote ->
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
-                    Text(
-                        text = quote.japaneseLyric,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Spacer(modifier = Modifier.width(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                        Text(
+                            text = quote.japaneseLyric,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = quote.songTitle,
                         fontSize = 10.sp,
@@ -855,32 +923,35 @@ internal fun MinimalLyricTickerBar(
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1
                     )
-                    Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(onClick = onOpenThemeCabinet),
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
-                        ) {
-                            VinylRecordDisc(
-                                primaryColor = MaterialTheme.colorScheme.primary,
-                                secondaryColor = MaterialTheme.colorScheme.secondary,
-                                size = 11.dp,
-                                spinning = false
-                            )
-                            Text(
-                                text = "主题",
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
+                }
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Surface(
+                modifier = Modifier.pressScaleClickable(
+                    pressedScale = 0.92f,
+                    clipShape = RoundedCornerShape(10.dp),
+                    onClick = onOpenThemeCabinet
+                ),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
+                ) {
+                    VinylRecordDisc(
+                        primaryColor = MaterialTheme.colorScheme.primary,
+                        secondaryColor = MaterialTheme.colorScheme.secondary,
+                        size = 11.dp,
+                        spinning = false
+                    )
+                    Text(
+                        text = "主题",
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
         }

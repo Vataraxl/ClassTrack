@@ -3,14 +3,24 @@ package com.classtrack.app.ui.main
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -53,13 +63,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -77,9 +88,14 @@ import com.classtrack.app.data.model.TimeSlot
 import com.classtrack.app.system.ColorOsFluidCloudHelper
 import com.classtrack.app.system.CourseAlarmScheduler
 import com.classtrack.app.system.LiveCapsuleOsFamily
+import com.classtrack.app.ui.theme.AnimatedChevronIcon
 import com.classtrack.app.ui.theme.ClassTrackCard
 import com.classtrack.app.ui.theme.LocalClassTrackVisuals
+import com.classtrack.app.ui.theme.PulsingStatusDot
+import com.classtrack.app.ui.theme.SlidingSegmentedPillBar
+import com.classtrack.app.ui.theme.pressScaleClickable
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -113,6 +129,8 @@ fun SettingsSection(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scrollState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
+    val refreshSpin = remember { Animatable(0f) }
 
     val detectedOs = remember { ColorOsFluidCloudHelper.detectDeviceOsFamily() }
     val oemGuidance = remember(detectedOs) {
@@ -192,6 +210,8 @@ fun SettingsSection(
                     title = "当前学期周次",
                     subtitle = "课表定位与提醒基准周",
                     valueText = "第 $currentWeek 周",
+                    canDecrement = currentWeek > 1,
+                    canIncrement = currentWeek < totalWeeks,
                     onDecrement = { onChangeCurrentWeek((currentWeek - 1).coerceAtLeast(1)) },
                     onIncrement = { onChangeCurrentWeek((currentWeek + 1).coerceAtMost(totalWeeks)) }
                 )
@@ -202,6 +222,8 @@ fun SettingsSection(
                     title = "学期总周数",
                     subtitle = "最大周次范围（10–25 周）",
                     valueText = "$totalWeeks 周",
+                    canDecrement = totalWeeks > 10,
+                    canIncrement = totalWeeks < 25,
                     onDecrement = { onChangeTotalWeeks((totalWeeks - 1).coerceAtLeast(10)) },
                     onIncrement = { onChangeTotalWeeks((totalWeeks + 1).coerceAtMost(25)) }
                 )
@@ -212,6 +234,8 @@ fun SettingsSection(
                     title = "每日课程节数",
                     subtitle = "纵向时间轴节数（6–16 节）",
                     valueText = "$maxSections 节",
+                    canDecrement = maxSections > 6,
+                    canIncrement = maxSections < 16,
                     onDecrement = { onChangeMaxSections((maxSections - 1).coerceAtLeast(6)) },
                     onIncrement = { onChangeMaxSections((maxSections + 1).coerceAtMost(16)) }
                 )
@@ -220,18 +244,24 @@ fun SettingsSection(
 
                 val firstSlotStart = timeSlots.firstOrNull()?.startTime ?: "08:00"
                 val displayedSlots = timeSlots.take(maxSections)
+                val timeSlotsHeaderBg by animateColorAsState(
+                    targetValue = if (showTimeSlotsEditor) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = if (visuals.isDark) 0.12f else 0.08f)
+                    } else {
+                        Color.Transparent
+                    },
+                    animationSpec = tween(200),
+                    label = "TimeSlotsHeaderBg"
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (showTimeSlotsEditor) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = if (visuals.isDark) 0.12f else 0.08f)
-                            } else {
-                                Color.Transparent
-                            }
+                        .background(timeSlotsHeaderBg, RoundedCornerShape(10.dp))
+                        .pressScaleClickable(
+                            pressedScale = 0.98f,
+                            clipShape = RoundedCornerShape(10.dp),
+                            onClick = { showTimeSlotsEditor = !showTimeSlotsEditor }
                         )
-                        .clickable { showTimeSlotsEditor = !showTimeSlotsEditor }
                         .padding(horizontal = 8.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -254,12 +284,23 @@ fun SettingsSection(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = if (showTimeSlotsEditor) "收起 ▴" else "展开 ▾",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (showTimeSlotsEditor) "收起" else "展开",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        AnimatedChevronIcon(
+                            expanded = showTimeSlotsEditor,
+                            tint = MaterialTheme.colorScheme.primary,
+                            size = 13.dp,
+                            strokeWidth = 1.8.dp
+                        )
+                    }
                 }
 
                 AnimatedVisibility(
@@ -267,7 +308,12 @@ fun SettingsSection(
                     enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 500f)) + fadeIn(tween(150)),
                     exit = shrinkVertically(tween(140)) + fadeOut(tween(110))
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(
+                        modifier = Modifier.animateContentSize(
+                            spring(dampingRatio = 0.85f, stiffness = 480f)
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         displayedSlots.forEachIndexed { index, slot ->
                             val startMin = parseHhMmToMinutes(slot.startTime)
                             val endMin = parseHhMmToMinutes(slot.endTime)
@@ -280,8 +326,11 @@ fun SettingsSection(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { editingSlot = slot }
+                                    .pressScaleClickable(
+                                        pressedScale = 0.985f,
+                                        clipShape = RoundedCornerShape(10.dp),
+                                        onClick = { editingSlot = slot }
+                                    )
                                     .padding(horizontal = 8.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -405,7 +454,7 @@ fun SettingsSection(
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         SectionHairlineDivider(visuals.cardBorderColor)
 
-                        // 课前提醒提前量
+                        // 课前提醒提前量（物理滑动高亮胶囊分段器）
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
                                 text = "课前提醒提前量",
@@ -413,51 +462,25 @@ fun SettingsSection(
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(
+                            val leadOptions = remember { listOf(10, 15, 20, 30) }
+                            val selectedLeadIdx = leadOptions.indexOf(leadMinutes).takeIf { it >= 0 } ?: 1
+                            SlidingSegmentedPillBar(
+                                items = leadOptions,
+                                selectedIndex = selectedLeadIdx,
+                                labelProvider = { "${it}分钟" },
+                                onSelect = { _, mins -> onChangeLeadMinutes(mins) },
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
                                     alpha = if (visuals.isDark) 0.42f else 0.72f
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    listOf(10, 15, 20, 30).forEach { mins ->
-                                        val isSelected = leadMinutes == mins
-                                        val chipBg = if (isSelected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            Color.Transparent
-                                        }
-                                        val chipText = if (isSelected) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .height(34.dp)
-                                                .clip(RoundedCornerShape(9.dp))
-                                                .background(chipBg)
-                                                .clickable { onChangeLeadMinutes(mins) },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = "${mins}分钟",
-                                                fontSize = 12.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                                color = chipText,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                                ),
+                                indicatorColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.onPrimary,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.fillMaxWidth(),
+                                height = 42.dp,
+                                cornerRadius = 12.dp,
+                                innerPadding = 4.dp,
+                                fontSize = 12.sp
+                            )
                         }
 
                         // 始终展示机型兼容协议与系统实况胶囊权限入口（顶部胶囊与下方卡片一体共存）
@@ -569,41 +592,50 @@ fun SettingsSection(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (livePreviewState.isActive) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    visuals.mutedTextColor.copy(alpha = 0.65f)
-                                                }
-                                            )
+                                    PulsingStatusDot(
+                                        color = if (livePreviewState.isActive) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            visuals.mutedTextColor.copy(alpha = 0.65f)
+                                        },
+                                        active = livePreviewState.isActive,
+                                        dotSize = 6.dp
                                     )
-                                    Text(
-                                        text = if (livePreviewState.isActive) "当前实况运行中" else "胶囊与卡片共存预览",
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    AnimatedContent(
+                                        targetState = if (livePreviewState.isActive) "当前实况运行中" else "胶囊与卡片共存预览",
+                                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(110)) },
+                                        label = "LivePreviewStatusTitle"
+                                    ) { titleText ->
+                                        Text(
+                                            text = titleText,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
 
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    TextButton(
-                                        onClick = {
-                                            ColorOsFluidCloudHelper.cancelFluidCloudNotification(context)
-                                            onShowMessage("已收起当前课程提醒")
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                                        modifier = Modifier.height(30.dp)
+                                    androidx.compose.animation.AnimatedVisibility(
+                                        visible = livePreviewState.isActive,
+                                        enter = scaleIn(spring(dampingRatio = 0.72f, stiffness = 520f)) + fadeIn(tween(150)),
+                                        exit = scaleOut(tween(110)) + fadeOut(tween(100))
                                     ) {
-                                        Text("收起", fontSize = 11.5.sp)
+                                        TextButton(
+                                            onClick = {
+                                                ColorOsFluidCloudHelper.cancelFluidCloudNotification(context)
+                                                onShowMessage("已收起当前课程提醒")
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(30.dp)
+                                        ) {
+                                            Text("收起", fontSize = 11.5.sp)
+                                        }
                                     }
 
                                     OutlinedButton(
@@ -644,12 +676,25 @@ fun SettingsSection(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                val diagnosticsHeaderBg by animateColorAsState(
+                    targetValue = if (showDiagnosticsDetail) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = if (visuals.isDark) 0.10f else 0.06f)
+                    } else {
+                        Color.Transparent
+                    },
+                    animationSpec = tween(200),
+                    label = "DiagnosticsHeaderBg"
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { showDiagnosticsDetail = !showDiagnosticsDetail }
-                        .padding(vertical = 2.dp),
+                        .background(diagnosticsHeaderBg, RoundedCornerShape(10.dp))
+                        .pressScaleClickable(
+                            pressedScale = 0.985f,
+                            clipShape = RoundedCornerShape(10.dp),
+                            onClick = { showDiagnosticsDetail = !showDiagnosticsDetail }
+                        )
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -670,39 +715,72 @@ fun SettingsSection(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             val allReady = verifiedCheckCount == 3
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (allReady) {
+                            val summaryBg by animateColorAsState(
+                                targetValue = if (allReady) {
                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                                 } else {
                                     Color(0xFFF59E0B).copy(alpha = 0.16f)
-                                }
+                                },
+                                animationSpec = tween(220),
+                                label = "ReadinessSummaryBg"
+                            )
+                            val summaryTextColor by animateColorAsState(
+                                targetValue = if (allReady) MaterialTheme.colorScheme.primary else Color(0xFFF59E0B),
+                                animationSpec = tween(220),
+                                label = "ReadinessSummaryColor"
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = summaryBg,
+                                modifier = Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = 500f))
                             ) {
-                                Text(
-                                    text = if (allReady) "3/3 已就绪" else "$verifiedCheckCount/3 项就绪",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (allReady) MaterialTheme.colorScheme.primary else Color(0xFFF59E0B),
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
+                                AnimatedContent(
+                                    targetState = if (allReady) "3/3 已就绪" else "$verifiedCheckCount/3 项就绪",
+                                    transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(110)) },
+                                    label = "ReadinessSummaryLabel"
+                                ) { label ->
+                                    Text(
+                                        text = label,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = summaryTextColor,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
                             }
                         }
 
+                        val reminderInfoColor by animateColorAsState(
+                            targetValue = if (fluidCloudEnabled) MaterialTheme.colorScheme.primary else visuals.mutedTextColor,
+                            animationSpec = tween(200),
+                            label = "NextReminderInfoColor"
+                        )
                         Text(
                             text = nextReminderInfo,
                             fontSize = 11.5.sp,
-                            color = if (fluidCloudEnabled) MaterialTheme.colorScheme.primary else visuals.mutedTextColor,
+                            color = reminderInfoColor,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
 
-                    Text(
-                        text = if (showDiagnosticsDetail) "收起 ▴" else "明细 ▾",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (showDiagnosticsDetail) "收起" else "明细",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        AnimatedChevronIcon(
+                            expanded = showDiagnosticsDetail,
+                            tint = MaterialTheme.colorScheme.primary,
+                            size = 13.dp,
+                            strokeWidth = 1.8.dp
+                        )
+                    }
                 }
 
                 AnimatedVisibility(
@@ -729,11 +807,28 @@ fun SettingsSection(
                                     alarmReadiness = CourseAlarmScheduler.inspectReadiness(context)
                                     promotedGranted = ColorOsFluidCloudHelper.checkPromotedPermission(context)
                                     onRefreshAutomaticAlarms()
+                                    coroutineScope.launch {
+                                        refreshSpin.snapTo(0f)
+                                        refreshSpin.animateTo(
+                                            targetValue = 360f,
+                                            animationSpec = tween(420, easing = FastOutSlowInEasing)
+                                        )
+                                    }
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 modifier = Modifier.height(26.dp)
                             ) {
-                                Text("刷新排程", fontSize = 11.sp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = "↻",
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.graphicsLayer { rotationZ = refreshSpin.value }
+                                    )
+                                    Text("刷新排程", fontSize = 11.sp)
+                                }
                             }
                         }
 
@@ -780,11 +875,15 @@ fun SettingsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 16.dp)
+                .pressScaleClickable(
+                    pressedScale = 0.98f,
+                    clipShape = RoundedCornerShape(visuals.cardCornerRadius),
+                    onClick = onOpenAboutPage
+                )
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onOpenAboutPage)
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -840,18 +939,32 @@ fun SettingsSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (hasAvailableUpdate) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = hasAvailableUpdate,
+                        enter = scaleIn(spring(dampingRatio = 0.65f, stiffness = 520f)) + fadeIn(tween(180)),
+                        exit = scaleOut(tween(120)) + fadeOut(tween(120))
+                    ) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
                             color = Color(0xFFF97316).copy(alpha = 0.16f)
                         ) {
-                            Text(
-                                text = "有新版",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFF97316),
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                PulsingStatusDot(
+                                    color = Color(0xFFF97316),
+                                    active = true,
+                                    dotSize = 4.5.dp
+                                )
+                                Text(
+                                    text = "有新版",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFF97316)
+                                )
+                            }
                         }
                     }
                     Text(
@@ -936,10 +1049,22 @@ private fun SettingStepperRow(
     title: String,
     subtitle: String,
     valueText: String,
+    canDecrement: Boolean = true,
+    canIncrement: Boolean = true,
     onDecrement: () -> Unit,
     onIncrement: () -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val decAlpha by animateFloatAsState(
+        targetValue = if (canDecrement) 1f else 0.30f,
+        animationSpec = tween(160),
+        label = "StepperDecAlpha"
+    )
+    val incAlpha by animateFloatAsState(
+        targetValue = if (canIncrement) 1f else 0.30f,
+        animationSpec = tween(160),
+        label = "StepperIncAlpha"
+    )
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -978,8 +1103,13 @@ private fun SettingStepperRow(
                 Box(
                     modifier = Modifier
                         .size(26.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onDecrement),
+                        .graphicsLayer { alpha = decAlpha }
+                        .pressScaleClickable(
+                            enabled = canDecrement,
+                            pressedScale = 0.84f,
+                            clipShape = CircleShape,
+                            onClick = onDecrement
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -990,21 +1120,36 @@ private fun SettingStepperRow(
                     )
                 }
 
-                Text(
-                    text = valueText,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
+                AnimatedContent(
+                    targetState = valueText,
+                    transitionSpec = {
+                        (fadeIn(tween(150)) + slideInVertically(tween(170)) { it / 3 }) togetherWith
+                            (fadeOut(tween(100)) + slideOutVertically(tween(130)) { -it / 3 })
+                    },
                     modifier = Modifier.width(58.dp),
-                    textAlign = TextAlign.Center
-                )
+                    label = "StepperValueRoll"
+                ) { displayed ->
+                    Text(
+                        text = displayed,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 Box(
                     modifier = Modifier
                         .size(26.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onIncrement),
+                        .graphicsLayer { alpha = incAlpha }
+                        .pressScaleClickable(
+                            enabled = canIncrement,
+                            pressedScale = 0.84f,
+                            clipShape = CircleShape,
+                            onClick = onIncrement
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -1031,22 +1176,33 @@ private fun BackgroundReadinessRow(
     onClick: () -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
-    val badgeBg = when (isVerifiedOk) {
-        true -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-        false -> Color(0xFFF59E0B).copy(alpha = 0.16f)
-        null -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (visuals.isDark) 0.55f else 0.85f)
-    }
-    val badgeColor = when (isVerifiedOk) {
-        true -> MaterialTheme.colorScheme.primary
-        false -> Color(0xFFF59E0B)
-        null -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
-    }
+    val badgeBg by animateColorAsState(
+        targetValue = when (isVerifiedOk) {
+            true -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+            false -> Color(0xFFF59E0B).copy(alpha = 0.16f)
+            null -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (visuals.isDark) 0.55f else 0.85f)
+        },
+        animationSpec = tween(220),
+        label = "ReadinessRowBadgeBg"
+    )
+    val badgeColor by animateColorAsState(
+        targetValue = when (isVerifiedOk) {
+            true -> MaterialTheme.colorScheme.primary
+            false -> Color(0xFFF59E0B)
+            null -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+        },
+        animationSpec = tween(220),
+        label = "ReadinessRowBadgeColor"
+    )
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .pressScaleClickable(
+                pressedScale = 0.98f,
+                clipShape = RoundedCornerShape(10.dp),
+                onClick = onClick
+            )
             .padding(vertical = 4.dp, horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -1076,16 +1232,23 @@ private fun BackgroundReadinessRow(
 
         Surface(
             shape = RoundedCornerShape(8.dp),
-            color = badgeBg
+            color = badgeBg,
+            modifier = Modifier.animateContentSize(spring(dampingRatio = 0.85f, stiffness = 500f))
         ) {
-            Text(
-                text = if (isVerifiedOk == true) "✓ $badgeText ›" else "$badgeText ›",
-                fontSize = 10.5.sp,
-                fontWeight = FontWeight.Bold,
-                color = badgeColor,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-            )
+            AnimatedContent(
+                targetState = if (isVerifiedOk == true) "✓ $badgeText ›" else "$badgeText ›",
+                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(110)) },
+                label = "ReadinessRowBadgeText"
+            ) { text ->
+                Text(
+                    text = text,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = badgeColor,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
         }
     }
 }
@@ -1114,6 +1277,11 @@ private fun TimeSlotEditDialog(
     val endStr = formatMinutesToHhMm(endMinutes)
     val isValid = endMinutes > startMinutes
     val duration = (endMinutes - startMinutes).coerceAtLeast(0)
+    val durationColor by animateColorAsState(
+        targetValue = if (isValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+        animationSpec = tween(180),
+        label = "TimeSlotDurationColor"
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1128,12 +1296,18 @@ private fun TimeSlotEditDialog(
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
                 )
-                Text(
-                    text = if (isValid) "${duration}分钟" else "时间无效",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                )
+                AnimatedContent(
+                    targetState = if (isValid) "${duration}分钟" else "时间无效",
+                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+                    label = "TimeSlotDurationText"
+                ) { text ->
+                    Text(
+                        text = text,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = durationColor
+                    )
+                }
             }
         },
         text = {
@@ -1173,24 +1347,34 @@ private fun TimeSlotEditDialog(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = if (editingStart) "微调上课时刻" else "微调下课时刻",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    AnimatedContent(
+                        targetState = if (editingStart) "微调上课时刻" else "微调下课时刻",
+                        transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(100)) },
+                        label = "TimeFieldHint"
+                    ) { hint ->
+                        Text(
+                            text = hint,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val stepChipShape = RoundedCornerShape(8.dp)
                         listOf(-60 to "-1时", -5 to "-5分", -1 to "-1分", 1 to "+1分", 5 to "+5分", 60 to "+1时")
                             .forEach { (delta, label) ->
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { adjustMinutes(delta) },
-                                    shape = RoundedCornerShape(8.dp),
+                                        .pressScaleClickable(
+                                            pressedScale = 0.90f,
+                                            clipShape = stepChipShape,
+                                            onClick = { adjustMinutes(delta) }
+                                        ),
+                                    shape = stepChipShape,
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
                                 ) {
                                     Text(
@@ -1216,28 +1400,47 @@ private fun TimeSlotEditDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val presetShape = RoundedCornerShape(8.dp)
                         listOf(40, 45, 50, 90).forEach { preset ->
                             val active = duration == preset
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        endMinutes = (startMinutes + preset).coerceAtMost(23 * 60 + 59)
-                                    },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (active) {
+                            val chipBg by animateColorAsState(
+                                targetValue = if (active) {
                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                                 } else {
                                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                                 },
-                                border = if (active) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null
+                                animationSpec = tween(180),
+                                label = "DurationPresetBg"
+                            )
+                            val chipBorder by animateColorAsState(
+                                targetValue = if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                animationSpec = tween(180),
+                                label = "DurationPresetBorder"
+                            )
+                            val chipTextColor by animateColorAsState(
+                                targetValue = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                animationSpec = tween(180),
+                                label = "DurationPresetText"
+                            )
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .pressScaleClickable(
+                                        pressedScale = 0.93f,
+                                        clipShape = presetShape,
+                                        onClick = {
+                                            endMinutes = (startMinutes + preset).coerceAtMost(23 * 60 + 59)
+                                        }
+                                    ),
+                                shape = presetShape,
+                                color = chipBg,
+                                border = BorderStroke(1.dp, chipBorder)
                             ) {
                                 Text(
                                     text = "${preset}分",
                                     fontSize = 11.5.sp,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                    color = chipTextColor,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.padding(vertical = 6.dp)
                                 )
@@ -1246,7 +1449,11 @@ private fun TimeSlotEditDialog(
                     }
                 }
 
-                if (!isValid) {
+                AnimatedVisibility(
+                    visible = !isValid,
+                    enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 500f)) + fadeIn(tween(150)),
+                    exit = shrinkVertically(tween(130)) + fadeOut(tween(100))
+                ) {
                     Text(
                         text = "下课时刻必须晚于上课时刻",
                         fontSize = 11.5.sp,
@@ -1308,17 +1515,36 @@ private fun TimeFieldSelectorBox(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) {
+    val boxShape = RoundedCornerShape(12.dp)
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) {
             MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
         } else {
             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
         },
-        border = if (selected) BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary) else null
+        animationSpec = tween(180),
+        label = "TimeFieldBoxBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = tween(180),
+        label = "TimeFieldBoxBorder"
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(180),
+        label = "TimeFieldLabelColor"
+    )
+
+    Surface(
+        modifier = modifier.pressScaleClickable(
+            pressedScale = 0.96f,
+            clipShape = boxShape,
+            onClick = onClick
+        ),
+        shape = boxShape,
+        color = bgColor,
+        border = BorderStroke(1.2.dp, borderColor)
     ) {
         Column(
             modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
@@ -1328,14 +1554,20 @@ private fun TimeFieldSelectorBox(
             Text(
                 text = label,
                 fontSize = 10.5.sp,
-                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                color = labelColor
             )
-            Text(
-                text = value,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            AnimatedContent(
+                targetState = value,
+                transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(100)) },
+                label = "TimeFieldValue"
+            ) { text ->
+                Text(
+                    text = text,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
     }
 }
@@ -1354,7 +1586,11 @@ private fun NotificationIslandCarouselPreviewCard(
     var demoArrived by remember { mutableStateOf(false) }
 
     val themePrimary = MaterialTheme.colorScheme.primary
-    val previewAccent = remember(themePrimary) { computePreviewAccentColor(themePrimary) }
+    val previewAccent by animateColorAsState(
+        targetValue = computePreviewAccentColor(themePrimary),
+        animationSpec = tween(220),
+        label = "PreviewAccentColor"
+    )
 
     val isActiveLive = livePreviewState.isActive
     val displayCapsuleText = if (isActiveLive && livePreviewState.islandCapsuleText.isNotBlank()) {
@@ -1384,12 +1620,26 @@ private fun NotificationIslandCarouselPreviewCard(
         else -> "12分钟后上课"
     }
 
-    val progressRatio = when {
+    val targetProgressRatio = when {
         isActiveLive -> (livePreviewState.progressPercent / 100f).coerceIn(0f, 1f)
         else -> 0.24f
     }
+    val progressRatio by animateFloatAsState(
+        targetValue = targetProgressRatio,
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 260f),
+        label = "PreviewProgressRatio"
+    )
 
-    val capsuleGlowColor = if (isActiveLive) previewAccent else Color(0xFF7189FF)
+    val capsuleGlowColor by animateColorAsState(
+        targetValue = if (isActiveLive) previewAccent else Color(0xFF7189FF),
+        animationSpec = tween(220),
+        label = "CapsuleGlowColor"
+    )
+    val capsuleBadgeColor by animateColorAsState(
+        targetValue = if (isActiveLive) previewAccent else Color(0xFFCBD5E1),
+        animationSpec = tween(200),
+        label = "CapsuleBadgeColor"
+    )
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -1425,7 +1675,7 @@ private fun NotificationIslandCarouselPreviewCard(
                         text = if (isActiveLive) "实况运行中" else "静态常驻示例",
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isActiveLive) previewAccent else Color(0xFFCBD5E1)
+                        color = capsuleBadgeColor
                     )
                 }
 
@@ -1436,41 +1686,34 @@ private fun NotificationIslandCarouselPreviewCard(
                     modifier = Modifier
                         .wrapContentWidth()
                         .height(36.dp)
+                        .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 500f))
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxHeight()
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
-                        Canvas(modifier = Modifier.size(16.dp)) {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        capsuleGlowColor.copy(alpha = 0.42f),
-                                        Color.Transparent
-                                    ),
-                                    center = center,
-                                    radius = 8.dp.toPx()
-                                ),
-                                radius = 8.dp.toPx(),
-                                center = center
-                            )
-                            drawCircle(
-                                color = capsuleGlowColor,
-                                radius = 3.6.dp.toPx(),
-                                center = center
+                        PulsingStatusDot(
+                            color = capsuleGlowColor,
+                            active = isActiveLive,
+                            dotSize = 7.dp
+                        )
+
+                        AnimatedContent(
+                            targetState = displayCapsuleText,
+                            transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+                            label = "CapsuleDisplayText"
+                        ) { capsuleText ->
+                            Text(
+                                text = capsuleText,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFDCE4FF),
+                                maxLines = 1
                             )
                         }
-
-                        Text(
-                            text = displayCapsuleText,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFDCE4FF),
-                            maxLines = 1
-                        )
                     }
                 }
             }
@@ -1507,7 +1750,11 @@ private fun NotificationIslandCarouselPreviewCard(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
-                            if (!isActiveLive) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = !isActiveLive,
+                                enter = scaleIn(spring(dampingRatio = 0.78f, stiffness = 520f)) + fadeIn(tween(140)),
+                                exit = scaleOut(tween(100)) + fadeOut(tween(100))
+                            ) {
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
                                     color = Color.White.copy(alpha = 0.1f)
@@ -1601,41 +1848,62 @@ private fun NotificationIslandCarouselPreviewCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = statusText,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = previewAccent,
-                            maxLines = 1
-                        )
-
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (demoArrived && !isActiveLive) {
-                                previewAccent.copy(alpha = 0.22f)
-                            } else {
-                                Color.White.copy(alpha = 0.13f)
-                            },
-                            border = BorderStroke(
-                                0.6.dp,
-                                if (demoArrived && !isActiveLive) previewAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.18f)
-                            ),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .clickable {
-                                    if (!isActiveLive) {
-                                        demoArrived = !demoArrived
-                                    }
-                                    onConfirmArrivalClick(isActiveLive)
-                                }
-                        ) {
+                        AnimatedContent(
+                            targetState = statusText,
+                            transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+                            label = "PreviewStatusLine"
+                        ) { text ->
                             Text(
-                                text = if (demoArrived && !isActiveLive) "✓ 已确认" else "已到教室",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFE2E8F0),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                text = text,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = previewAccent,
+                                maxLines = 1
                             )
+                        }
+
+                        val isConfirmedDemo = demoArrived && !isActiveLive
+                        val confirmBtnBg by animateColorAsState(
+                            targetValue = if (isConfirmedDemo) previewAccent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.13f),
+                            animationSpec = tween(200),
+                            label = "PreviewArrivalBtnBg"
+                        )
+                        val confirmBtnBorder by animateColorAsState(
+                            targetValue = if (isConfirmedDemo) previewAccent.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.18f),
+                            animationSpec = tween(200),
+                            label = "PreviewArrivalBtnBorder"
+                        )
+                        val confirmShape = RoundedCornerShape(16.dp)
+                        Surface(
+                            shape = confirmShape,
+                            color = confirmBtnBg,
+                            border = BorderStroke(0.6.dp, confirmBtnBorder),
+                            modifier = Modifier
+                                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 500f))
+                                .pressScaleClickable(
+                                    pressedScale = 0.92f,
+                                    clipShape = confirmShape,
+                                    onClick = {
+                                        if (!isActiveLive) {
+                                            demoArrived = !demoArrived
+                                        }
+                                        onConfirmArrivalClick(isActiveLive)
+                                    }
+                                )
+                        ) {
+                            AnimatedContent(
+                                targetState = if (isConfirmedDemo) "✓ 已确认" else "已到教室",
+                                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+                                label = "PreviewArrivalBtnText"
+                            ) { label ->
+                                Text(
+                                    text = label,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFFE2E8F0),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                )
+                            }
                         }
                     }
                 }

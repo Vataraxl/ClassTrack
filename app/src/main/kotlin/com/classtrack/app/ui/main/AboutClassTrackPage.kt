@@ -7,7 +7,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -15,15 +19,20 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -60,12 +69,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -82,11 +93,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -98,6 +111,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -107,6 +121,9 @@ import com.classtrack.app.data.model.LyricQuote
 import com.classtrack.app.system.AppUpdateManager
 import com.classtrack.app.system.AppUpdateState
 import com.classtrack.app.system.ColorOsFluidCloudHelper
+import com.classtrack.app.ui.theme.AnimatedChevronIcon
+import com.classtrack.app.ui.theme.PulsingStatusDot
+import com.classtrack.app.ui.theme.pressScaleClickable
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -117,6 +134,7 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -201,6 +219,62 @@ private enum class MorphShapeMode(val label: String) {
     GRID("周课表格 · Class Grid")
 }
 
+@Composable
+private fun rememberAnimatedAgPalette(isDark: Boolean): AgPalette {
+    val target = if (isDark) AgDarkPalette else AgLightPalette
+    val spec = tween<Color>(durationMillis = 240)
+    return AgPalette(
+        isDark = isDark,
+        surface = animateColorAsState(target.surface, spec, label = "AgSurface").value,
+        surfaceContainer = animateColorAsState(target.surfaceContainer, spec, label = "AgSurfaceContainer").value,
+        surfacePill = animateColorAsState(target.surfacePill, spec, label = "AgSurfacePill").value,
+        topBarBg = animateColorAsState(target.topBarBg, spec, label = "AgTopBarBg").value,
+        ink = animateColorAsState(target.ink, spec, label = "AgInk").value,
+        inkMuted = animateColorAsState(target.inkMuted, spec, label = "AgInkMuted").value,
+        inkSubtle = animateColorAsState(target.inkSubtle, spec, label = "AgInkSubtle").value,
+        outline = animateColorAsState(target.outline, spec, label = "AgOutline").value,
+        outlineSubtle = animateColorAsState(target.outlineSubtle, spec, label = "AgOutlineSubtle").value,
+        accentBlue = animateColorAsState(target.accentBlue, spec, label = "AgAccentBlue").value,
+        primaryBtnBg = animateColorAsState(target.primaryBtnBg, spec, label = "AgPrimaryBtnBg").value,
+        primaryBtnInk = animateColorAsState(target.primaryBtnInk, spec, label = "AgPrimaryBtnInk").value,
+        particleA = animateColorAsState(target.particleA, spec, label = "AgParticleA").value,
+        particleB = animateColorAsState(target.particleB, spec, label = "AgParticleB").value,
+        particleC = animateColorAsState(target.particleC, spec, label = "AgParticleC").value,
+        darkChamberBg = animateColorAsState(target.darkChamberBg, spec, label = "AgDarkChamberBg").value,
+        darkChamberInner = animateColorAsState(target.darkChamberInner, spec, label = "AgDarkChamberInner").value,
+        badgeOverlayBg = animateColorAsState(target.badgeOverlayBg, spec, label = "AgBadgeOverlayBg").value
+    )
+}
+
+@Composable
+private fun ScrollRevealBox(
+    revealed: Boolean,
+    delayMs: Int = 0,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    var hasAppeared by remember { mutableStateOf(false) }
+    LaunchedEffect(revealed) {
+        if (revealed && !hasAppeared) {
+            if (delayMs > 0) delay(delayMs.toLong())
+            hasAppeared = true
+        }
+    }
+    val progress by animateFloatAsState(
+        targetValue = if (hasAppeared) 1f else 0f,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "AboutSectionReveal"
+    )
+    Box(
+        modifier = modifier.graphicsLayer {
+            alpha = progress
+            translationY = (1f - progress) * 24.dp.toPx()
+        }
+    ) {
+        content()
+    }
+}
+
 /**
  * 独立视觉的「关于课轨」二级页面：
  * 不受应用内音乐人主题与液态玻璃影响，自动跟随手机系统深浅色；
@@ -225,12 +299,27 @@ fun AboutClassTrackPage(
     BackHandler(enabled = true, onBack = onBack)
 
     val context = LocalContext.current
+    val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
 
     val isSystemDark = isSystemInDarkTheme()
-    val palette = if (isSystemDark) AgDarkPalette else AgLightPalette
+    val palette = rememberAnimatedAgPalette(isSystemDark)
+
+    // 同步状态栏与导航栏图标明暗至系统深浅色，离开时自动还原
+    DisposableEffect(view, isSystemDark) {
+        val window = (context as? android.app.Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val prevLightStatus = controller?.isAppearanceLightStatusBars
+        val prevLightNav = controller?.isAppearanceLightNavigationBars
+        controller?.isAppearanceLightStatusBars = !isSystemDark
+        controller?.isAppearanceLightNavigationBars = !isSystemDark
+        onDispose {
+            if (prevLightStatus != null) controller.isAppearanceLightStatusBars = prevLightStatus
+            if (prevLightNav != null) controller.isAppearanceLightNavigationBars = prevLightNav
+        }
+    }
 
     val (versionName, versionCode) = remember(context) {
         AppUpdateManager.readInstalledVersionInfo(context)
@@ -242,12 +331,31 @@ fun AboutClassTrackPage(
     var installPermGranted by remember {
         mutableStateOf(AppUpdateManager.canRequestPackageInstalls(context))
     }
-    var otaChamberOffsetY by remember { mutableIntStateOf(0) }
+    var isResumed by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+
+    // 视口与各段落纵向位置（用于按需启停粒子动画 + 滚动入场显现 + 页脚跳转）
+    var viewportHeightPx by remember { mutableIntStateOf(2000) }
+    var heroBottomPx by remember { mutableIntStateOf(1200) }
+    var morphTopPx by remember { mutableIntStateOf(900) }
+    var morphBottomPx by remember { mutableIntStateOf(1600) }
+    var otaTopPx by remember { mutableIntStateOf(1400) }
+    var otaBottomPx by remember { mutableIntStateOf(2200) }
+    var licenseTopPx by remember { mutableIntStateOf(2000) }
+    var footerTopPx by remember { mutableIntStateOf(2600) }
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                installPermGranted = AppUpdateManager.canRequestPackageInstalls(context)
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    isResumed = true
+                    installPermGranted = AppUpdateManager.canRequestPackageInstalls(context)
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    isResumed = false
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -257,32 +365,61 @@ fun AboutClassTrackPage(
     val hasHighlightUpdate = updateState is AppUpdateState.UpdateAvailable ||
         updateState is AppUpdateState.ReadyToInstall
 
+    val topBarElevated by remember { derivedStateOf { scrollState.value > 20 } }
+    val heroVisible by remember {
+        derivedStateOf { isResumed && scrollState.value < heroBottomPx + 80 }
+    }
+    val morphVisible by remember {
+        derivedStateOf {
+            isResumed &&
+                morphBottomPx > scrollState.value - 80 &&
+                morphTopPx < scrollState.value + viewportHeightPx + 80
+        }
+    }
+    val otaVisible by remember {
+        derivedStateOf {
+            isResumed &&
+                otaBottomPx > scrollState.value - 80 &&
+                otaTopPx < scrollState.value + viewportHeightPx + 80
+        }
+    }
+    val licenseRevealed by remember {
+        derivedStateOf { licenseTopPx < scrollState.value + viewportHeightPx + 60 }
+    }
+    val footerVisible by remember {
+        derivedStateOf { isResumed && footerTopPx < scrollState.value + viewportHeightPx + 80 }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.surface)
+            .onGloballyPositioned { coords ->
+                viewportHeightPx = coords.size.height.coerceAtLeast(600)
+            }
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // 1. 跟随系统深浅色的悬浮极简顶栏
-            AntigravityAboutTopBar(
-                palette = palette,
-                versionName = versionName,
-                hasUpdate = hasHighlightUpdate,
-                onBack = onBack
-            )
-
-            Column(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .statusBarsPadding()
+                .padding(top = 56.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            // 2. 全幅触控引力彩色短胶囊粒子场 Hero 区（非消费监听，绝不锁死纵滑）
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(scrollState)
-                    .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        heroBottomPx = (coords.positionInParent().y + coords.size.height).roundToInt()
+                    }
             ) {
-                // 2. 全幅触控引力彩色短胶囊粒子场 Hero 区
                 AntigravityParticleHeroSection(
                     palette = palette,
                     appIconBitmap = appIconBitmap,
                     currentLyric = currentLyric,
+                    isActive = heroVisible,
                     onTapLogo = {
                         onShowMessage(
                             "♪ ${currentLyric.songTitle} · ${currentLyric.japaneseLyric}",
@@ -291,10 +428,10 @@ fun AboutClassTrackPage(
                     },
                     onPrimaryCheckUpdate = {
                         onCheckUpdate()
-                        if (otaChamberOffsetY > 0) {
+                        if (otaTopPx > 0) {
                             coroutineScope.launch {
                                 scrollState.animateScrollTo(
-                                    value = (otaChamberOffsetY - 36).coerceAtLeast(0),
+                                    value = (otaTopPx - 140).coerceAtLeast(0),
                                     animationSpec = tween(420, easing = FastOutSlowInEasing)
                                 )
                             }
@@ -306,8 +443,10 @@ fun AboutClassTrackPage(
                         }
                     }
                 )
+            }
 
-                // 3. 极简 Bento 运行态规格带
+            // 3. 极简 Bento 运行态规格带
+            ScrollRevealBox(revealed = true, delayMs = 70) {
                 AntigravityBentoStatsSection(
                     palette = palette,
                     courseCount = courseCount,
@@ -316,23 +455,43 @@ fun AboutClassTrackPage(
                     versionName = versionName,
                     versionCode = versionCode
                 )
+            }
 
-                // 4. 交互式点阵粒子变形窗
-                InteractiveDotMorphChamber(palette = palette)
+            // 4. 交互式点阵粒子变形窗
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        val top = coords.positionInParent().y.roundToInt()
+                        morphTopPx = top
+                        morphBottomPx = top + coords.size.height
+                    }
+            ) {
+                ScrollRevealBox(revealed = morphVisible, delayMs = 40) {
+                    InteractiveDotMorphChamber(
+                        palette = palette,
+                        isActive = morphVisible
+                    )
+                }
+            }
 
-                // 5. 深空暗黑粒子 OTA 更新舱（方案 2B 下载直装）
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onGloballyPositioned { coords ->
-                            otaChamberOffsetY = coords.positionInParent().y.roundToInt()
-                        }
-                ) {
+            // 5. 深空暗黑粒子 OTA 更新舱（方案 2B 下载直装）
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        val top = coords.positionInParent().y.roundToInt()
+                        otaTopPx = top
+                        otaBottomPx = top + coords.size.height
+                    }
+            ) {
+                ScrollRevealBox(revealed = otaVisible, delayMs = 40) {
                     AntigravityDarkUpdateChamber(
                         palette = palette,
                         versionName = versionName,
                         updateState = updateState,
                         installPermGranted = installPermGranted,
+                        isActive = otaVisible,
                         onCheckUpdate = onCheckUpdate,
                         onDownloadUpdate = onDownloadUpdate,
                         onCancelDownload = onCancelDownload,
@@ -354,64 +513,105 @@ fun AboutClassTrackPage(
                         onResetError = onResetUpdateError
                     )
                 }
+            }
 
-                // 6. 极简开源链接与设备诊断矩阵
-                AntigravityLinksAndLicenseCard(
-                    palette = palette,
-                    versionName = versionName,
-                    versionCode = versionCode,
-                    osLabel = detectedOs.displayName,
-                    showLicenseDetail = showLicenseDetail,
-                    onToggleLicense = { showLicenseDetail = !showLicenseDetail },
-                    onOpenWebsite = {
-                        if (!AppUpdateManager.openExternalUrl(context, AppUpdateManager.WEBSITE_URL)) {
-                            onShowMessage("未能调起浏览器打开介绍页", BannerMessageType.WARNING)
-                        }
-                    },
-                    onOpenRepo = {
-                        if (!AppUpdateManager.openExternalUrl(context, AppUpdateManager.REPO_URL)) {
-                            onShowMessage("未能调起浏览器打开 GitHub", BannerMessageType.WARNING)
-                        }
-                    },
-                    onOpenIssues = {
-                        if (!AppUpdateManager.openExternalUrl(context, AppUpdateManager.ISSUES_URL)) {
-                            onShowMessage("未能调起浏览器打开反馈页", BannerMessageType.WARNING)
-                        }
-                    },
-                    onCopyDiagnostics = {
-                        val diagText = buildString {
-                            appendLine("App: 课轨 ClassTrack v$versionName (build $versionCode)")
-                            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
-                            appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-                            append("OS Family: ${detectedOs.displayName}")
-                        }
-                        val clipboard =
-                            context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("ClassTrack Diagnostics", diagText))
-                        onShowMessage("已复制版本与设备诊断信息", BannerMessageType.SUCCESS)
+            // 6. 极简开源链接与设备诊断矩阵
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        licenseTopPx = coords.positionInParent().y.roundToInt()
                     }
-                )
+            ) {
+                ScrollRevealBox(revealed = licenseRevealed) {
+                    AntigravityLinksAndLicenseCard(
+                        palette = palette,
+                        versionName = versionName,
+                        versionCode = versionCode,
+                        osLabel = detectedOs.displayName,
+                        showLicenseDetail = showLicenseDetail,
+                        onToggleLicense = { showLicenseDetail = !showLicenseDetail },
+                        onOpenWebsite = {
+                            if (!AppUpdateManager.openExternalUrl(context, AppUpdateManager.WEBSITE_URL)) {
+                                onShowMessage("未能调起浏览器打开介绍页", BannerMessageType.WARNING)
+                            }
+                        },
+                        onOpenRepo = {
+                            if (!AppUpdateManager.openExternalUrl(context, AppUpdateManager.REPO_URL)) {
+                                onShowMessage("未能调起浏览器打开 GitHub", BannerMessageType.WARNING)
+                            }
+                        },
+                        onOpenIssues = {
+                            if (!AppUpdateManager.openExternalUrl(context, AppUpdateManager.ISSUES_URL)) {
+                                onShowMessage("未能调起浏览器打开反馈页", BannerMessageType.WARNING)
+                            }
+                        },
+                        onCopyDiagnostics = {
+                            val diagText = buildString {
+                                appendLine("App: 课轨 ClassTrack v$versionName (build $versionCode)")
+                                appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+                                appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+                                append("OS Family: ${detectedOs.displayName}")
+                            }
+                            val clipboard =
+                                context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("ClassTrack Diagnostics", diagText))
+                            onShowMessage("已复制版本与设备诊断信息", BannerMessageType.SUCCESS)
+                        }
+                    )
+                }
+            }
 
-                // 7. 复刻宣传网页页末：口号 + 满宽 `Classᵀrack.` 巨幅字标 + 底部导航栏
-                ClassTrackPromoFooter(
-                    palette = palette,
-                    onOpenRepo = {
-                        if (!AppUpdateManager.openExternalUrl(context, AppUpdateManager.REPO_URL)) {
-                            onShowMessage("未能调起浏览器打开 GitHub", BannerMessageType.WARNING)
-                        }
-                    },
-                    onOpenLicense = { showLicenseDetail = true },
-                    onScrollToTop = {
-                        coroutineScope.launch {
-                            scrollState.animateScrollTo(
-                                value = 0,
-                                animationSpec = tween(480, easing = FastOutSlowInEasing)
-                            )
-                        }
+            // 7. 复刻宣传网页页末：口号 + 满宽 `Classᵀrack.` 巨幅字标 + 底部导航栏
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        footerTopPx = coords.positionInParent().y.roundToInt()
                     }
-                )
+            ) {
+                ScrollRevealBox(revealed = footerVisible) {
+                    ClassTrackPromoFooter(
+                        palette = palette,
+                        isActive = footerVisible,
+                        onOpenRepo = {
+                            if (!AppUpdateManager.openExternalUrl(context, AppUpdateManager.REPO_URL)) {
+                                onShowMessage("未能调起浏览器打开 GitHub", BannerMessageType.WARNING)
+                            }
+                        },
+                        onOpenLicense = {
+                            showLicenseDetail = true
+                            if (licenseTopPx > 0) {
+                                coroutineScope.launch {
+                                    scrollState.animateScrollTo(
+                                        value = (licenseTopPx - 120).coerceAtLeast(0),
+                                        animationSpec = tween(420, easing = FastOutSlowInEasing)
+                                    )
+                                }
+                            }
+                        },
+                        onScrollToTop = {
+                            coroutineScope.launch {
+                                scrollState.animateScrollTo(
+                                    value = 0,
+                                    animationSpec = tween(480, easing = FastOutSlowInEasing)
+                                )
+                            }
+                        }
+                    )
+                }
             }
         }
+
+        // 1. 真正悬浮于滚动内容之上的极简顶栏（随滚动深度渐显磨砂底色与底线）
+        AntigravityAboutTopBar(
+            palette = palette,
+            versionName = versionName,
+            hasUpdate = hasHighlightUpdate,
+            isElevated = topBarElevated,
+            onBack = onBack,
+            modifier = Modifier.align(Alignment.TopCenter)
+        )
     }
 }
 
@@ -420,12 +620,25 @@ private fun AntigravityAboutTopBar(
     palette: AgPalette,
     versionName: String,
     hasUpdate: Boolean,
-    onBack: () -> Unit
+    isElevated: Boolean,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val bgAlpha by animateFloatAsState(
+        targetValue = if (isElevated) 0.94f else 0f,
+        animationSpec = tween(220),
+        label = "AgTopBarBgAlpha"
+    )
+    val dividerAlpha by animateFloatAsState(
+        targetValue = if (isElevated) 1f else 0f,
+        animationSpec = tween(220),
+        label = "AgTopBarDividerAlpha"
+    )
+
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .background(palette.topBarBg)
+            .background(palette.topBarBg.copy(alpha = bgAlpha))
     ) {
         Row(
             modifier = Modifier
@@ -435,11 +648,14 @@ private fun AntigravityAboutTopBar(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val pillShape = RoundedCornerShape(999.dp)
             Surface(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .clickable(onClick = onBack),
-                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier.pressScaleClickable(
+                    pressedScale = 0.93f,
+                    clipShape = pillShape,
+                    onClick = onBack
+                ),
+                shape = pillShape,
                 color = palette.surfacePill,
                 border = BorderStroke(0.7.dp, palette.outline)
             ) {
@@ -465,13 +681,12 @@ private fun AntigravityAboutTopBar(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(if (hasUpdate) palette.particleB else palette.accentBlue)
+                PulsingStatusDot(
+                    color = if (hasUpdate) palette.particleB else palette.accentBlue,
+                    active = hasUpdate,
+                    dotSize = 6.5.dp
                 )
                 Text(
                     text = "ClassTrack · v$versionName",
@@ -482,7 +697,10 @@ private fun AntigravityAboutTopBar(
                 )
             }
         }
-        HorizontalDivider(thickness = 0.6.dp, color = palette.outline)
+        HorizontalDivider(
+            thickness = 0.6.dp,
+            color = palette.outline.copy(alpha = palette.outline.alpha * dividerAlpha)
+        )
     }
 }
 
@@ -491,6 +709,7 @@ private fun AntigravityParticleHeroSection(
     palette: AgPalette,
     appIconBitmap: ImageBitmap?,
     currentLyric: LyricQuote,
+    isActive: Boolean,
     onTapLogo: () -> Unit,
     onPrimaryCheckUpdate: () -> Unit,
     onOpenWebsite: () -> Unit
@@ -528,7 +747,9 @@ private fun AntigravityParticleHeroSection(
     var ringCenterX by remember { mutableFloatStateOf(0f) }
     var ringCenterY by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(Unit) {
+    // 仅在 Hero 可见且前台活跃时推进帧循环，滑出视口或退后台即自动暂停省电
+    LaunchedEffect(isActive) {
+        if (!isActive) return@LaunchedEffect
         var lastNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
@@ -562,33 +783,27 @@ private fun AntigravityParticleHeroSection(
                 heroWidthPx = coords.size.width.toFloat().coerceAtLeast(1f)
                 heroHeightPx = coords.size.height.toFloat().coerceAtLeast(1f)
             }
+            // 非消费手势观察：跟随指尖移动引力环，但绝不拦截父级 verticalScroll 或按钮点击
             .pointerInput(Unit) {
-                detectTapGestures(
-                    onPress = { offset ->
-                        pointerNormX = ((offset.x / heroWidthPx) * 2f - 1f) * 0.72f
-                        pointerNormY = ((offset.y / heroHeightPx) * 2f - 1f) * 0.72f
-                        pointerActive = true
-                        tryAwaitRelease()
-                        pointerActive = false
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    pointerNormX = ((down.position.x / heroWidthPx) * 2f - 1f) * 0.72f
+                    pointerNormY = ((down.position.y / heroHeightPx) * 2f - 1f) * 0.72f
+                    pointerActive = true
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val activeChange = event.changes.firstOrNull { it.pressed }
+                        if (activeChange != null) {
+                            pointerNormX = ((activeChange.position.x / heroWidthPx) * 2f - 1f) * 0.72f
+                            pointerNormY = ((activeChange.position.y / heroHeightPx) * 2f - 1f) * 0.72f
+                        } else {
+                            pointerActive = false
+                            break
+                        }
                     }
-                )
+                }
             }
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        pointerNormX = ((offset.x / heroWidthPx) * 2f - 1f) * 0.72f
-                        pointerNormY = ((offset.y / heroHeightPx) * 2f - 1f) * 0.72f
-                        pointerActive = true
-                    },
-                    onDragEnd = { pointerActive = false },
-                    onDragCancel = { pointerActive = false },
-                    onDrag = { change, _ ->
-                        pointerNormX = ((change.position.x / heroWidthPx) * 2f - 1f) * 0.72f
-                        pointerNormY = ((change.position.y / heroHeightPx) * 2f - 1f) * 0.72f
-                    }
-                )
-            }
-            .padding(top = 18.dp, bottom = 8.dp)
+            .padding(top = 14.dp, bottom = 8.dp)
     ) {
         Canvas(
             modifier = Modifier
@@ -739,11 +954,14 @@ private fun AntigravityParticleHeroSection(
                     Text("立即检查更新", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
 
+                val webPillShape = RoundedCornerShape(999.dp)
                 Surface(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(onClick = onOpenWebsite),
-                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.pressScaleClickable(
+                        pressedScale = 0.94f,
+                        clipShape = webPillShape,
+                        onClick = onOpenWebsite
+                    ),
+                    shape = webPillShape,
                     color = palette.surfacePill
                 ) {
                     Text(
@@ -756,7 +974,13 @@ private fun AntigravityParticleHeroSection(
                 }
             }
 
-            if (tapCount > 0) {
+            AnimatedVisibility(
+                visible = tapCount > 0,
+                enter = scaleIn(spring(dampingRatio = 0.68f, stiffness = 520f)) +
+                    fadeIn(tween(180)) +
+                    expandVertically(spring(dampingRatio = 0.85f, stiffness = 480f)),
+                exit = fadeOut(tween(120)) + shrinkVertically(tween(140))
+            ) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = palette.badgeOverlayBg,
@@ -904,7 +1128,10 @@ private fun AntigravityStatBentoCell(
 }
 
 @Composable
-private fun InteractiveDotMorphChamber(palette: AgPalette) {
+private fun InteractiveDotMorphChamber(
+    palette: AgPalette,
+    isActive: Boolean
+) {
     var mode by remember { mutableStateOf(MorphShapeMode.VINYL) }
     val pointCount = 84
 
@@ -915,14 +1142,31 @@ private fun InteractiveDotMorphChamber(palette: AgPalette) {
     val posX = remember { FloatArray(pointCount) { vinylTargets[it * 2] } }
     val posY = remember { FloatArray(pointCount) { vinylTargets[it * 2 + 1] } }
     var animTime by remember { mutableFloatStateOf(0f) }
+    val spinHintRotation = remember { Animatable(0f) }
 
     val activeTargets = when (mode) {
         MorphShapeMode.VINYL -> vinylTargets
         MorphShapeMode.WAVE -> waveTargets
         MorphShapeMode.GRID -> gridTargets
     }
+    val latestTargets by rememberUpdatedState(activeTargets)
 
+    // 切换形态时旋转提示图标 180°，而不重启主帧循环，避免切换瞬间微顿挫
+    var lastModeOrdinal by remember { mutableIntStateOf(mode.ordinal) }
     LaunchedEffect(mode) {
+        if (lastModeOrdinal != mode.ordinal) {
+            lastModeOrdinal = mode.ordinal
+            val start = spinHintRotation.value % 360f
+            spinHintRotation.snapTo(start)
+            spinHintRotation.animateTo(
+                targetValue = start + 180f,
+                animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)
+            )
+        }
+    }
+
+    LaunchedEffect(isActive) {
+        if (!isActive) return@LaunchedEffect
         var lastNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
@@ -930,9 +1174,10 @@ private fun InteractiveDotMorphChamber(palette: AgPalette) {
                 lastNanos = frameNanos
                 animTime += dt
                 val lerpSpeed = (dt * 7.5f).coerceIn(0.06f, 0.25f)
+                val targets = latestTargets
                 for (i in 0 until pointCount) {
-                    val tx = activeTargets[i * 2]
-                    val ty = activeTargets[i * 2 + 1]
+                    val tx = targets[i * 2]
+                    val ty = targets[i * 2 + 1]
                     posX[i] += (tx - posX[i]) * lerpSpeed
                     posY[i] += (ty - posY[i]) * lerpSpeed
                 }
@@ -940,16 +1185,20 @@ private fun InteractiveDotMorphChamber(palette: AgPalette) {
         }
     }
 
+    val chamberShape = RoundedCornerShape(24.dp)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .clickable {
-                val entries = MorphShapeMode.entries
-                mode = entries[(mode.ordinal + 1) % entries.size]
-            },
-        shape = RoundedCornerShape(24.dp),
+            .pressScaleClickable(
+                pressedScale = 0.985f,
+                clipShape = chamberShape,
+                onClick = {
+                    val entries = MorphShapeMode.entries
+                    mode = entries[(mode.ordinal + 1) % entries.size]
+                }
+            ),
+        shape = chamberShape,
         color = palette.surfaceContainer,
         border = BorderStroke(0.7.dp, palette.outline)
     ) {
@@ -992,16 +1241,27 @@ private fun InteractiveDotMorphChamber(palette: AgPalette) {
                 shape = RoundedCornerShape(999.dp),
                 color = palette.badgeOverlayBg,
                 border = BorderStroke(0.6.dp, palette.outline),
-                modifier = Modifier.align(Alignment.TopStart)
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .animateContentSize(spring(dampingRatio = 0.84f, stiffness = 500f))
             ) {
-                Text(
-                    text = mode.label,
-                    fontSize = 11.sp,
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.ink,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
+                AnimatedContent(
+                    targetState = mode.label,
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 3 }) togetherWith
+                            (fadeOut(tween(110)) + slideOutVertically(tween(140)) { -it / 3 })
+                    },
+                    label = "MorphModeLabel"
+                ) { label ->
+                    Text(
+                        text = label,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.ink,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
 
             Surface(
@@ -1010,13 +1270,25 @@ private fun InteractiveDotMorphChamber(palette: AgPalette) {
                 border = BorderStroke(0.6.dp, palette.outline),
                 modifier = Modifier.align(Alignment.BottomEnd)
             ) {
-                Text(
-                    text = "轻触切换粒子形态 ↻",
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = palette.inkMuted,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "轻触切换粒子形态",
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.inkMuted
+                    )
+                    Text(
+                        text = "↻",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.accentBlue,
+                        modifier = Modifier.graphicsLayer { rotationZ = spinHintRotation.value }
+                    )
+                }
             }
         }
     }
@@ -1083,6 +1355,7 @@ private fun AntigravityDarkUpdateChamber(
     versionName: String,
     updateState: AppUpdateState,
     installPermGranted: Boolean,
+    isActive: Boolean,
     onCheckUpdate: () -> Unit,
     onDownloadUpdate: () -> Unit,
     onCancelDownload: () -> Unit,
@@ -1094,7 +1367,8 @@ private fun AntigravityDarkUpdateChamber(
     var darkAnimTime by remember { mutableFloatStateOf(0f) }
     val darkParticleCount = 68
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isActive) {
+        if (!isActive) return@LaunchedEffect
         var last = 0L
         while (true) {
             withFrameNanos { nanos ->
@@ -1166,6 +1440,7 @@ private fun AntigravityDarkUpdateChamber(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 460f))
                 .padding(horizontal = 20.dp, vertical = 22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
@@ -1190,11 +1465,14 @@ private fun AntigravityDarkUpdateChamber(
                     )
                 }
 
+                val releasePillShape = RoundedCornerShape(999.dp)
                 Surface(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(onClick = onOpenReleasesPage),
-                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.pressScaleClickable(
+                        pressedScale = 0.92f,
+                        clipShape = releasePillShape,
+                        onClick = onOpenReleasesPage
+                    ),
+                    shape = releasePillShape,
                     color = Color(0x1EFFFFFF),
                     border = BorderStroke(0.6.dp, AgDarkChamberOutline)
                 ) {
@@ -1208,263 +1486,30 @@ private fun AntigravityDarkUpdateChamber(
                 }
             }
 
-            when (updateState) {
-                AppUpdateState.Idle -> {
-                    Text(
-                        text = "当前运行 v$versionName，将连接 GitHub Releases 检测更新并支持应用内下载直装。",
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                        color = AgDarkChamberMuted
-                    )
-                    Button(
-                        onClick = onCheckUpdate,
-                        shape = RoundedCornerShape(999.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = palette.darkChamberBg
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("立即检查更新", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                AppUpdateState.Checking -> {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = Color.White
-                        )
-                        Text(
-                            text = "正在同步 GitHub Releases 最新清单…",
-                            fontSize = 13.sp,
-                            color = AgDarkChamberInk
-                        )
-                    }
-                }
-
-                is AppUpdateState.UpToDate -> {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = palette.darkChamberInner,
-                        border = BorderStroke(0.8.dp, Color(0x4534D399))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = "已是最新版本",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF34D399)
-                                )
-                                Text(
-                                    text = "本地 v$versionName 与线上 v${updateState.checkedVersion} 一致",
-                                    fontSize = 11.5.sp,
-                                    color = AgDarkChamberMuted
-                                )
-                            }
-                            TextButton(onClick = onCheckUpdate) {
-                                Text("再检查", fontSize = 12.sp, color = Color.White)
-                            }
-                        }
-                    }
-                }
-
-                is AppUpdateState.UpdateAvailable -> {
-                    val release = updateState.release
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = palette.darkChamberInner,
-                        border = BorderStroke(0.8.dp, AgDarkChamberOutline)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "发现新版本 v${release.normalizedVersion}",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AgDarkParticleC
-                                )
-                                if (release.apkSizeBytes > 0L) {
-                                    Text(
-                                        text = AppUpdateManager.formatByteSize(release.apkSizeBytes),
-                                        fontSize = 11.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = AgDarkChamberMuted
-                                    )
-                                }
-                            }
-                            if (release.releaseNotes.isNotBlank()) {
-                                Text(
-                                    text = release.releaseNotes,
-                                    fontSize = 12.sp,
-                                    lineHeight = 17.sp,
-                                    color = AgDarkChamberInk.copy(alpha = 0.88f),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .heightIn(max = 124.dp)
-                                        .verticalScroll(rememberScrollState())
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (!release.apkDownloadUrl.isNullOrBlank()) {
-                            Button(
-                                onClick = onDownloadUpdate,
-                                shape = RoundedCornerShape(999.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White,
-                                    contentColor = palette.darkChamberBg
-                                ),
-                                modifier = Modifier.weight(1.45f)
-                            ) {
-                                Text("下载并安装", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                        OutlinedButton(
-                            onClick = onOpenReleasesPage,
-                            shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(0.9.dp, Color(0x4DFFFFFF)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("网页查看", fontSize = 12.5.sp)
-                        }
-                    }
-                }
-
-                is AppUpdateState.Downloading -> {
-                    val total = updateState.totalBytes
-                    val downloaded = updateState.downloadedBytes
-                    val hasTotal = total > 0L
-                    val fraction = if (hasTotal) {
-                        (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
-                    val percent = (fraction * 100f).toInt()
-
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+            // 8 态平滑过渡：仅在状态类型变化时做淡入滑动过渡，下载进度数字更新保持原位流畅推进
+            AnimatedContent(
+                targetState = updateState,
+                contentKey = { it::class },
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 6 }) togetherWith
+                        (fadeOut(tween(140)) + slideOutVertically(tween(160)) { -it / 8 })
+                },
+                label = "OtaUpdateStateMachine"
+            ) { state ->
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    when (state) {
+                        AppUpdateState.Idle -> {
                             Text(
-                                text = "正在下载 v${updateState.release.normalizedVersion}",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = AgDarkChamberInk
+                                text = "当前运行 v$versionName，将连接 GitHub Releases 检测更新并支持应用内下载直装。",
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                                color = AgDarkChamberMuted
                             )
-                            Text(
-                                text = if (hasTotal) {
-                                    "$percent% · ${AppUpdateManager.formatByteSize(downloaded)} / ${AppUpdateManager.formatByteSize(total)}"
-                                } else {
-                                    AppUpdateManager.formatByteSize(downloaded)
-                                },
-                                fontSize = 11.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = AgDarkParticleC
-                            )
-                        }
-                        if (hasTotal) {
-                            LinearProgressIndicator(
-                                progress = { fraction },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(999.dp)),
-                                color = AgDarkParticleC,
-                                trackColor = Color(0x28FFFFFF)
-                            )
-                        } else {
-                            LinearProgressIndicator(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(999.dp)),
-                                color = AgDarkParticleC,
-                                trackColor = Color(0x28FFFFFF)
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onCancelDownload,
-                            shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(0.9.dp, Color(0x4DFFFFFF)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("取消下载", fontSize = 12.5.sp)
-                        }
-                    }
-                }
-
-                is AppUpdateState.InstallPermissionRequired -> {
-                    Text(
-                        text = if (installPermGranted) {
-                            "安装权限已授权，安装包 v${updateState.release.normalizedVersion} 随时可装。"
-                        } else {
-                            "安装包已下载完成，需授权「允许来自此来源的应用」后调起系统安装器。"
-                        },
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                        color = AgDarkChamberInk
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (!installPermGranted) {
                             Button(
-                                onClick = onRequestInstallPermission,
-                                shape = RoundedCornerShape(999.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color.White,
-                                    contentColor = palette.darkChamberBg
-                                ),
-                                modifier = Modifier.weight(1.35f)
-                            ) {
-                                Text("前往授权", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            }
-                            OutlinedButton(
-                                onClick = onInstallNow,
-                                shape = RoundedCornerShape(999.dp),
-                                border = BorderStroke(0.9.dp, Color(0x4DFFFFFF)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text("尝试安装", fontSize = 12.5.sp)
-                            }
-                        } else {
-                            Button(
-                                onClick = onInstallNow,
+                                onClick = onCheckUpdate,
                                 shape = RoundedCornerShape(999.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = Color.White,
@@ -1472,78 +1517,344 @@ private fun AntigravityDarkUpdateChamber(
                                 ),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("立即安装 v${updateState.release.normalizedVersion}", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                Text("立即检查更新", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                             }
                         }
-                    }
-                }
 
-                is AppUpdateState.ReadyToInstall -> {
-                    Text(
-                        text = "安装包 v${updateState.release.normalizedVersion} 已准备就绪，覆盖安装会保留你的本地课表与自定义主题。",
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                        color = AgDarkChamberMuted
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = onInstallNow,
-                            shape = RoundedCornerShape(999.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = palette.darkChamberBg
-                            ),
-                            modifier = Modifier.weight(1.4f)
-                        ) {
-                            Text("立即安装更新", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        AppUpdateState.Checking -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = "正在同步 GitHub Releases 最新清单…",
+                                    fontSize = 13.sp,
+                                    color = AgDarkChamberInk
+                                )
+                            }
                         }
-                        OutlinedButton(
-                            onClick = onCheckUpdate,
-                            shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(0.9.dp, Color(0x4DFFFFFF)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            modifier = Modifier.weight(0.9f)
-                        ) {
-                            Text("重查", fontSize = 12.5.sp)
-                        }
-                    }
-                }
 
-                is AppUpdateState.Error -> {
-                    Text(
-                        text = updateState.message,
-                        fontSize = 12.5.sp,
-                        color = Color(0xFFFF8A9B)
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                onResetError()
-                                onCheckUpdate()
-                            },
-                            shape = RoundedCornerShape(999.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = palette.darkChamberBg
-                            ),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("重试检查", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        is AppUpdateState.UpToDate -> {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = palette.darkChamberInner,
+                                border = BorderStroke(0.8.dp, Color(0x4534D399))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "已是最新版本",
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF34D399)
+                                        )
+                                        Text(
+                                            text = "本地 v$versionName 与线上 v${state.checkedVersion} 一致",
+                                            fontSize = 11.5.sp,
+                                            color = AgDarkChamberMuted
+                                        )
+                                    }
+                                    TextButton(onClick = onCheckUpdate) {
+                                        Text("再检查", fontSize = 12.sp, color = Color.White)
+                                    }
+                                }
+                            }
                         }
-                        OutlinedButton(
-                            onClick = onOpenReleasesPage,
-                            shape = RoundedCornerShape(999.dp),
-                            border = BorderStroke(0.9.dp, Color(0x4DFFFFFF)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("前往 Releases", fontSize = 12.5.sp)
+
+                        is AppUpdateState.UpdateAvailable -> {
+                            val release = state.release
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = palette.darkChamberInner,
+                                border = BorderStroke(0.8.dp, AgDarkChamberOutline)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "发现新版本 v${release.normalizedVersion}",
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = AgDarkParticleC
+                                        )
+                                        if (release.apkSizeBytes > 0L) {
+                                            Text(
+                                                text = AppUpdateManager.formatByteSize(release.apkSizeBytes),
+                                                fontSize = 11.sp,
+                                                fontFamily = FontFamily.Monospace,
+                                                color = AgDarkChamberMuted
+                                            )
+                                        }
+                                    }
+                                    if (release.releaseNotes.isNotBlank()) {
+                                        Text(
+                                            text = release.releaseNotes,
+                                            fontSize = 12.sp,
+                                            lineHeight = 17.sp,
+                                            color = AgDarkChamberInk.copy(alpha = 0.88f),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(max = 124.dp)
+                                                .verticalScroll(rememberScrollState())
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (!release.apkDownloadUrl.isNullOrBlank()) {
+                                    Button(
+                                        onClick = onDownloadUpdate,
+                                        shape = RoundedCornerShape(999.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color.White,
+                                            contentColor = palette.darkChamberBg
+                                        ),
+                                        modifier = Modifier.weight(1.45f)
+                                    ) {
+                                        Text("下载并安装", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = onOpenReleasesPage,
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(0.9.dp, Color(0x4DFFFFFF)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("网页查看", fontSize = 12.5.sp)
+                                }
+                            }
+                        }
+
+                        is AppUpdateState.Downloading -> {
+                            val total = state.totalBytes
+                            val downloaded = state.downloadedBytes
+                            val hasTotal = total > 0L
+                            val targetFraction = if (hasTotal) {
+                                (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                            } else {
+                                0f
+                            }
+                            val smoothFraction by animateFloatAsState(
+                                targetValue = targetFraction,
+                                animationSpec = tween(160, easing = FastOutSlowInEasing),
+                                label = "OtaDownloadFraction"
+                            )
+                            val percent = (targetFraction * 100f).toInt()
+
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "正在下载 v${state.release.normalizedVersion}",
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AgDarkChamberInk
+                                    )
+                                    Text(
+                                        text = if (hasTotal) {
+                                            "$percent% · ${AppUpdateManager.formatByteSize(downloaded)} / ${AppUpdateManager.formatByteSize(total)}"
+                                        } else {
+                                            AppUpdateManager.formatByteSize(downloaded)
+                                        },
+                                        fontSize = 11.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = AgDarkParticleC
+                                    )
+                                }
+                                if (hasTotal) {
+                                    LinearProgressIndicator(
+                                        progress = { smoothFraction },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(999.dp)),
+                                        color = AgDarkParticleC,
+                                        trackColor = Color(0x28FFFFFF)
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(999.dp)),
+                                        color = AgDarkParticleC,
+                                        trackColor = Color(0x28FFFFFF)
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = onCancelDownload,
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(0.9.dp, Color(0x4DFFFFFF)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("取消下载", fontSize = 12.5.sp)
+                                }
+                            }
+                        }
+
+                        is AppUpdateState.InstallPermissionRequired -> {
+                            AnimatedContent(
+                                targetState = installPermGranted,
+                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                                label = "OtaInstallPermissionSubState"
+                            ) { granted ->
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(
+                                        text = if (granted) {
+                                            "安装权限已授权，安装包 v${state.release.normalizedVersion} 随时可装。"
+                                        } else {
+                                            "安装包已下载完成，需授权「允许来自此来源的应用」后调起系统安装器。"
+                                        },
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 18.sp,
+                                        color = AgDarkChamberInk
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        if (!granted) {
+                                            Button(
+                                                onClick = onRequestInstallPermission,
+                                                shape = RoundedCornerShape(999.dp),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = Color.White,
+                                                    contentColor = palette.darkChamberBg
+                                                ),
+                                                modifier = Modifier.weight(1.35f)
+                                            ) {
+                                                Text("前往授权", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                            OutlinedButton(
+                                                onClick = onInstallNow,
+                                                shape = RoundedCornerShape(999.dp),
+                                                border = BorderStroke(0.9.dp, Color(0x4DFFFFFF)),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text("尝试安装", fontSize = 12.5.sp)
+                                            }
+                                        } else {
+                                            Button(
+                                                onClick = onInstallNow,
+                                                shape = RoundedCornerShape(999.dp),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = Color.White,
+                                                    contentColor = palette.darkChamberBg
+                                                ),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                Text(
+                                                    "立即安装 v${state.release.normalizedVersion}",
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        is AppUpdateState.ReadyToInstall -> {
+                            Text(
+                                text = "安装包 v${state.release.normalizedVersion} 已准备就绪，覆盖安装会保留你的本地课表与自定义主题。",
+                                fontSize = 12.5.sp,
+                                lineHeight = 18.sp,
+                                color = AgDarkChamberMuted
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = onInstallNow,
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color.White,
+                                        contentColor = palette.darkChamberBg
+                                    ),
+                                    modifier = Modifier.weight(1.4f)
+                                ) {
+                                    Text("立即安装更新", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = onCheckUpdate,
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(0.9.dp, Color(0x4DFFFFFF)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                    modifier = Modifier.weight(0.9f)
+                                ) {
+                                    Text("重查", fontSize = 12.5.sp)
+                                }
+                            }
+                        }
+
+                        is AppUpdateState.Error -> {
+                            Text(
+                                text = state.message,
+                                fontSize = 12.5.sp,
+                                color = Color(0xFFFF8A9B)
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        onResetError()
+                                        onCheckUpdate()
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color.White,
+                                        contentColor = palette.darkChamberBg
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("重试检查", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = onOpenReleasesPage,
+                                    shape = RoundedCornerShape(999.dp),
+                                    border = BorderStroke(0.9.dp, Color(0x4DFFFFFF)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("前往 Releases", fontSize = 12.5.sp)
+                                }
+                            }
                         }
                     }
                 }
@@ -1621,7 +1932,8 @@ private fun AntigravityLinksAndLicenseCard(
                 palette = palette,
                 title = "开源协议与隐私说明",
                 subtitle = "MIT License · 仅主动检查更新或教务导课时联网",
-                trailing = if (showLicenseDetail) "收起 ▴" else "展开 ▾",
+                trailing = if (showLicenseDetail) "收起" else "展开",
+                trailingChevronExpanded = showLicenseDetail,
                 onClick = onToggleLicense
             )
 
@@ -1654,13 +1966,17 @@ private fun AntigravityLinkRow(
     title: String,
     subtitle: String,
     trailing: String,
+    trailingChevronExpanded: Boolean? = null,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .pressScaleClickable(
+                pressedScale = 0.985f,
+                clipShape = RoundedCornerShape(10.dp),
+                onClick = onClick
+            )
             .padding(vertical = 5.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -1685,12 +2001,25 @@ private fun AntigravityLinkRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Text(
-            text = trailing,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.accentBlue
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = trailing,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.accentBlue
+            )
+            if (trailingChevronExpanded != null) {
+                AnimatedChevronIcon(
+                    expanded = trailingChevronExpanded,
+                    tint = palette.accentBlue,
+                    size = 13.dp,
+                    strokeWidth = 1.8.dp
+                )
+            }
+        }
     }
 }
 
@@ -1702,6 +2031,7 @@ private fun AntigravityLinkRow(
 @Composable
 private fun ClassTrackPromoFooter(
     palette: AgPalette,
+    isActive: Boolean,
     onOpenRepo: () -> Unit,
     onOpenLicense: () -> Unit,
     onScrollToTop: () -> Unit
@@ -1752,7 +2082,7 @@ private fun ClassTrackPromoFooter(
                 }
             }
 
-            // 2. 宣传网页 Edge-to-Edge 全宽巨幅字标（T 略微失重上浮 + 右侧蓝点 ●）
+            // 2. 宣传网页 Edge-to-Edge 全宽巨幅字标（T 略微失重上浮 + 右侧微呼吸蓝点 ●）
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1806,17 +2136,17 @@ private fun ClassTrackPromoFooter(
                         softWrap = false
                     )
 
-                    Box(
-                        modifier = Modifier
-                            .padding(bottom = (widthDp * 0.022f).coerceIn(6f, 12f).dp)
-                            .size(dotSize)
-                            .clip(CircleShape)
-                            .background(palette.accentBlue)
+                    PulsingStatusDot(
+                        color = palette.accentBlue,
+                        active = isActive,
+                        dotSize = dotSize,
+                        modifier = Modifier.padding(bottom = (widthDp * 0.012f).coerceIn(3f, 8f).dp)
                     )
                 }
             }
 
             // 3. 宣传网页同款底栏链接（课轨 · ClassTrack | GitHub · MIT License · 返回顶部 ↑）
+            val footerLinkShape = RoundedCornerShape(6.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1840,8 +2170,11 @@ private fun ClassTrackPromoFooter(
                         fontWeight = FontWeight.Medium,
                         color = palette.inkMuted,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onOpenRepo)
+                            .pressScaleClickable(
+                                pressedScale = 0.92f,
+                                clipShape = footerLinkShape,
+                                onClick = onOpenRepo
+                            )
                             .padding(horizontal = 3.dp, vertical = 2.dp)
                     )
                     Text(
@@ -1850,8 +2183,11 @@ private fun ClassTrackPromoFooter(
                         fontWeight = FontWeight.Medium,
                         color = palette.inkMuted,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onOpenLicense)
+                            .pressScaleClickable(
+                                pressedScale = 0.92f,
+                                clipShape = footerLinkShape,
+                                onClick = onOpenLicense
+                            )
                             .padding(horizontal = 3.dp, vertical = 2.dp)
                     )
                     Text(
@@ -1860,8 +2196,11 @@ private fun ClassTrackPromoFooter(
                         fontWeight = FontWeight.SemiBold,
                         color = palette.accentBlue,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onScrollToTop)
+                            .pressScaleClickable(
+                                pressedScale = 0.92f,
+                                clipShape = footerLinkShape,
+                                onClick = onScrollToTop
+                            )
                             .padding(horizontal = 3.dp, vertical = 2.dp)
                     )
                 }
