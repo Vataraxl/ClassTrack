@@ -6,9 +6,9 @@
   <meta name="color-scheme" id="color-scheme-meta" content="light dark">
   <meta name="theme-color" id="theme-color-meta" content="#ffffff">
   <title>课轨 · ClassTrack — 纯本地高颜值的高校课表 Android 应用</title>
-  <meta name="description" content="纯本地运行、无广告的 Android 大学课表应用，支持教务导课、4 款桌面小组件、状态栏实况提醒与 AI 定制主题。">
+  <meta name="description" content="纯本地运行、无广告的 Android 大学课表应用，支持教务导课、4 款桌面小组件、状态栏实况提醒与双材质音乐人主题。">
   <meta property="og:title" content="课轨 · ClassTrack">
-  <meta property="og:description" content="纯本地运行、无广告的 Android 大学课表应用，支持教务导课、4 款桌面小组件、状态栏实况提醒与 AI 定制主题。">
+  <meta property="og:description" content="纯本地运行、无广告的 Android 大学课表应用，支持教务导课、4 款桌面小组件、状态栏实况提醒与双材质音乐人主题。">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://vataraxl.github.io/ClassTrack/">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
@@ -31,6 +31,11 @@
       if (tc) tc.setAttribute('content', resolved === 'dark' ? '#0b0d13' : '#ffffff');
       var cs = document.getElementById('color-scheme-meta');
       if (cs) cs.setAttribute('content', resolved);
+      var reducedMotion = false;
+      try {
+        reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      } catch (e) {}
+      root.setAttribute('data-motion', reducedMotion ? 'paused' : 'running');
       var annId = 'v1.1.1';
       try {
         if (localStorage.getItem('classtrack-dismissed-announcement') === annId) {
@@ -72,7 +77,7 @@
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
           </svg>
         </button>
-        <button type="button" class="pill-btn pill-btn--compact pill-btn--ghost" id="motion-toggle">
+        <button type="button" class="pill-btn pill-btn--compact pill-btn--ghost" id="motion-toggle" aria-pressed="false">
           暂停动效
         </button>
         <a class="pill-btn pill-btn--compact pill-btn--secondary header-github-btn"
@@ -91,6 +96,7 @@
         </button>
       </div>
     </div>
+    <div class="scroll-progress-bar" id="scroll-progress-bar" aria-hidden="true"></div>
   </header>
 
   <dialog class="mobile-drawer" id="mobile-drawer" aria-label="移动端导航菜单">
@@ -292,7 +298,11 @@
           </div>
 
           <div class="theater-float-col">
-            <div class="hero-vinyl-turntable" aria-hidden="true"></div>
+            <div class="hero-vinyl-turntable" id="hero-vinyl-turntable" aria-hidden="true">
+              <div class="vinyl-disc-rotor">
+                <div class="vinyl-disc-label"></div>
+              </div>
+            </div>
             <div class="dot-notif-card" id="dot-notif-card">
               <div class="dot-notif-top">
                 <div>
@@ -310,7 +320,9 @@
 
     <!-- 26 Icon-Only Bouncer Sine Wave Strip + Typing Statement -->
     <section class="bouncer-section reveal-on-scroll" aria-label="核心能力图标波浪带与宣言">
-      <ul class="bouncer-strip" id="bouncer-strip" aria-hidden="true"></ul>
+      <div class="bouncer-mask">
+        <ul class="bouncer-strip" id="bouncer-strip" aria-hidden="true"></ul>
+      </div>
       <div class="statement-wrap">
         <p class="editorial-statement">
           <span id="statement-text" data-full-text="课轨 ClassTrack 是纯本地运行的高校课表应用，将每一堂课谱写成黑胶唱片里的专属音轨。">课轨 ClassTrack 是纯本地运行的高校课表应用，将每一堂课谱写成黑胶唱片里的专属音轨。</span><span class="typing-caret is-done" id="statement-caret" aria-hidden="true"></span>
@@ -491,6 +503,7 @@
             <p class="solution-subhead">突破繁琐查课边界</p>
             <a class="pill-btn pill-btn--primary" href="#download">立即获取</a>
           </div>
+          <span class="morph-hover-hint" aria-hidden="true">悬停探索黑胶粒子形态</span>
           <span class="morph-touch-tip" aria-hidden="true">轻触空白处切换粒子形态</span>
         </div>
 
@@ -504,6 +517,7 @@
               查看 FAQ
             </button>
           </div>
+          <span class="morph-hover-hint" aria-hidden="true">悬停探索声学耳机形态</span>
           <span class="morph-touch-tip" aria-hidden="true">轻触空白处切换粒子形态</span>
         </div>
       </div>

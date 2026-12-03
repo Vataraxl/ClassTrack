@@ -361,13 +361,16 @@ class WebGLParticleField {
     this.ringPos = { x: 0, y: 0 };
     this.time = 0;
     this.isVisible = true;
+    this.enabled = false;
     this.running = false;
+    this.contextLost = false;
     this.rafId = 0;
+    this.canRun = typeof options.canRun === 'function' ? options.canRun : () => true;
 
     this.gl = canvas.getContext('webgl', {
       alpha: true,
-      antialias: true,
-      powerPreference: 'high-performance'
+      antialias: false,
+      powerPreference: 'default'
     });
 
     if (this.gl) {
@@ -375,6 +378,29 @@ class WebGLParticleField {
     } else {
       this.ctx2d = canvas.getContext('2d');
     }
+
+    // 处理 GPU 上下文丢失与自动恢复，避免页面切后台或设备休眠后黑屏
+    this.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+      this._stopLoop();
+    });
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.gl = this.canvas.getContext('webgl', {
+        alpha: true,
+        antialias: false,
+        powerPreference: 'default'
+      });
+      if (this.gl) {
+        this.initGL();
+        this.resize();
+        this.seedPoints();
+        this.stepSimulation(this.time);
+        this.draw();
+      }
+      this.syncRunning();
+    });
 
     this.resize();
     this.seedPoints();
@@ -554,6 +580,7 @@ class WebGLParticleField {
   }
 
   draw() {
+    if (this.contextLost || (this.gl && this.gl.isContextLost())) return;
     if (this.gl) {
       const gl = this.gl;
       gl.useProgram(this.program);
@@ -582,6 +609,7 @@ class WebGLParticleField {
 
     // 极简 Canvas2D 降级
     const ctx = this.ctx2d;
+    if (!ctx) return;
     ctx.clearRect(0, 0, this.width, this.height);
     for (let i = 0; i < this.count; i += 2) {
       const x = (this.simData[i * 4] / this.aspect * 0.5 + 0.5) * this.width;
@@ -595,30 +623,60 @@ class WebGLParticleField {
     }
   }
 
-  start() {
-    if (this.running) return;
+  shouldRun() {
+    return this.enabled && this.isVisible && !document.hidden && !this.contextLost && this.canRun();
+  }
+
+  setVisible(visible) {
+    const next = Boolean(visible);
+    if (this.isVisible === next) return;
+    this.isVisible = next;
+    this.syncRunning();
+  }
+
+  syncRunning() {
+    if (this.shouldRun()) {
+      this._startLoop();
+    } else {
+      this._stopLoop();
+    }
+  }
+
+  _startLoop() {
+    if (this.rafId || !this.shouldRun()) return;
     this.running = true;
     let last = performance.now();
     const tick = (now) => {
-      if (!this.running) return;
+      if (!this.shouldRun()) {
+        this._stopLoop();
+        return;
+      }
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
-      if (this.isVisible) {
-        this.time += dt;
-        this.stepSimulation(this.time);
-        this.draw();
-      }
+      this.time += dt;
+      this.stepSimulation(this.time);
+      this.draw();
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
   }
 
-  stop() {
+  _stopLoop() {
     this.running = false;
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
     }
+  }
+
+  start() {
+    this.enabled = true;
+    this.syncRunning();
+  }
+
+  stop() {
+    this.enabled = false;
+    this._stopLoop();
   }
 }
 
@@ -928,14 +986,17 @@ class MorphingParticleField {
     this.isHovering = false;
     this.hoverT = 0;
     this.isVisible = true;
+    this.enabled = false;
     this.running = false;
+    this.contextLost = false;
     this.rafId = 0;
     this.time = 0;
+    this.canRun = typeof options.canRun === 'function' ? options.canRun : () => true;
 
     this.gl = canvas.getContext('webgl', {
       alpha: true,
-      antialias: true,
-      powerPreference: 'high-performance'
+      antialias: false,
+      powerPreference: 'default'
     });
 
     if (this.gl) {
@@ -943,6 +1004,28 @@ class MorphingParticleField {
     } else {
       this.ctx2d = canvas.getContext('2d');
     }
+
+    this.canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+      this._stopLoop();
+    });
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this.gl = this.canvas.getContext('webgl', {
+        alpha: true,
+        antialias: false,
+        powerPreference: 'default'
+      });
+      if (this.gl) {
+        this.initGL();
+        this.resize();
+        this.seedPoints();
+        this.step(0.016);
+        this.draw();
+      }
+      this.syncRunning();
+    });
 
     this.resize();
     this.seedPoints();
@@ -1118,6 +1201,7 @@ class MorphingParticleField {
   }
 
   draw() {
+    if (this.contextLost || (this.gl && this.gl.isContextLost())) return;
     if (this.gl) {
       const gl = this.gl;
       gl.useProgram(this.program);
@@ -1137,6 +1221,7 @@ class MorphingParticleField {
     }
 
     const ctx = this.ctx2d;
+    if (!ctx) return;
     ctx.clearRect(0, 0, this.width, this.height);
     for (let i = 0; i < this.count; i++) {
       const x = (this.simData[i * 4] / this.aspect * 0.5 + 0.5) * this.width;
@@ -1151,42 +1236,97 @@ class MorphingParticleField {
     }
   }
 
-  start() {
-    if (this.running) return;
+  shouldRun() {
+    return this.enabled && this.isVisible && !document.hidden && !this.contextLost && this.canRun();
+  }
+
+  setVisible(visible) {
+    const next = Boolean(visible);
+    if (this.isVisible === next) return;
+    this.isVisible = next;
+    this.syncRunning();
+  }
+
+  syncRunning() {
+    if (this.shouldRun()) {
+      this._startLoop();
+    } else {
+      this._stopLoop();
+    }
+  }
+
+  _startLoop() {
+    if (this.rafId || !this.shouldRun()) return;
     this.running = true;
     let last = performance.now();
     const tick = (now) => {
-      if (!this.running) return;
+      if (!this.shouldRun()) {
+        this._stopLoop();
+        return;
+      }
       const elapsed = (now - last) / 1000;
       const dt = Math.min(0.05, elapsed);
       const morphDt = Math.min(0.25, elapsed);
       last = now;
-      if (this.isVisible) {
-        this.time += dt;
-        this.step(dt, morphDt);
-        this.draw();
-      }
+      this.time += dt;
+      this.step(dt, morphDt);
+      this.draw();
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
   }
 
-  stop() {
+  _stopLoop() {
     this.running = false;
     if (this.rafId) {
       cancelAnimationFrame(this.rafId);
       this.rafId = 0;
     }
   }
+
+  start() {
+    this.enabled = true;
+    this.syncRunning();
+  }
+
+  stop() {
+    this.enabled = false;
+    this._stopLoop();
+  }
 }
 
 // ============================================================
-// 3. 初始化全部 WebGL 粒子场、视口暂停与 Hero 滚动淡出
+// 3. 初始化全部 WebGL 粒子场、全局动效总线、明暗光波与滚动/缩放调度
 // ============================================================
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const colorSchemeQuery = window.matchMedia('(prefers-color-scheme: dark)');
-let userPausedMotion = reducedMotionQuery.matches;
+const finePointerQuery = window.matchMedia('(pointer: fine)');
+const supportsScrollTimeline = CSS.supports('animation-timeline: scroll()');
+const supportsViewTimeline = CSS.supports('(animation-timeline: view()) and (animation-range: entry)');
+const supportsViewExitTimeline = CSS.supports('(animation-timeline: view()) and (animation-range: exit)');
+
+let userPausedMotion = false;
 let hasCustomThemeSynced = false;
+let lastAppliedMotionPaused = null;
+
+const getSystemReducedMotion = () => {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return reducedMotionQuery.matches;
+  }
+};
+
+const isMotionPaused = () => userPausedMotion || getSystemReducedMotion();
+
+let ensureMotionStateSynced = () => isMotionPaused();
+
+const isElementNearViewport = (el, margin = 80) => {
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  const vh = window.innerHeight || 900;
+  return r.bottom >= -margin && r.top <= vh + margin;
+};
 
 const getSystemDark = () => {
   try {
@@ -1208,30 +1348,48 @@ let currentThemePref = (() => {
 
 const resolveDarkState = (pref) => (pref === 'auto' ? getSystemDark() : pref === 'dark');
 const initialDarkState = resolveDarkState(currentThemePref);
+const canRunMotion = () => !ensureMotionStateSynced();
 
 const heroField = new WebGLParticleField(document.getElementById('hero-canvas'), {
   theme: initialDarkState ? 'dark' : 'light',
   ringMode: 'hero',
   colors: initialDarkState ? ANTIGRAVITY_PAGE_DARK_COLORS : ANTIGRAVITY_LIGHT_COLORS,
-  particleScale: 0.92
+  particleScale: 0.92,
+  canRun: canRunMotion
 });
 
 const morphLeftField = new MorphingParticleField(document.getElementById('morph-left-canvas'), 'vinyl', {
-  isDarkPage: initialDarkState
+  isDarkPage: initialDarkState,
+  canRun: canRunMotion
 });
 const morphRightField = new MorphingParticleField(document.getElementById('morph-right-canvas'), 'headphones', {
-  isDarkPage: initialDarkState
+  isDarkPage: initialDarkState,
+  canRun: canRunMotion
 });
 
 const darkField = new WebGLParticleField(document.getElementById('dark-canvas'), {
   theme: 'dark',
   ringMode: 'dark',
   colors: ANTIGRAVITY_DARK_COLORS,
-  particleScale: 0.96
+  particleScale: 0.96,
+  canRun: canRunMotion
 });
 
 const allFields = [heroField, morphLeftField, morphRightField, darkField];
 const lightFields = [heroField];
+
+// 初始根据首屏实际位置设定可见态，避免离屏 WebGL 在首个 IO 回调前无谓调度 rAF
+allFields.forEach((f) => {
+  f.isVisible = isElementNearViewport(f.canvas, 80);
+});
+
+function forceDrawVisibleWebGL() {
+  allFields.forEach((f) => {
+    if (f.isVisible && !f.contextLost) {
+      f.draw();
+    }
+  });
+}
 
 function syncPageColorScheme(isDark) {
   morphLeftField.setDarkMode(isDark);
@@ -1245,6 +1403,60 @@ function syncPageColorScheme(isDark) {
     }
   });
 }
+
+// ============================================================
+// 3B. 分段控件物理滑轨胶囊控制器（translate3d + width，支持 ResizeObserver 与 <dialog> 重测）
+// ============================================================
+function createSegmentedThumb(container, activeSelector) {
+  if (!container) return null;
+  const thumb = document.createElement('span');
+  thumb.className = 'seg-thumb is-no-transition';
+  thumb.setAttribute('aria-hidden', 'true');
+  container.prepend(thumb);
+  container.classList.add('has-seg-thumb');
+
+  let hasPositioned = false;
+  let roRaf = 0;
+
+  const update = (immediate = false) => {
+    const activeEl = container.querySelector(activeSelector);
+    if (!activeEl || container.offsetWidth === 0 || activeEl.offsetWidth === 0) {
+      thumb.style.opacity = '0';
+      return;
+    }
+    const skipAnim = immediate || !hasPositioned || isMotionPaused();
+    if (skipAnim) {
+      thumb.classList.add('is-no-transition');
+    }
+    thumb.style.width = `${activeEl.offsetWidth}px`;
+    thumb.style.height = `${activeEl.offsetHeight}px`;
+    thumb.style.transform = `translate3d(${activeEl.offsetLeft}px, ${activeEl.offsetTop}px, 0)`;
+    thumb.style.opacity = '1';
+    if (skipAnim) {
+      void thumb.offsetWidth;
+      thumb.classList.remove('is-no-transition');
+    }
+    hasPositioned = true;
+  };
+
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => {
+      if (roRaf) cancelAnimationFrame(roRaf);
+      roRaf = requestAnimationFrame(() => {
+        roRaf = 0;
+        update(true);
+      });
+    });
+    ro.observe(container);
+  }
+
+  return { update };
+}
+
+const drawerThemeThumb = createSegmentedThumb(
+  document.querySelector('.drawer-theme-seg'),
+  '.drawer-theme-btn.is-active'
+);
 
 const THEME_PREF_LABELS = {
   auto: '跟随系统',
@@ -1279,6 +1491,7 @@ function applyThemePreference(pref, persist = false) {
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
+  drawerThemeThumb?.update();
 
   if (persist) {
     try {
@@ -1291,9 +1504,15 @@ function applyThemePreference(pref, persist = false) {
 
 applyThemePreference(currentThemePref, false);
 
+// 桌面端 pointer: fine 明暗切换圆形光波（View Transitions API，防快速连点同帧重入死锁 + 竞态版本号守卫 + WebGL 同步重绘）
+let activeThemeTransition = null;
+let themeTransitionTimeout = 0;
+let lastThemeVtStartAt = 0;
+let themeApplyVersion = 0;
 const themeToggleBtn = document.getElementById('theme-toggle');
 if (themeToggleBtn) {
-  themeToggleBtn.addEventListener('click', () => {
+  themeToggleBtn.addEventListener('click', (e) => {
+    const myVersion = ++themeApplyVersion;
     const sys = getSystemDark() ? 'dark' : 'light';
     const opposite = sys === 'dark' ? 'light' : 'dark';
     let nextPref = 'auto';
@@ -1304,7 +1523,98 @@ if (themeToggleBtn) {
     } else {
       nextPref = 'auto';
     }
-    applyThemePreference(nextPref, true);
+
+    const prevResolved = resolveDarkState(currentThemePref) ? 'dark' : 'light';
+    const nextResolved = resolveDarkState(nextPref) ? 'dark' : 'light';
+    const root = document.documentElement;
+    const now = performance.now();
+
+    // 若前一次全屏 :root VT 仍在途或冷却中，先跳过旧过渡并立即同步切色，避免同调用栈重入 startViewTransition 卡死渲染线程
+    if (activeThemeTransition || (now - lastThemeVtStartAt) < 420) {
+      if (activeThemeTransition) {
+        const pending = activeThemeTransition;
+        activeThemeTransition = null;
+        clearTimeout(themeTransitionTimeout);
+        themeTransitionTimeout = 0;
+        root.classList.remove('vt-theme-wipe');
+        try {
+          pending.skipTransition?.();
+        } catch {}
+      }
+      applyThemePreference(nextPref, true);
+      forceDrawVisibleWebGL();
+      return;
+    }
+
+    const canWipe =
+      prevResolved !== nextResolved &&
+      !isMotionPaused() &&
+      finePointerQuery.matches &&
+      typeof document.startViewTransition === 'function';
+
+    if (!canWipe) {
+      applyThemePreference(nextPref, true);
+      forceDrawVisibleWebGL();
+      return;
+    }
+
+    const rect = themeToggleBtn.getBoundingClientRect();
+    const x = e.clientX || (rect.left + rect.width / 2);
+    const y = e.clientY || (rect.top + rect.height / 2);
+    const endRadius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+
+    lastThemeVtStartAt = now;
+    root.classList.add('vt-theme-wipe');
+    let transition = null;
+    try {
+      transition = document.startViewTransition(() => {
+        if (myVersion !== themeApplyVersion) return;
+        applyThemePreference(nextPref, true);
+        forceDrawVisibleWebGL();
+      });
+    } catch {
+      root.classList.remove('vt-theme-wipe');
+      applyThemePreference(nextPref, true);
+      forceDrawVisibleWebGL();
+      return;
+    }
+
+    activeThemeTransition = transition;
+    const cleanupTransition = () => {
+      if (activeThemeTransition === transition) {
+        activeThemeTransition = null;
+        clearTimeout(themeTransitionTimeout);
+        themeTransitionTimeout = 0;
+        root.classList.remove('vt-theme-wipe');
+      }
+    };
+    themeTransitionTimeout = setTimeout(cleanupTransition, 650);
+
+    transition.ready
+      .then(() => {
+        if (activeThemeTransition !== transition) return;
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${endRadius}px at ${x}px ${y}px)`
+            ]
+          },
+          {
+            duration: 360,
+            easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            pseudoElement: '::view-transition-new(root)'
+          }
+        );
+      })
+      .catch(() => {});
+
+    transition.finished
+      .catch(() => {})
+      .finally(cleanupTransition);
   });
 }
 
@@ -1326,55 +1636,93 @@ if (typeof colorSchemeQuery.addEventListener === 'function') {
   colorSchemeQuery.addListener(refreshAutoThemeIfNeeded);
 }
 
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) refreshAutoThemeIfNeeded();
-});
-window.addEventListener('pageshow', refreshAutoThemeIfNeeded);
-window.addEventListener('focus', refreshAutoThemeIfNeeded);
-
-let startBouncerWave = () => {};
+let syncBouncerWave = () => {};
 let stopBouncerWave = () => {};
+let finishStatementTypingImmediately = () => {};
+let stopCursorPill = () => {};
+let resetBouncerScrubOnPause = () => {};
+let scheduleScrollWork = () => {};
+
+const heroSectionEl = document.querySelector('.hero-section');
+const heroCanvasEl = document.getElementById('hero-canvas');
+const headerEl = document.getElementById('site-header');
+const scrollProgressBarEl = document.getElementById('scroll-progress-bar');
 
 function syncMotionLoop() {
+  const paused = isMotionPaused();
+  lastAppliedMotionPaused = paused;
+  const root = document.documentElement;
+  root.setAttribute('data-motion', paused ? 'paused' : 'running');
+
   const toggleBtn = document.getElementById('motion-toggle');
-  if (userPausedMotion) {
+  if (toggleBtn) {
+    toggleBtn.textContent = paused ? '播放动效' : '暂停动效';
+    toggleBtn.setAttribute('aria-pressed', paused ? 'true' : 'false');
+  }
+
+  if (paused) {
     allFields.forEach((f) => f.stop());
     stopBouncerWave();
-    toggleBtn.textContent = '播放动效';
+    finishStatementTypingImmediately();
+    stopCursorPill();
+    if (heroCanvasEl) heroCanvasEl.style.opacity = '1';
+    resetBouncerScrubOnPause();
   } else {
     allFields.forEach((f) => f.start());
-    startBouncerWave();
-    toggleBtn.textContent = '暂停动效';
+    syncBouncerWave();
+    scheduleScrollWork();
   }
 }
 
-syncMotionLoop();
+ensureMotionStateSynced = () => {
+  const paused = isMotionPaused();
+  if (paused !== lastAppliedMotionPaused) {
+    syncMotionLoop();
+  }
+  return paused;
+};
+
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    refreshAutoThemeIfNeeded();
+  }
+  ensureMotionStateSynced();
+  allFields.forEach((f) => f.syncRunning());
+  syncBouncerWave();
+});
+window.addEventListener('pageshow', () => {
+  refreshAutoThemeIfNeeded();
+  ensureMotionStateSynced();
+});
+window.addEventListener('focus', () => {
+  refreshAutoThemeIfNeeded();
+  ensureMotionStateSynced();
+});
 
 document.getElementById('motion-toggle').addEventListener('click', () => {
   userPausedMotion = !userPausedMotion;
   syncMotionLoop();
 });
 
+const onReducedMotionChange = () => {
+  ensureMotionStateSynced();
+};
+if (typeof reducedMotionQuery.addEventListener === 'function') {
+  reducedMotionQuery.addEventListener('change', onReducedMotionChange);
+} else if (typeof reducedMotionQuery.addListener === 'function') {
+  reducedMotionQuery.addListener(onReducedMotionChange);
+}
+
 const canvasObserver = new IntersectionObserver((entries) => {
   for (const entry of entries) {
     const field = allFields.find((f) => f.canvas === entry.target);
     if (field) {
-      field.isVisible = entry.isIntersecting;
+      field.setVisible(entry.isIntersecting);
     }
   }
 }, { rootMargin: '80px 0px', threshold: 0 });
 
 allFields.forEach((f) => canvasObserver.observe(f.canvas));
-
-window.addEventListener('resize', () => {
-  allFields.forEach((f) => {
-    f.resize();
-    f.seedPoints();
-    if (f.stepSimulation) f.stepSimulation(f.time);
-    else f.step(0.016);
-    f.draw();
-  });
-}, { passive: true });
 
 // 鼠标引力交互 & 50/50 悬停聚拢变形绑定
 const bindPointer = (el, field) => {
@@ -1422,22 +1770,51 @@ const bindMorphCol = (selector, morphField) => {
 bindMorphCol('[data-morph-shape="vinyl"]', morphLeftField);
 bindMorphCol('[data-morph-shape="headphones"]', morphRightField);
 
-// Hero 粒子随向下滚动渐隐（100% 对标 antigravity.google ScrollTrigger）
-const heroSectionEl = document.querySelector('.hero-section');
-const heroCanvasEl = document.getElementById('hero-canvas');
-window.addEventListener('scroll', () => {
-  const rect = heroSectionEl.getBoundingClientRect();
-  const progress = Math.max(0, Math.min(1, -rect.top / Math.max(1, rect.height * 0.78)));
-  heroCanvasEl.style.opacity = String(1 - progress);
-}, { passive: true });
+// 顶栏主导航 Scrollspy（单一 IntersectionObserver 驱动 .is-current）
+const navLinks = Array.from(document.querySelectorAll('.main-nav a[href^="#"]'));
+const spySections = navLinks
+  .map((link) => {
+    const id = link.getAttribute('href')?.slice(1);
+    const section = id ? document.getElementById(id) : null;
+    return section ? { id, link, section } : null;
+  })
+  .filter(Boolean);
 
-// Header 滚动阴影/底色同步 & Scroll Reveal 降级
-const headerEl = document.getElementById('site-header');
-const onScrollHeader = () => headerEl.classList.toggle('header--scrolled', window.scrollY > 40);
-onScrollHeader();
-window.addEventListener('scroll', onScrollHeader, { passive: true });
+const spyVisibleRatios = new Map();
+const setActiveNavSection = (activeId) => {
+  navLinks.forEach((link) => {
+    const isCurrent = activeId && link.getAttribute('href') === `#${activeId}`;
+    link.classList.toggle('is-current', Boolean(isCurrent));
+    if (isCurrent) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  });
+};
 
-if (!CSS.supports('(animation-timeline: view()) and (animation-range: entry)') && !reducedMotionQuery.matches) {
+if (spySections.length) {
+  const spyObserver = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      spyVisibleRatios.set(entry.target.id, entry.isIntersecting ? entry.intersectionRatio : 0);
+    }
+    if (window.scrollY < 160) {
+      setActiveNavSection(null);
+      return;
+    }
+    let bestId = null;
+    let bestRatio = 0;
+    for (const { id } of spySections) {
+      const ratio = spyVisibleRatios.get(id) || 0;
+      if (ratio > bestRatio) {
+        bestRatio = ratio;
+        bestId = id;
+      }
+    }
+    if (bestId) setActiveNavSection(bestId);
+  }, { rootMargin: '-18% 0px -52% 0px', threshold: [0, 0.15, 0.35, 0.6] });
+
+  spySections.forEach(({ section }) => spyObserver.observe(section));
+}
+
+if (!supportsViewTimeline && !isMotionPaused()) {
   const revealEls = document.querySelectorAll('.reveal-on-scroll');
   revealEls.forEach((el) => el.classList.add('js-reveal-pending'));
   const revealObserver = new IntersectionObserver((entries) => {
@@ -1452,7 +1829,7 @@ if (!CSS.supports('(animation-timeline: view()) and (animation-range: entry)') &
 }
 
 // ============================================================
-// 4. 26 枚圆盘行进正弦波 + 滚动横向视差 + 宣言流光打字机
+// 4. 26 枚圆盘行进正弦波（真休眠）+ rAF 节流滚动视差 + 防闪屏 rAF 打字机
 // ============================================================
 const BOUNCER_PATHS = [
   '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/>',
@@ -1492,9 +1869,8 @@ function measureBouncerOffsets() {
   });
 }
 measureBouncerOffsets();
-window.addEventListener('resize', measureBouncerOffsets, { passive: true });
 
-let bouncerWaveVisible = true;
+let bouncerWaveVisible = isElementNearViewport(bouncerSection, 100);
 let bouncerWavePhase = 0;
 let bouncerRaf = 0;
 let bouncerLastTime = performance.now();
@@ -1512,38 +1888,54 @@ function applyBouncerWave(phasePx) {
 
 applyBouncerWave(0);
 
-startBouncerWave = () => {
-  if (bouncerRaf) return;
-  bouncerLastTime = performance.now();
-  const loop = (now) => {
-    const dt = Math.min(0.05, (now - bouncerLastTime) / 1000);
-    bouncerLastTime = now;
-    if (bouncerWaveVisible && !userPausedMotion) {
-      const wavelength = Math.max(960, window.innerWidth);
-      bouncerWavePhase = (bouncerWavePhase + (dt / 7.0) * wavelength) % wavelength;
-      applyBouncerWave(bouncerWavePhase);
-    }
-    bouncerRaf = requestAnimationFrame(loop);
-  };
-  bouncerRaf = requestAnimationFrame(loop);
-};
-
 stopBouncerWave = () => {
   if (bouncerRaf) {
     cancelAnimationFrame(bouncerRaf);
     bouncerRaf = 0;
   }
+  bouncerSection?.classList.remove('is-wave-active');
 };
 
-if (!userPausedMotion) startBouncerWave();
+syncBouncerWave = () => {
+  const shouldRun = bouncerWaveVisible && !document.hidden && !ensureMotionStateSynced();
+  if (!shouldRun) {
+    stopBouncerWave();
+    return;
+  }
+  if (bouncerRaf) return;
+  bouncerSection?.classList.add('is-wave-active');
+  bouncerLastTime = performance.now();
+  const loop = (now) => {
+    if (!bouncerWaveVisible || document.hidden || ensureMotionStateSynced()) {
+      stopBouncerWave();
+      return;
+    }
+    const dt = Math.min(0.05, (now - bouncerLastTime) / 1000);
+    bouncerLastTime = now;
+    const wavelength = Math.max(960, window.innerWidth);
+    bouncerWavePhase = (bouncerWavePhase + (dt / 7.0) * wavelength) % wavelength;
+    applyBouncerWave(bouncerWavePhase);
+    bouncerRaf = requestAnimationFrame(loop);
+  };
+  bouncerRaf = requestAnimationFrame(loop);
+};
 
 const bouncerObserver = new IntersectionObserver((entries) => {
-  for (const e of entries) bouncerWaveVisible = e.isIntersecting;
+  for (const e of entries) {
+    bouncerWaveVisible = e.isIntersecting;
+    syncBouncerWave();
+  }
 }, { rootMargin: '100px 0px', threshold: 0 });
 bouncerObserver.observe(bouncerSection);
 
-// 滚动水平视差（相对视口中心对称滑动，桌面 250px、手机 150px 行程）
+// 滚动水平视差（受可见性与暂停总控约束）
 const updateBouncerScrub = () => {
+  if (!bouncerSection || !bouncerStrip) return;
+  if (isMotionPaused()) {
+    bouncerStrip.style.transform = 'translate3d(-50%, 0, 0)';
+    return;
+  }
+  if (!bouncerWaveVisible) return;
   const rect = bouncerSection.getBoundingClientRect();
   const vh = window.innerHeight || 900;
   const progress = Math.max(0, Math.min(1, (vh - rect.top) / (vh + rect.height)));
@@ -1551,40 +1943,190 @@ const updateBouncerScrub = () => {
   const shiftX = maxShift - progress * (maxShift * 2);
   bouncerStrip.style.transform = `translate3d(calc(-50% + ${shiftX.toFixed(1)}px), 0, 0)`;
 };
-updateBouncerScrub();
-window.addEventListener('scroll', updateBouncerScrub, { passive: true });
 
-// 宣言流光竖线打字机入场
+resetBouncerScrubOnPause = () => {
+  if (bouncerStrip) {
+    bouncerStrip.style.transform = 'translate3d(-50%, 0, 0)';
+  }
+};
+
+// 合并后的 rAF 节流全局滚动调度器（顶栏状态 + 进度条降级 + Hero 淡出降级 + 波浪视差）
+let scrollTicking = false;
+const runScrollWork = () => {
+  scrollTicking = false;
+  const scrollY = window.scrollY || 0;
+  if (headerEl) {
+    headerEl.classList.toggle('header--scrolled', scrollY > 40);
+  }
+  if (scrollY < 160) {
+    setActiveNavSection(null);
+  }
+  if (scrollProgressBarEl && (!supportsScrollTimeline || isMotionPaused())) {
+    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const ratio = Math.max(0, Math.min(1, scrollY / maxScroll));
+    scrollProgressBarEl.style.setProperty('--scroll-progress', ratio.toFixed(4));
+  }
+  if (heroCanvasEl && heroSectionEl) {
+    if (isMotionPaused()) {
+      heroCanvasEl.style.opacity = '1';
+    } else if (!supportsViewExitTimeline) {
+      const rect = heroSectionEl.getBoundingClientRect();
+      const progress = Math.max(0, Math.min(1, -rect.top / Math.max(1, rect.height * 0.78)));
+      heroCanvasEl.style.opacity = String(1 - progress);
+    } else if (heroCanvasEl.style.opacity) {
+      heroCanvasEl.style.opacity = '';
+    }
+  }
+  updateBouncerScrub();
+};
+
+scheduleScrollWork = () => {
+  if (scrollTicking) return;
+  scrollTicking = true;
+  requestAnimationFrame(runScrollWork);
+};
+
+runScrollWork();
+window.addEventListener('scroll', scheduleScrollWork, { passive: true });
+
+// 全局 resize 150ms 防抖（忽略移动端地址栏纯高度微变，避免粒子场反复重建闪屏）
+let globalResizeTimer = 0;
+let lastResizeWidth = window.innerWidth;
+let lastResizeHeight = window.innerHeight;
+window.addEventListener('resize', () => {
+  clearTimeout(globalResizeTimer);
+  globalResizeTimer = setTimeout(() => {
+    const nextW = window.innerWidth;
+    const nextH = window.innerHeight;
+    const dw = Math.abs(nextW - lastResizeWidth);
+    const dh = Math.abs(nextH - lastResizeHeight);
+    if (dw < 2 && dh < 120) return;
+    lastResizeWidth = nextW;
+    lastResizeHeight = nextH;
+
+    allFields.forEach((f) => {
+      f.resize();
+      f.seedPoints();
+      if (f.stepSimulation) f.stepSimulation(f.time);
+      else f.step(0.016);
+      f.draw();
+    });
+    measureBouncerOffsets();
+    applyBouncerWave(bouncerWavePhase);
+    scheduleScrollWork();
+  }, 150);
+}, { passive: true });
+
+// 宣言流光竖线打字机入场（rAF 步进 + 入屏前防闪屏 + 暂停立即直出全文）
 const statementEl = document.querySelector('.editorial-statement');
 const statementTextEl = document.getElementById('statement-text');
 const statementCaretEl = document.getElementById('statement-caret');
 const fullStatement = statementTextEl.getAttribute('data-full-text') || statementTextEl.textContent;
 let statementTyped = false;
+let statementTypeRaf = 0;
+let statementCaretTimer = 0;
+
+if (statementEl) {
+  statementEl.setAttribute('aria-label', fullStatement);
+}
+
+// 尚未入屏且动效开启时预清空，防止滚动入屏瞬间先闪全文再重写
+if (!isMotionPaused() && statementEl && statementEl.getBoundingClientRect().top > window.innerHeight * 0.9) {
+  statementTextEl.textContent = '';
+}
 
 const statementObserver = new IntersectionObserver((entries) => {
   for (const entry of entries) {
     if (!entry.isIntersecting || statementTyped) continue;
     statementTyped = true;
     statementObserver.disconnect();
-    if (reducedMotionQuery.matches || userPausedMotion) {
+    if (isMotionPaused()) {
       statementTextEl.textContent = fullStatement;
       statementCaretEl.classList.add('is-done');
       return;
     }
-    let idx = 0;
     statementTextEl.textContent = '';
     statementCaretEl.classList.remove('is-done');
-    const typeTimer = setInterval(() => {
-      idx++;
-      statementTextEl.textContent = fullStatement.slice(0, idx);
-      if (idx >= fullStatement.length) {
-        clearInterval(typeTimer);
-        setTimeout(() => statementCaretEl.classList.add('is-done'), 600);
+    const startTs = performance.now();
+    const msPerChar = 24;
+    let lastCount = 0;
+
+    const stepType = (now) => {
+      if (isMotionPaused()) {
+        finishStatementTypingImmediately();
+        return;
       }
-    }, 24);
+      const nextCount = Math.min(fullStatement.length, Math.floor((now - startTs) / msPerChar) + 1);
+      if (nextCount !== lastCount) {
+        lastCount = nextCount;
+        statementTextEl.textContent = fullStatement.slice(0, nextCount);
+      }
+      if (nextCount >= fullStatement.length) {
+        statementTypeRaf = 0;
+        statementCaretTimer = setTimeout(() => {
+          statementCaretEl.classList.add('is-done');
+        }, 500);
+        return;
+      }
+      statementTypeRaf = requestAnimationFrame(stepType);
+    };
+    statementTypeRaf = requestAnimationFrame(stepType);
   }
-}, { rootMargin: '0px 0px -18% 0px', threshold: 0.1 });
+}, { rootMargin: '0px 0px -16% 0px', threshold: 0.1 });
+
+finishStatementTypingImmediately = () => {
+  if (statementTypeRaf) {
+    cancelAnimationFrame(statementTypeRaf);
+    statementTypeRaf = 0;
+  }
+  if (statementCaretTimer) {
+    clearTimeout(statementCaretTimer);
+    statementCaretTimer = 0;
+  }
+  statementTyped = true;
+  statementObserver.disconnect();
+  statementTextEl.textContent = fullStatement;
+  statementCaretEl.classList.add('is-done');
+};
+
 statementObserver.observe(statementEl);
+
+// 启动全局动效状态同步，挂载强引用媒体监听防动态仿真漏触发，并暴露只读诊断钩子便于验收 5 路 rAF 真休眠
+syncMotionLoop();
+
+// 首帧稳定后再额外挂载挂在 window 上的强引用 MediaQueryList，兼容 Chromium/CDP 动态媒体仿真
+const bindLiveMediaWatchers = () => {
+  const liveReducedMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const liveSchemeMql = window.matchMedia('(prefers-color-scheme: dark)');
+  liveReducedMql.onchange = () => ensureMotionStateSynced();
+  liveSchemeMql.onchange = () => refreshAutoThemeIfNeeded();
+  window.__classtrackMql = {
+    reducedMotionQuery,
+    colorSchemeQuery,
+    liveReducedMql,
+    liveSchemeMql
+  };
+  ensureMotionStateSynced();
+};
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', bindLiveMediaWatchers, { once: true });
+} else {
+  requestAnimationFrame(bindLiveMediaWatchers);
+}
+
+window.__classtrackMotion = {
+  getState: () => {
+    const paused = ensureMotionStateSynced();
+    return {
+      paused,
+      heroRaf: heroField.rafId,
+      morphLeftRaf: morphLeftField.rafId,
+      morphRightRaf: morphRightField.rafId,
+      darkRaf: darkField.rafId,
+      bouncerRaf
+    };
+  }
+};
 
 // ============================================================
 // 5. 预览台色点切换、周/日视图切换、材质切换、歌词切换与 28 点阵交互
@@ -1684,6 +2226,35 @@ const dayStripEl = document.getElementById('day-strip');
 const dayStripSummaryEl = document.getElementById('day-strip-summary');
 const dayTodayBtn = document.getElementById('day-today-btn');
 const dayTimelineListEl = document.getElementById('day-timeline-list');
+const heroVinylTurntableEl = document.getElementById('hero-vinyl-turntable');
+
+// 预览台与小组件 5 处物理滑轨胶囊实例化（加上前面已创建的 drawerThemeThumb 共 6 个实例）
+const toolbarSegControls = document.querySelectorAll('.theater-toolbar .segmented-control');
+const scheduleSegThumb = createSegmentedThumb(toolbarSegControls[0], '.seg-btn.is-active');
+const uiModeSegThumb = createSegmentedThumb(toolbarSegControls[1], '.seg-btn.is-active');
+const phoneViewSegThumb = createSegmentedThumb(document.querySelector('.phone-view-switch'), '.phone-view-btn.is-active');
+const widgetTabsThumb = createSegmentedThumb(document.querySelector('.widget-tabs'), '.widget-tab.is-active');
+const widgetPhaseThumb = createSegmentedThumb(document.querySelector('.widget-phase-group'), '.widget-phase-btn.is-active');
+
+function syncPreviewThumbs(immediate = false) {
+  scheduleSegThumb?.update(immediate);
+  uiModeSegThumb?.update(immediate);
+  phoneViewSegThumb?.update(immediate);
+}
+
+function animatePanelSlide(el, direction = 1, distance = 12, duration = 220) {
+  if (!el || isMotionPaused() || typeof el.animate !== 'function') return;
+  el.animate(
+    [
+      { opacity: 0, transform: `translate3d(${direction * distance}px, 0, 0)` },
+      { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+    ],
+    {
+      duration,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+    }
+  );
+}
 
 function renderDayStrip() {
   if (!dayStripEl) return;
@@ -1703,14 +2274,16 @@ function renderDayStrip() {
       <span class="day-chip-dot${item.courses.length ? '' : ' is-empty'}" aria-hidden="true"></span>
     `;
     btn.addEventListener('click', () => {
+      if (selectedDayOfWeek === item.day) return;
+      const dir = item.day > selectedDayOfWeek ? 1 : -1;
       selectedDayOfWeek = item.day;
-      renderDaySchedule();
+      renderDaySchedule(dir);
     });
     dayStripEl.appendChild(btn);
   });
 }
 
-function renderDayTimeline() {
+function renderDayTimeline(animateDir = 0) {
   if (!dayTimelineListEl || !dayStripSummaryEl) return;
   const dayData = DAY_SCHEDULE_DATA.find((d) => d.day === selectedDayOfWeek) || DAY_SCHEDULE_DATA[2];
   const isToday = dayData.day === TODAY_DAY_OF_WEEK;
@@ -1731,10 +2304,14 @@ function renderDayTimeline() {
       <p>第 14 周${dayData.fullLabel}为自由时间，适合自习或切换音乐人主题小憩。</p>
     `;
     dayTimelineListEl.appendChild(empty);
+    if (animateDir !== 0) animatePanelSlide(dayTimelineListEl, animateDir, 12, 220);
     return;
   }
 
+  let focusFillEl = null;
+  let focusProgressRatio = 0.8;
   if (isToday && dayData.focus) {
+    focusProgressRatio = Math.max(0, Math.min(1, dayData.focus.progress / 100));
     const focusCard = document.createElement('div');
     focusCard.className = 'day-focus-card';
     focusCard.innerHTML = `
@@ -1747,10 +2324,11 @@ function renderDayTimeline() {
         <span class="day-focus-meta">${dayData.focus.meta}</span>
       </div>
       <div class="day-focus-track" aria-hidden="true">
-        <span class="day-focus-fill" style="width: ${dayData.focus.progress}%;"></span>
+        <span class="day-focus-fill" style="--progress: ${focusProgressRatio};"></span>
       </div>
     `;
     dayTimelineListEl.appendChild(focusCard);
+    focusFillEl = focusCard.querySelector('.day-focus-fill');
   }
 
   dayData.courses.forEach((course, idx) => {
@@ -1799,15 +2377,33 @@ function renderDayTimeline() {
     `;
     dayTimelineListEl.appendChild(row);
   });
+
+  if (animateDir !== 0) {
+    animatePanelSlide(dayTimelineListEl, animateDir, 12, 220);
+  }
+  if (focusFillEl && !isMotionPaused() && typeof focusFillEl.animate === 'function') {
+    focusFillEl.animate(
+      [
+        { transform: 'scaleX(0.18)' },
+        { transform: `scaleX(${focusProgressRatio})` }
+      ],
+      {
+        duration: 420,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+      }
+    );
+  }
 }
 
-function renderDaySchedule() {
+function renderDaySchedule(animateDir = 0) {
   renderDayStrip();
-  renderDayTimeline();
+  renderDayTimeline(animateDir);
 }
 
 function setScheduleView(viewMode) {
   const next = viewMode === 'day' ? 'day' : 'week';
+  const changed = next !== currentScheduleView;
+  const dir = next === 'day' ? 1 : -1;
   currentScheduleView = next;
   phoneShell.setAttribute('data-schedule-view', next);
   if (weekScheduleView) weekScheduleView.hidden = next !== 'week';
@@ -1823,8 +2419,14 @@ function setScheduleView(viewMode) {
     }
   });
 
+  scheduleSegThumb?.update();
+  phoneViewSegThumb?.update();
+
   if (next === 'day') {
-    renderDaySchedule();
+    renderDaySchedule(0);
+    if (changed) animatePanelSlide(dayScheduleView, dir, 12, 220);
+  } else if (changed) {
+    animatePanelSlide(weekScheduleView, dir, 12, 220);
   }
 }
 
@@ -1835,41 +2437,68 @@ document.querySelectorAll('[data-schedule-view]').forEach((btn) => {
 });
 
 dayTodayBtn?.addEventListener('click', () => {
+  if (selectedDayOfWeek === TODAY_DAY_OF_WEEK) return;
+  const dir = TODAY_DAY_OF_WEEK > selectedDayOfWeek ? 1 : -1;
   selectedDayOfWeek = TODAY_DAY_OF_WEEK;
-  renderDaySchedule();
+  renderDaySchedule(dir);
 });
 
-function buildPreviewThemeDots() {
-  previewThemeBar.innerHTML = '';
-  ARTIST_THEMES.forEach((theme) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `theme-dot-btn${theme.id === currentTheme.id ? ' is-active' : ''}`;
-    btn.setAttribute('aria-label', `切换到 ${theme.displayName}`);
-    btn.innerHTML = `
-      <span class="theme-dot-swatch" style="background: ${theme.primary};"></span>
-      <span class="theme-dot-name">${theme.displayName}</span>
-    `;
-    btn.addEventListener('click', () => applyTheme(theme.id, true));
-    previewThemeBar.appendChild(btn);
+let previewThemeDotsBuilt = false;
+function syncPreviewThemeDots() {
+  if (!previewThemeBar) return;
+  if (!previewThemeDotsBuilt) {
+    previewThemeBar.innerHTML = '';
+    ARTIST_THEMES.forEach((theme) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'theme-dot-btn';
+      btn.setAttribute('data-theme-id', theme.id);
+      btn.setAttribute('aria-label', `切换到 ${theme.displayName}`);
+      btn.innerHTML = `
+        <span class="theme-dot-swatch" style="background: ${theme.primary};"></span>
+        <span class="theme-dot-name">${theme.displayName}</span>
+      `;
+      btn.addEventListener('click', () => applyTheme(theme.id, true));
+      previewThemeBar.appendChild(btn);
+    });
+    previewThemeDotsBuilt = true;
+  }
+  previewThemeBar.querySelectorAll('.theme-dot-btn').forEach((btn) => {
+    const active = btn.getAttribute('data-theme-id') === currentTheme.id;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
 }
 
+// 28 点阵 DOM 一次性构建与原地复用（配合 CSS --i 实现 10ms 级联点亮波浪）
+let dotMatrixCells = [];
 function renderDotMatrix(litCount = 18) {
   const matrix = document.getElementById('dot-matrix');
-  matrix.innerHTML = '';
-  for (let i = 0; i < 28; i++) {
-    const dot = document.createElement('span');
-    dot.className = 'dot-cell';
-    if (i < litCount) dot.classList.add('is-lit');
-    if (i === litCount - 1) dot.classList.add('is-head');
-    matrix.appendChild(dot);
+  if (!matrix) return;
+  if (dotMatrixCells.length !== 28) {
+    matrix.innerHTML = '';
+    dotMatrixCells = [];
+    for (let i = 0; i < 28; i++) {
+      const dot = document.createElement('span');
+      dot.className = 'dot-cell';
+      dot.style.setProperty('--i', String(i));
+      matrix.appendChild(dot);
+      dotMatrixCells.push(dot);
+    }
+  }
+  for (let i = 0; i < dotMatrixCells.length; i++) {
+    const dot = dotMatrixCells[i];
+    dot.classList.toggle('is-lit', i < litCount);
+    dot.classList.toggle('is-head', i === litCount - 1);
   }
 }
 
+let hasInitialThemeApplied = false;
 function applyTheme(themeId, syncParticles = false) {
   const found = ARTIST_THEMES.find((t) => t.id === themeId);
   if (!found) return;
+  const themeChanged = hasInitialThemeApplied && currentTheme.id !== found.id;
+  hasInitialThemeApplied = true;
   currentTheme = found;
   currentLyricIndex = 0;
   widgetLyricIndex = 0;
@@ -1893,12 +2522,30 @@ function applyTheme(themeId, syncParticles = false) {
     block.style.setProperty('--course-accent', found.accents[slot % found.accents.length]);
   });
 
-  updateLyricBar();
-  renderDaySchedule();
-  if (typeof renderWidgetShowcase === 'function') {
-    renderWidgetShowcase();
+  // 黑胶换碟微弹（仅作用静止外壳，绝不打断内盘 18s 连续旋转）
+  if (themeChanged && heroVinylTurntableEl && !isMotionPaused() && typeof heroVinylTurntableEl.animate === 'function') {
+    heroVinylTurntableEl.animate(
+      [
+        { transform: 'scale(1)' },
+        { transform: 'scale(0.94)', offset: 0.42 },
+        { transform: 'scale(1)' }
+      ],
+      {
+        duration: 260,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+      }
+    );
   }
-  buildPreviewThemeDots();
+
+  updateLyricBar(themeChanged);
+  renderDaySchedule(0);
+  if (typeof updateWidgetThemeInPlace === 'function') {
+    updateWidgetThemeInPlace(themeChanged);
+  }
+  syncPreviewThemeDots();
+  if (typeof syncActiveAlbumCard === 'function') {
+    syncActiveAlbumCard(found.id);
+  }
 
   if (syncParticles) {
     hasCustomThemeSynced = true;
@@ -1906,15 +2553,47 @@ function applyTheme(themeId, syncParticles = false) {
   }
 }
 
-function updateLyricBar() {
+function updateLyricBar(animate = false) {
   const lyric = currentTheme.lyrics[currentLyricIndex % currentTheme.lyrics.length];
-  document.getElementById('lyric-song').textContent = `♪ ${lyric.song}`;
-  document.getElementById('lyric-line').textContent = lyric.line;
+  const songEl = document.getElementById('lyric-song');
+  const lineEl = document.getElementById('lyric-line');
+  const lyricBarEl = document.getElementById('lyric-bar');
+  if (songEl) songEl.textContent = `♪ ${lyric.song}`;
+  if (lineEl) lineEl.textContent = lyric.line;
+
+  if (animate && !isMotionPaused() && lyricBarEl) {
+    const textWrap = lyricBarEl.firstElementChild;
+    const hintEl = lyricBarEl.querySelector('.lyric-hint');
+    if (textWrap && typeof textWrap.animate === 'function') {
+      textWrap.animate(
+        [
+          { opacity: 0, transform: 'translate3d(0, 8px, 0)' },
+          { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+        ],
+        {
+          duration: 180,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+        }
+      );
+    }
+    if (hintEl && typeof hintEl.animate === 'function') {
+      hintEl.animate(
+        [
+          { transform: 'rotate(0deg)' },
+          { transform: 'rotate(360deg)' }
+        ],
+        {
+          duration: 380,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+        }
+      );
+    }
+  }
 }
 
 document.getElementById('lyric-bar').addEventListener('click', () => {
   currentLyricIndex = (currentLyricIndex + 1) % currentTheme.lyrics.length;
-  updateLyricBar();
+  updateLyricBar(true);
 });
 
 document.querySelectorAll('[data-ui-mode]').forEach((btn) => {
@@ -1927,6 +2606,7 @@ document.querySelectorAll('[data-ui-mode]').forEach((btn) => {
       b.classList.toggle('is-active', active);
       b.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+    uiModeSegThumb?.update();
   });
 });
 
@@ -1950,15 +2630,83 @@ arrivedBtn.addEventListener('click', () => {
   }
 });
 
+// 光标跟随胶囊：惯性平滑 + 语境文案切换 + 静置停 rAF + 暂停总控联动
 const cursorPill = document.getElementById('cursor-pill');
+let cursorCurX = -120;
+let cursorCurY = -120;
+let cursorTargetX = -120;
+let cursorTargetY = -120;
+let cursorActive = false;
+let cursorRaf = 0;
+let cursorLastLabel = cursorPill?.textContent || '';
+
+const resolveCursorPillLabel = (target) => {
+  if (!(target instanceof Element)) return '♪ 点击歌词或色点互动';
+  if (target.closest('.theme-dot-btn, .theme-dots-bar')) return '◉ 切换音乐人专辑色板';
+  if (target.closest('.lyric-bar')) return '♪ 点击切换下一句歌词';
+  if (target.closest('.arrived-btn, .dot-notif-card')) return '● 点击体验实况点阵进度';
+  if (target.closest('.hero-vinyl-turntable')) return '◎ 正在旋转当前专辑黑胶';
+  if (target.closest('.segmented-control, .phone-view-switch')) return '⇄ 切换周/日视图与双材质';
+  if (target.closest('.course-block, .day-course-card, .day-chip')) return '◷ 120Hz 课表实时预览';
+  return '♪ 点击歌词或色点互动';
+};
+
+stopCursorPill = () => {
+  cursorActive = false;
+  if (cursorRaf) {
+    cancelAnimationFrame(cursorRaf);
+    cursorRaf = 0;
+  }
+  if (cursorPill) {
+    cursorPill.style.opacity = '0';
+  }
+};
+
+const stepCursorPill = () => {
+  if (!cursorActive || isMotionPaused() || !cursorPill) {
+    cursorRaf = 0;
+    return;
+  }
+  cursorCurX += (cursorTargetX - cursorCurX) * 0.2;
+  cursorCurY += (cursorTargetY - cursorCurY) * 0.2;
+  cursorPill.style.transform = `translate3d(${cursorCurX.toFixed(1)}px, ${cursorCurY.toFixed(1)}px, 0)`;
+
+  if (Math.hypot(cursorTargetX - cursorCurX, cursorTargetY - cursorCurY) < 0.35) {
+    cursorCurX = cursorTargetX;
+    cursorCurY = cursorTargetY;
+    cursorPill.style.transform = `translate3d(${cursorCurX.toFixed(1)}px, ${cursorCurY.toFixed(1)}px, 0)`;
+    cursorRaf = 0;
+    return;
+  }
+  cursorRaf = requestAnimationFrame(stepCursorPill);
+};
+
 theaterFrame.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'touch' || reducedMotionQuery.matches) return;
+  if (e.pointerType === 'touch' || isMotionPaused() || !cursorPill) return;
   const rect = theaterFrame.getBoundingClientRect();
+  cursorTargetX = e.clientX - rect.left + 16;
+  cursorTargetY = e.clientY - rect.top + 16;
+
+  const nextLabel = resolveCursorPillLabel(e.target);
+  if (nextLabel !== cursorLastLabel) {
+    cursorLastLabel = nextLabel;
+    cursorPill.textContent = nextLabel;
+  }
+
+  if (!cursorActive) {
+    cursorActive = true;
+    cursorCurX = cursorTargetX;
+    cursorCurY = cursorTargetY;
+    cursorPill.style.transform = `translate3d(${cursorCurX.toFixed(1)}px, ${cursorCurY.toFixed(1)}px, 0)`;
+  }
   cursorPill.style.opacity = '1';
-  cursorPill.style.transform = `translate3d(${e.clientX - rect.left + 16}px, ${e.clientY - rect.top + 16}px, 0)`;
+  if (!cursorRaf) {
+    cursorRaf = requestAnimationFrame(stepCursorPill);
+  }
 }, { passive: true });
+
 theaterFrame.addEventListener('pointerleave', () => {
-  cursorPill.style.opacity = '0';
+  stopCursorPill();
 });
 
 // ============================================================
@@ -2110,7 +2858,7 @@ function syncWidgetPaletteVars(palette) {
   widgetShowcaseEl.style.setProperty('--w-pill-text', palette.pillText);
 }
 
-function renderWidgetShowcase() {
+function mountWidgetCard() {
   if (!widgetStageEl) return;
   const palette = WIDGET_PALETTES[currentTheme.id] || WIDGET_PALETTES.ZTMY;
   const snap = WIDGET_PHASE_SNAPSHOTS[activeWidgetPhase] || WIDGET_PHASE_SNAPSHOTS.in_progress;
@@ -2126,7 +2874,7 @@ function renderWidgetShowcase() {
     const bodyHtml = snap.rows.length
       ? `<div class="ct-widget-rows">${snap.rows.map((r) => `
           <div class="ct-widget-row${r.state === 'active' ? ' is-active' : ''}${r.state === 'done' ? ' is-done' : ''}">
-            <span class="ct-widget-bar" style="--item-accent: ${accents[r.slot % accents.length]};" aria-hidden="true"></span>
+            <span class="ct-widget-bar" data-slot="${r.slot}" style="--item-accent: ${accents[r.slot % accents.length]};" aria-hidden="true"></span>
             <div class="ct-widget-time">
               <strong>${r.start}</strong>
               <span>${r.end}</span>
@@ -2160,7 +2908,7 @@ function renderWidgetShowcase() {
     const rightRowsHtml = snap.rows.length
       ? `<div class="ct-dual-mini-rows">${snap.rows.map((r) => `
           <div class="ct-dual-mini-row${r.state === 'active' ? ' is-active' : ''}${r.state === 'done' ? ' is-done' : ''}">
-            <span class="ct-dual-mini-bar" style="--item-accent: ${accents[r.slot % accents.length]};" aria-hidden="true"></span>
+            <span class="ct-dual-mini-bar" data-slot="${r.slot}" style="--item-accent: ${accents[r.slot % accents.length]};" aria-hidden="true"></span>
             <span class="ct-dual-mini-time">${r.start}</span>
             <span class="ct-dual-mini-name">${r.name}</span>
             <span class="ct-dual-mini-room">${r.room}</span>
@@ -2222,7 +2970,7 @@ function renderWidgetShowcase() {
       <div class="ct-widget ct-widget--vinyl" aria-label="4乘2 焦点音轨与歌词桌面小组件预览">
         <div class="ct-widget-surface">
           <div class="ct-widget-head">
-            <span class="ct-widget-week">${currentTheme.displayName} · 周三 · 第14周</span>
+            <span class="ct-widget-week" data-widget-vinyl-title>${currentTheme.displayName} · 周三 · 第14周</span>
             <span class="ct-widget-pill">${snap.summaryPill}</span>
             <button type="button" class="ct-vinyl-lyric-btn" id="widget-next-lyric-btn" aria-label="切换下一句双语歌词">换词</button>
           </div>
@@ -2242,27 +2990,170 @@ function renderWidgetShowcase() {
   }
 }
 
+// 切主题原地更新小组件变量与行色条（绝不销毁重建 .ct-widget DOM，完整保留 0.25s 色彩过渡）
+function updateWidgetThemeInPlace(animateLyric = false) {
+  if (!widgetStageEl) return;
+  const existingCard = widgetStageEl.querySelector('.ct-widget');
+  if (!existingCard) {
+    mountWidgetCard();
+    return;
+  }
+
+  const palette = WIDGET_PALETTES[currentTheme.id] || WIDGET_PALETTES.ZTMY;
+  const snap = WIDGET_PHASE_SNAPSHOTS[activeWidgetPhase] || WIDGET_PHASE_SNAPSHOTS.in_progress;
+  const accents = currentTheme.accents;
+
+  syncWidgetPaletteVars(palette);
+  if (widgetThemeNameEl) widgetThemeNameEl.textContent = currentTheme.displayName;
+  if (widgetLiveCapsuleTextEl) widgetLiveCapsuleTextEl.textContent = snap.capsuleText;
+
+  existingCard.querySelectorAll('[data-slot]').forEach((bar) => {
+    const slot = Number(bar.getAttribute('data-slot')) || 0;
+    bar.style.setProperty('--item-accent', accents[slot % accents.length]);
+  });
+
+  if (activeWidgetType === 'vinyl') {
+    const titleEl = existingCard.querySelector('[data-widget-vinyl-title]');
+    if (titleEl) titleEl.textContent = `${currentTheme.displayName} · 周三 · 第14周`;
+    updateWidgetLyricInPlace(animateLyric);
+  }
+}
+
+function updateWidgetLyricInPlace(animate = true) {
+  if (!widgetStageEl) return;
+  const lyricList = WIDGET_BILINGUAL_LYRICS[currentTheme.id] || WIDGET_BILINGUAL_LYRICS.ZTMY;
+  const lyricPair = lyricList[widgetLyricIndex % lyricList.length];
+  const origEl = widgetStageEl.querySelector('.ct-vinyl-lyric-orig');
+  const cnEl = widgetStageEl.querySelector('.ct-vinyl-lyric-cn');
+  const wrapEl = widgetStageEl.querySelector('.ct-vinyl-lyrics');
+  if (origEl) origEl.textContent = lyricPair.orig;
+  if (cnEl) cnEl.textContent = lyricPair.cn;
+
+  if (animate && wrapEl && !isMotionPaused() && typeof wrapEl.animate === 'function') {
+    wrapEl.animate(
+      [
+        { opacity: 0, transform: 'translate3d(0, 7px, 0)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+      ],
+      {
+        duration: 180,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)'
+      }
+    );
+  }
+}
+
+// 4 款小组件形态切换：启用局部隔离 View Transitions（关闭 :root 快照以彻底隔离 WebGL，防快点重入与竞态）
+let activeWidgetTransition = null;
+let widgetTransitionTimeout = 0;
+let lastWidgetVtStartAt = 0;
+let widgetSwitchVersion = 0;
+function switchWidgetType(nextType) {
+  if (nextType === activeWidgetType) return;
+  const myWidgetVersion = ++widgetSwitchVersion;
+  activeWidgetType = nextType;
+  document.querySelectorAll('[data-widget-type]').forEach((t) => {
+    const active = t.getAttribute('data-widget-type') === nextType;
+    t.classList.toggle('is-active', active);
+    t.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  widgetTabsThumb?.update();
+
+  const root = document.documentElement;
+  const now = performance.now();
+  if (activeWidgetTransition || (now - lastWidgetVtStartAt) < 340) {
+    if (activeWidgetTransition) {
+      const pending = activeWidgetTransition;
+      activeWidgetTransition = null;
+      clearTimeout(widgetTransitionTimeout);
+      widgetTransitionTimeout = 0;
+      root.classList.remove('vt-widget-morph');
+      try {
+        pending.skipTransition?.();
+      } catch {}
+    }
+    mountWidgetCard();
+    return;
+  }
+
+  const canWidgetVT = !isMotionPaused() && typeof document.startViewTransition === 'function';
+  if (!canWidgetVT) {
+    mountWidgetCard();
+    const card = widgetStageEl?.querySelector('.ct-widget');
+    if (card && !isMotionPaused() && typeof card.animate === 'function') {
+      card.animate(
+        [
+          { opacity: 0, transform: 'scale(0.96)' },
+          { opacity: 1, transform: 'scale(1)' }
+        ],
+        { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    }
+    return;
+  }
+
+  lastWidgetVtStartAt = now;
+  root.classList.add('vt-widget-morph');
+  let vt = null;
+  try {
+    vt = document.startViewTransition(() => {
+      if (myWidgetVersion !== widgetSwitchVersion) return;
+      mountWidgetCard();
+    });
+  } catch {
+    root.classList.remove('vt-widget-morph');
+    mountWidgetCard();
+    return;
+  }
+
+  activeWidgetTransition = vt;
+  const cleanupWidgetVT = () => {
+    if (activeWidgetTransition === vt) {
+      activeWidgetTransition = null;
+      clearTimeout(widgetTransitionTimeout);
+      widgetTransitionTimeout = 0;
+      root.classList.remove('vt-widget-morph');
+    }
+  };
+  widgetTransitionTimeout = setTimeout(cleanupWidgetVT, 600);
+
+  vt.ready.catch(() => {});
+  vt.finished
+    .catch(() => {})
+    .finally(cleanupWidgetVT);
+}
+
+function switchWidgetPhase(nextPhase) {
+  if (nextPhase === activeWidgetPhase) return;
+  activeWidgetPhase = nextPhase;
+  document.querySelectorAll('[data-widget-phase]').forEach((b) => {
+    const active = b.getAttribute('data-widget-phase') === nextPhase;
+    b.classList.toggle('is-active', active);
+    b.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  widgetPhaseThumb?.update();
+  mountWidgetCard();
+  const surface = widgetStageEl?.querySelector('.ct-widget-surface');
+  if (surface && !isMotionPaused() && typeof surface.animate === 'function') {
+    surface.animate(
+      [
+        { opacity: 0.4, transform: 'translate3d(0, 4px, 0)' },
+        { opacity: 1, transform: 'translate3d(0, 0, 0)' }
+      ],
+      { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    );
+  }
+}
+
 document.querySelectorAll('[data-widget-type]').forEach((tab) => {
   tab.addEventListener('click', () => {
-    activeWidgetType = tab.getAttribute('data-widget-type') || 'list';
-    document.querySelectorAll('[data-widget-type]').forEach((t) => {
-      const active = t === tab;
-      t.classList.toggle('is-active', active);
-      t.setAttribute('aria-selected', active ? 'true' : 'false');
-    });
-    renderWidgetShowcase();
+    switchWidgetType(tab.getAttribute('data-widget-type') || 'list');
   });
 });
 
 document.querySelectorAll('[data-widget-phase]').forEach((btn) => {
   btn.addEventListener('click', () => {
-    activeWidgetPhase = btn.getAttribute('data-widget-phase') || 'in_progress';
-    document.querySelectorAll('[data-widget-phase]').forEach((b) => {
-      const active = b === btn;
-      b.classList.toggle('is-active', active);
-      b.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-    renderWidgetShowcase();
+    switchWidgetPhase(btn.getAttribute('data-widget-phase') || 'in_progress');
   });
 });
 
@@ -2279,11 +3170,11 @@ widgetStageEl?.addEventListener('click', (e) => {
   const lyricBtn = target.closest('#widget-next-lyric-btn');
   if (lyricBtn) {
     widgetLyricIndex += 1;
-    renderWidgetShowcase();
+    updateWidgetLyricInPlace(true);
     return;
   }
   const refreshBtn = target.closest('[data-widget-refresh]');
-  if (refreshBtn) {
+  if (refreshBtn && !isMotionPaused()) {
     refreshBtn.classList.remove('is-spinning');
     void refreshBtn.offsetWidth;
     refreshBtn.classList.add('is-spinning');
@@ -2307,6 +3198,11 @@ document.querySelectorAll('[role="tablist"]').forEach((tablist) => {
 
 renderDotMatrix(18);
 applyTheme('ZTMY', false);
+requestAnimationFrame(() => {
+  syncPreviewThumbs(true);
+  widgetTabsThumb?.update(true);
+  widgetPhaseThumb?.update(true);
+});
 
 // ============================================================
 // 6. 极简黑胶画廊 Carousel（遵循 modern-web-guidance）
@@ -2368,11 +3264,23 @@ function renderCarouselMarkers() {
   settledIndex = activeIdx;
 }
 
+function syncActiveAlbumCard(themeId) {
+  const vinylTrackEl = document.getElementById('vinyl-track');
+  if (!vinylTrackEl) return;
+  vinylTrackEl.querySelectorAll('.vinyl-slide').forEach((slide) => {
+    const isCurrent = slide.getAttribute('data-theme-id') === themeId;
+    slide.classList.toggle('is-current-album', isCurrent);
+    const btn = slide.querySelector('.vinyl-cover-btn');
+    if (btn) btn.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
+  });
+}
+
 function buildVinylGallery() {
   track.innerHTML = '';
   ARTIST_THEMES.forEach((theme, i) => {
     const slide = document.createElement('article');
     slide.className = 'vinyl-slide';
+    slide.setAttribute('data-theme-id', theme.id);
     slide.setAttribute('role', 'group');
     slide.setAttribute('aria-roledescription', 'slide');
     slide.setAttribute('aria-label', `第 ${i + 1} 张，共 ${ARTIST_THEMES.length} 张`);
@@ -2382,7 +3290,15 @@ function buildVinylGallery() {
     btn.className = 'vinyl-cover-btn';
     btn.innerHTML = `
       <div class="vinyl-cover-box" style="background: linear-gradient(145deg, ${theme.surface}, ${theme.surfaceVariant}); color: ${theme.text};">
-        <span style="font-size: 11px; font-family: var(--font-mono); color: ${theme.primary};">${theme.badgeText}</span>
+        <div class="vinyl-cover-top">
+          <span class="vinyl-cover-badge" style="color: ${theme.primary};">${theme.badgeText}</span>
+          <span class="vinyl-playing-badge" style="--badge-accent: ${theme.primary};">正在预览</span>
+        </div>
+        <div class="vinyl-spectrum-bar" aria-hidden="true">
+          <span style="background: ${theme.spectrum[0]};"></span>
+          <span style="background: ${theme.spectrum[1]};"></span>
+          <span style="background: ${theme.spectrum[2]};"></span>
+        </div>
         <div class="vinyl-cover-disc" style="--disc-accent: ${theme.primary};" aria-hidden="true"></div>
       </div>
       <div>
@@ -2393,7 +3309,7 @@ function buildVinylGallery() {
     btn.addEventListener('click', () => {
       applyTheme(theme.id, true);
       document.getElementById('preview').scrollIntoView({
-        behavior: reducedMotionQuery.matches ? 'auto' : 'smooth',
+        behavior: isMotionPaused() ? 'auto' : 'smooth',
         block: 'start'
       });
     });
@@ -2401,6 +3317,7 @@ function buildVinylGallery() {
     track.appendChild(slide);
   });
 
+  syncActiveAlbumCard(currentTheme.id);
   renderCarouselMarkers();
 }
 
@@ -2452,7 +3369,7 @@ function scrollToStop(targetIdx) {
   settleFallbackTimer = setTimeout(() => handleScrollSettled(), 650);
   track.scrollTo({
     left: targetLeft,
-    behavior: reducedMotionQuery.matches ? 'auto' : 'smooth'
+    behavior: isMotionPaused() ? 'auto' : 'smooth'
   });
 }
 
@@ -2515,7 +3432,7 @@ announcementCloseBtn?.addEventListener('click', () => {
     announcementBar.classList.remove('is-closing');
     document.documentElement.setAttribute('data-announcement-dismissed', 'true');
   };
-  if (reducedMotionQuery.matches || userPausedMotion) {
+  if (isMotionPaused()) {
     finishDismiss();
     return;
   }
@@ -2528,6 +3445,7 @@ const mobileMenuBtn = document.getElementById('mobile-menu-btn');
 mobileMenuBtn.addEventListener('click', () => {
   mobileDrawer.showModal();
   mobileMenuBtn.setAttribute('aria-expanded', 'true');
+  requestAnimationFrame(() => drawerThemeThumb?.update(true));
 });
 document.getElementById('mobile-drawer-close').addEventListener('click', () => mobileDrawer.close());
 mobileDrawer.addEventListener('close', () => mobileMenuBtn.setAttribute('aria-expanded', 'false'));
