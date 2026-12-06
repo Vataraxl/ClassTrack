@@ -3413,7 +3413,7 @@ buildVinylGallery();
 const ANNOUNCEMENT_STORAGE_KEY = 'classtrack-dismissed-announcement';
 const announcementBar = document.getElementById('announcement-bar');
 const announcementCloseBtn = document.getElementById('announcement-close');
-const announcementId = announcementBar?.getAttribute('data-announcement-id') || 'v1.1.1';
+const announcementId = announcementBar?.getAttribute('data-announcement-id') || 'v1.2.0';
 
 try {
   if (localStorage.getItem(ANNOUNCEMENT_STORAGE_KEY) === announcementId && announcementBar) {

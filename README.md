@@ -8,7 +8,7 @@
 
 ## 下载与安装
 
-前往 [GitHub Releases](https://github.com/Vataraxl/ClassTrack/releases) 下载最新 `v1.1.1` 签名安装包（`ClassTrack-v1.1.1-release.apk`），直接在手机上安装即可使用；已安装 `v1.1.0` 或更早版本的设备可直接覆盖升级，不会丢失本地课表与自定义主题。
+前往 [GitHub Releases](https://github.com/Vataraxl/ClassTrack/releases) 下载最新 `v1.2.0` 签名安装包（`ClassTrack-v1.2.0-release.apk`），直接在手机上安装即可使用；已安装 `v1.1.1` 或更早版本的设备可直接覆盖升级，不会丢失本地课表与自定义主题。
 
 ## 功能概览
 

@@ -14,8 +14,8 @@ android {
     applicationId = "com.classtrack.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 107
-    versionName = "1.1.1"
+    versionCode = 108
+    versionName = "1.2.0"
   }
 
   val keystorePropertiesFile = rootProject.file("keystore.properties")
