@@ -1,6 +1,6 @@
 package com.classtrack.app.ui.theme
 
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -9,33 +9,61 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.classtrack.app.data.model.ArtistTheme
 import com.classtrack.app.data.model.CustomThemeConfig
 import com.classtrack.app.data.model.UiStyle
@@ -51,6 +79,12 @@ fun parseHexColor(hex: String, fallback: Color): Color {
     }.getOrDefault(fallback)
 }
 
+/**
+ * 标记当前页面/Tab 是否处于前台激活态（由 MainScreen KeepAliveTabLayer 向下提供）：
+ * 后台隐藏的保活 Tab 内动效（如主题工作台黑胶盘旋转）应消费此状态自动停转，杜绝隐性 120Hz 空转耗电。
+ */
+val LocalIsTabActive = compositionLocalOf { true }
+
 @Immutable
 data class ClassTrackVisuals(
     val artistTheme: ArtistTheme,
@@ -62,9 +96,51 @@ data class ClassTrackVisuals(
     val cardCornerRadius: Dp,
     val trackBackgroundPalette: List<Color>,
     val trackAccentPalette: List<Color>,
-    val uiStyle: UiStyle = UiStyle.CLASSIC
+    val uiStyle: UiStyle = UiStyle.CLASSIC,
+    val glassPalette: GlassThemePalette = LiquidGlassDefaults.paletteFor(artistTheme, isDark)
 ) {
     val isGlass: Boolean get() = uiStyle == UiStyle.GLASS
+
+    /** L4 模态弹窗 / 底抽统一背景压暗 Scrim 色 */
+    val scrimColor: Color
+        get() = if (isDark) {
+            Color.Black.copy(alpha = if (isGlass) 0.62f else 0.58f)
+        } else {
+            Color.Black.copy(alpha = if (isGlass) 0.38f else 0.36f)
+        }
+
+    /** L1 内凹槽经典模式底色（深色比 L2 surface 更暗实现真内凹，浅色取柔和 surfaceVariant） */
+    fun recessedSurfaceColor(colorScheme: ColorScheme): Color = if (isDark) {
+        lerp(colorScheme.background, Color.Black, 0.24f).copy(alpha = 0.78f)
+    } else {
+        colorScheme.surfaceVariant.copy(alpha = 0.62f)
+    }
+
+    /** L4 模态弹窗 / 底抽经典模式底色（深色明显高于 L2 surface，避免与底层融为一体） */
+    fun modalSurfaceColor(colorScheme: ColorScheme): Color = if (isDark) {
+        lerp(colorScheme.surface, colorScheme.surfaceVariant, 0.35f)
+    } else {
+        colorScheme.surface
+    }
+
+    /** Classic 模式 L2 卡片精雕描边（深色顶亮底暗受光边，浅色克制细边） */
+    val classicCardBorder: BorderStroke
+        get() = if (isDark) {
+            BorderStroke(
+                width = 0.75.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.12f),
+                        cardBorderColor.copy(alpha = 0.48f)
+                    )
+                )
+            )
+        } else {
+            BorderStroke(
+                width = 0.6.dp,
+                color = cardBorderColor.copy(alpha = 0.55f)
+            )
+        }
 
     fun trackBackground(index: Int): Color =
         trackBackgroundPalette[index.mod(trackBackgroundPalette.size.coerceAtLeast(1))]
@@ -74,21 +150,21 @@ data class ClassTrackVisuals(
 
     val glassCardBorder: BorderStroke
         get() = BorderStroke(
-            width = 0.8.dp,
+            width = 0.95.dp,
             brush = Brush.linearGradient(
-                0.0f to Color.White.copy(alpha = if (isDark) 0.32f else 0.90f),
-                0.5f to Color.White.copy(alpha = if (isDark) 0.10f else 0.45f),
-                1.0f to Color.White.copy(alpha = if (isDark) 0.18f else 0.70f)
+                0.0f to glassPalette.specularHighlightTint.copy(alpha = if (isDark) 0.42f else 0.95f),
+                0.45f to glassPalette.specularHighlightTint.copy(alpha = if (isDark) 0.10f else 0.34f),
+                1.0f to glassPalette.secondaryCausticTint.copy(alpha = if (isDark) 0.22f else 0.66f)
             )
         )
 
-    fun glassAccentBorder(accent: Color, width: Dp = 1.1.dp): BorderStroke =
+    fun glassAccentBorder(accent: Color, width: Dp = 1.15.dp): BorderStroke =
         BorderStroke(
             width = width,
             brush = Brush.linearGradient(
-                0.0f to accent.copy(alpha = if (isDark) 0.75f else 0.80f),
-                0.5f to Color.White.copy(alpha = if (isDark) 0.35f else 0.85f),
-                1.0f to accent.copy(alpha = if (isDark) 0.50f else 0.60f)
+                0.0f to accent.copy(alpha = if (isDark) 0.78f else 0.82f),
+                0.5f to glassPalette.specularHighlightTint.copy(alpha = if (isDark) 0.35f else 0.85f),
+                1.0f to accent.copy(alpha = if (isDark) 0.52f else 0.62f)
             )
         )
 }
@@ -102,10 +178,11 @@ val LocalClassTrackVisuals = compositionLocalOf {
         isDark = true,
         cardBorderColor = ZtmyBorder,
         mutedTextColor = ZtmyMutedText,
-        cardCornerRadius = 12.dp,
+        cardCornerRadius = 16.dp,
         trackBackgroundPalette = ZtmyTrackPalette,
         trackAccentPalette = ZtmyTrackAccentPalette,
-        uiStyle = UiStyle.CLASSIC
+        uiStyle = UiStyle.CLASSIC,
+        glassPalette = LiquidGlassDefaults.ZtmyGlassPalette
     )
 }
 
@@ -310,6 +387,112 @@ private fun buildCustomColorScheme(cfg: CustomThemeConfig): ColorScheme {
     }
 }
 
+private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float =
+    start + (stop - start) * fraction
+
+/**
+ * 对 Material3 ColorScheme 的核心主题色通道执行单进度线性插值。
+ */
+private fun lerpColorScheme(
+    from: ColorScheme,
+    to: ColorScheme,
+    fraction: Float
+): ColorScheme {
+    val t = fraction.coerceIn(0f, 1f)
+    return to.copy(
+        primary = lerp(from.primary, to.primary, t),
+        onPrimary = lerp(from.onPrimary, to.onPrimary, t),
+        primaryContainer = lerp(from.primaryContainer, to.primaryContainer, t),
+        onPrimaryContainer = lerp(from.onPrimaryContainer, to.onPrimaryContainer, t),
+        secondary = lerp(from.secondary, to.secondary, t),
+        onSecondary = lerp(from.onSecondary, to.onSecondary, t),
+        secondaryContainer = lerp(from.secondaryContainer, to.secondaryContainer, t),
+        onSecondaryContainer = lerp(from.onSecondaryContainer, to.onSecondaryContainer, t),
+        tertiary = lerp(from.tertiary, to.tertiary, t),
+        background = lerp(from.background, to.background, t),
+        onBackground = lerp(from.onBackground, to.onBackground, t),
+        surface = lerp(from.surface, to.surface, t),
+        onSurface = lerp(from.onSurface, to.onSurface, t),
+        surfaceVariant = lerp(from.surfaceVariant, to.surfaceVariant, t),
+        onSurfaceVariant = lerp(from.onSurfaceVariant, to.onSurfaceVariant, t),
+        outline = lerp(from.outline, to.outline, t)
+    )
+}
+
+/**
+ * 对液态玻璃光学色板核心色温与极光通道执行单进度线性插值。
+ */
+private fun lerpGlassThemePalette(
+    from: GlassThemePalette,
+    to: GlassThemePalette,
+    fraction: Float
+): GlassThemePalette {
+    val t = fraction.coerceIn(0f, 1f)
+    return to.copy(
+        glassCoreTop = lerp(from.glassCoreTop, to.glassCoreTop, t),
+        glassCoreBottom = lerp(from.glassCoreBottom, to.glassCoreBottom, t),
+        recessedCore = lerp(from.recessedCore, to.recessedCore, t),
+        specularHighlightTint = lerp(from.specularHighlightTint, to.specularHighlightTint, t),
+        secondaryCausticTint = lerp(from.secondaryCausticTint, to.secondaryCausticTint, t),
+        outerHairlineColor = lerp(from.outerHairlineColor, to.outerHairlineColor, t),
+        shadowAmbientColor = lerp(from.shadowAmbientColor, to.shadowAmbientColor, t),
+        shadowKeyColor = lerp(from.shadowKeyColor, to.shadowKeyColor, t),
+        backdropBaseTop = lerp(from.backdropBaseTop, to.backdropBaseTop, t),
+        backdropBaseMid = lerp(from.backdropBaseMid, to.backdropBaseMid, t),
+        backdropBaseBottom = lerp(from.backdropBaseBottom, to.backdropBaseBottom, t),
+        auroraPolePrimary = lerp(from.auroraPolePrimary, to.auroraPolePrimary, t),
+        auroraPolePrimaryAlpha = lerpFloat(from.auroraPolePrimaryAlpha, to.auroraPolePrimaryAlpha, t),
+        auroraPoleSecondary = lerp(from.auroraPoleSecondary, to.auroraPoleSecondary, t),
+        auroraPoleSecondaryAlpha = lerpFloat(from.auroraPoleSecondaryAlpha, to.auroraPoleSecondaryAlpha, t),
+        auroraPoleTertiary = lerp(from.auroraPoleTertiary, to.auroraPoleTertiary, t),
+        auroraPoleTertiaryAlpha = lerpFloat(from.auroraPoleTertiaryAlpha, to.auroraPoleTertiaryAlpha, t),
+        grainStrength = lerpFloat(from.grainStrength, to.grainStrength, t)
+    )
+}
+
+/**
+ * 对 ClassTrackVisuals 执行单进度插值；纯 Classic 态跳过玻璃色板 16+ 通道插值以减少每帧分配。
+ */
+private fun lerpClassTrackVisuals(
+    from: ClassTrackVisuals,
+    to: ClassTrackVisuals,
+    fraction: Float
+): ClassTrackVisuals {
+    val t = fraction.coerceIn(0f, 1f)
+    val interpolatedGlassPalette = if (!from.isGlass && !to.isGlass) {
+        to.glassPalette
+    } else {
+        lerpGlassThemePalette(from.glassPalette, to.glassPalette, t)
+    }
+
+    val interpolatedTrackBgs = if (from.trackBackgroundPalette.isEmpty() || to.trackBackgroundPalette.isEmpty()) {
+        to.trackBackgroundPalette
+    } else {
+        val fromSize = from.trackBackgroundPalette.size
+        List(to.trackBackgroundPalette.size) { idx ->
+            lerp(from.trackBackgroundPalette[idx.mod(fromSize)], to.trackBackgroundPalette[idx], t)
+        }
+    }
+
+    val interpolatedTrackAccents = if (from.trackAccentPalette.isEmpty() || to.trackAccentPalette.isEmpty()) {
+        to.trackAccentPalette
+    } else {
+        val fromSize = from.trackAccentPalette.size
+        List(to.trackAccentPalette.size) { idx ->
+            lerp(from.trackAccentPalette[idx.mod(fromSize)], to.trackAccentPalette[idx], t)
+        }
+    }
+
+    return to.copy(
+        cardBorderColor = lerp(from.cardBorderColor, to.cardBorderColor, t),
+        mutedTextColor = lerp(from.mutedTextColor, to.mutedTextColor, t),
+        cardCornerRadius = lerp(from.cardCornerRadius, to.cardCornerRadius, t),
+        trackBackgroundPalette = interpolatedTrackBgs,
+        trackAccentPalette = interpolatedTrackAccents,
+        glassPalette = interpolatedGlassPalette
+    )
+}
+
 @Composable
 fun ClassTrackTheme(
     artistTheme: ArtistTheme = ArtistTheme.ZTMY,
@@ -317,242 +500,235 @@ fun ClassTrackTheme(
     uiStyle: UiStyle = UiStyle.CLASSIC,
     content: @Composable () -> Unit
 ) {
-    val targetColorScheme = when (artistTheme) {
-        ArtistTheme.ZTMY -> ZtmyColorScheme
-        ArtistTheme.YORUSHIKA -> YorushikaColorScheme
-        ArtistTheme.FUJII_KAZE -> FujiiKazeColorScheme
-        ArtistTheme.JAY_CHOU -> JayChouColorScheme
-        ArtistTheme.DAVID_TAO -> DavidTaoColorScheme
-        ArtistTheme.TAYLOR_SWIFT -> TaylorSwiftColorScheme
-        ArtistTheme.AESPA -> AespaColorScheme
-        ArtistTheme.CUSTOM_JSON -> buildCustomColorScheme(customThemeConfig)
-    }
-
-    val targetVisuals = when (artistTheme) {
-        ArtistTheme.ZTMY -> ClassTrackVisuals(
-            artistTheme = ArtistTheme.ZTMY,
-            themeDisplayName = ArtistTheme.ZTMY.displayName,
-            artistDisplayName = ArtistTheme.ZTMY.artistName,
-            isDark = true,
-            cardBorderColor = ZtmyBorder,
-            mutedTextColor = ZtmyMutedText,
-            cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 14.dp,
-            trackBackgroundPalette = ZtmyTrackPalette,
-            trackAccentPalette = ZtmyTrackAccentPalette,
-            uiStyle = uiStyle
-        )
-        ArtistTheme.YORUSHIKA -> ClassTrackVisuals(
-            artistTheme = ArtistTheme.YORUSHIKA,
-            themeDisplayName = ArtistTheme.YORUSHIKA.displayName,
-            artistDisplayName = ArtistTheme.YORUSHIKA.artistName,
-            isDark = false,
-            cardBorderColor = YoruBorder,
-            mutedTextColor = YoruMutedText,
-            cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 14.dp,
-            trackBackgroundPalette = YoruTrackPalette,
-            trackAccentPalette = YoruTrackAccentPalette,
-            uiStyle = uiStyle
-        )
-        ArtistTheme.FUJII_KAZE -> ClassTrackVisuals(
-            artistTheme = ArtistTheme.FUJII_KAZE,
-            themeDisplayName = ArtistTheme.FUJII_KAZE.displayName,
-            artistDisplayName = ArtistTheme.FUJII_KAZE.artistName,
-            isDark = false,
-            cardBorderColor = KazeBorder,
-            mutedTextColor = KazeMutedText,
-            cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
-            trackBackgroundPalette = KazeTrackPalette,
-            trackAccentPalette = KazeTrackAccentPalette,
-            uiStyle = uiStyle
-        )
-        ArtistTheme.JAY_CHOU -> ClassTrackVisuals(
-            artistTheme = ArtistTheme.JAY_CHOU,
-            themeDisplayName = ArtistTheme.JAY_CHOU.displayName,
-            artistDisplayName = ArtistTheme.JAY_CHOU.artistName,
-            isDark = false,
-            cardBorderColor = JayBorder,
-            mutedTextColor = JayMutedText,
-            cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
-            trackBackgroundPalette = JayTrackPalette,
-            trackAccentPalette = JayTrackAccentPalette,
-            uiStyle = uiStyle
-        )
-        ArtistTheme.DAVID_TAO -> ClassTrackVisuals(
-            artistTheme = ArtistTheme.DAVID_TAO,
-            themeDisplayName = ArtistTheme.DAVID_TAO.displayName,
-            artistDisplayName = ArtistTheme.DAVID_TAO.artistName,
-            isDark = true,
-            cardBorderColor = TaoBorder,
-            mutedTextColor = TaoMutedText,
-            cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 14.dp,
-            trackBackgroundPalette = TaoTrackPalette,
-            trackAccentPalette = TaoTrackAccentPalette,
-            uiStyle = uiStyle
-        )
-        ArtistTheme.TAYLOR_SWIFT -> ClassTrackVisuals(
-            artistTheme = ArtistTheme.TAYLOR_SWIFT,
-            themeDisplayName = ArtistTheme.TAYLOR_SWIFT.displayName,
-            artistDisplayName = ArtistTheme.TAYLOR_SWIFT.artistName,
-            isDark = true,
-            cardBorderColor = SwiftBorder,
-            mutedTextColor = SwiftMutedText,
-            cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
-            trackBackgroundPalette = SwiftTrackPalette,
-            trackAccentPalette = SwiftTrackAccentPalette,
-            uiStyle = uiStyle
-        )
-        ArtistTheme.AESPA -> ClassTrackVisuals(
-            artistTheme = ArtistTheme.AESPA,
-            themeDisplayName = ArtistTheme.AESPA.displayName,
-            artistDisplayName = ArtistTheme.AESPA.artistName,
-            isDark = true,
-            cardBorderColor = AespaBorder,
-            mutedTextColor = AespaMutedText,
-            cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 14.dp,
-            trackBackgroundPalette = AespaTrackPalette,
-            trackAccentPalette = AespaTrackAccentPalette,
-            uiStyle = uiStyle
-        )
-        ArtistTheme.CUSTOM_JSON -> {
-            val trackBgs = customThemeConfig.trackBackgroundHexList
-                .map { parseHexColor(it, ZtmySurfaceVariant) }
-                .ifEmpty { ZtmyTrackPalette }
-            val trackAccents = customThemeConfig.trackAccentHexList
-                .map { parseHexColor(it, ZtmyPrimary) }
-                .ifEmpty { ZtmyTrackAccentPalette }
-
-            ClassTrackVisuals(
-                artistTheme = ArtistTheme.CUSTOM_JSON,
-                themeDisplayName = customThemeConfig.themeName.ifBlank { "自定义主题" },
-                artistDisplayName = customThemeConfig.artistName.ifBlank { "Custom Artist" },
-                isDark = customThemeConfig.isDark,
-                cardBorderColor = parseHexColor(customThemeConfig.borderHex, ZtmyBorder),
-                mutedTextColor = parseHexColor(customThemeConfig.mutedTextHex, ZtmyMutedText),
-                cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else customThemeConfig.cardCornerDp.coerceIn(8, 24).dp,
-                trackBackgroundPalette = trackBgs,
-                trackAccentPalette = trackAccents,
-                uiStyle = uiStyle
-            )
+    // 缓存目标色板与视觉配置，避免动画帧或重组期重复 parseHexColor 与构造对象
+    val targetColorScheme = remember(artistTheme, customThemeConfig, uiStyle) {
+        when (artistTheme) {
+            ArtistTheme.ZTMY -> ZtmyColorScheme
+            ArtistTheme.YORUSHIKA -> YorushikaColorScheme
+            ArtistTheme.FUJII_KAZE -> FujiiKazeColorScheme
+            ArtistTheme.JAY_CHOU -> JayChouColorScheme
+            ArtistTheme.DAVID_TAO -> DavidTaoColorScheme
+            ArtistTheme.TAYLOR_SWIFT -> TaylorSwiftColorScheme
+            ArtistTheme.AESPA -> AespaColorScheme
+            ArtistTheme.CUSTOM_JSON -> buildCustomColorScheme(customThemeConfig)
         }
     }
 
-    val colorSpec = tween<Color>(durationMillis = 220, easing = FastOutSlowInEasing)
-    val animatedColorScheme = targetColorScheme.copy(
-        primary = animateColorAsState(targetColorScheme.primary, colorSpec, label = "ThemePrimary").value,
-        onPrimary = animateColorAsState(targetColorScheme.onPrimary, colorSpec, label = "ThemeOnPrimary").value,
-        primaryContainer = animateColorAsState(targetColorScheme.primaryContainer, colorSpec, label = "ThemePrimaryContainer").value,
-        onPrimaryContainer = animateColorAsState(targetColorScheme.onPrimaryContainer, colorSpec, label = "ThemeOnPrimaryContainer").value,
-        secondary = animateColorAsState(targetColorScheme.secondary, colorSpec, label = "ThemeSecondary").value,
-        onSecondary = animateColorAsState(targetColorScheme.onSecondary, colorSpec, label = "ThemeOnSecondary").value,
-        secondaryContainer = animateColorAsState(targetColorScheme.secondaryContainer, colorSpec, label = "ThemeSecondaryContainer").value,
-        onSecondaryContainer = animateColorAsState(targetColorScheme.onSecondaryContainer, colorSpec, label = "ThemeOnSecondaryContainer").value,
-        tertiary = animateColorAsState(targetColorScheme.tertiary, colorSpec, label = "ThemeTertiary").value,
-        background = animateColorAsState(targetColorScheme.background, colorSpec, label = "ThemeBg").value,
-        onBackground = animateColorAsState(targetColorScheme.onBackground, colorSpec, label = "ThemeOnBg").value,
-        surface = animateColorAsState(targetColorScheme.surface, colorSpec, label = "ThemeSurface").value,
-        onSurface = animateColorAsState(targetColorScheme.onSurface, colorSpec, label = "ThemeOnSurface").value,
-        surfaceVariant = animateColorAsState(targetColorScheme.surfaceVariant, colorSpec, label = "ThemeSurfaceVariant").value,
-        onSurfaceVariant = animateColorAsState(targetColorScheme.onSurfaceVariant, colorSpec, label = "ThemeOnSurfaceVariant").value,
-        outline = animateColorAsState(targetColorScheme.outline, colorSpec, label = "ThemeOutline").value
-    )
-
-    val animatedCornerRadius by animateDpAsState(
-        targetValue = targetVisuals.cardCornerRadius,
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-        label = "ThemeCornerRadius"
-    )
-    val animatedCardBorder by animateColorAsState(targetVisuals.cardBorderColor, colorSpec, label = "ThemeCardBorder")
-    val animatedMutedText by animateColorAsState(targetVisuals.mutedTextColor, colorSpec, label = "ThemeMutedText")
-    val animatedTrackBgs = List(6) { idx ->
-        val src = targetVisuals.trackBackgroundPalette[idx.mod(targetVisuals.trackBackgroundPalette.size.coerceAtLeast(1))]
-        animateColorAsState(src, colorSpec, label = "TrackBg_$idx").value
-    }
-    val animatedTrackAccents = List(6) { idx ->
-        val src = targetVisuals.trackAccentPalette[idx.mod(targetVisuals.trackAccentPalette.size.coerceAtLeast(1))]
-        animateColorAsState(src, colorSpec, label = "TrackAccent_$idx").value
+    val targetGlassPalette = remember(artistTheme, customThemeConfig, uiStyle) {
+        when (artistTheme) {
+            ArtistTheme.CUSTOM_JSON -> LiquidGlassDefaults.buildCustomPalette(targetColorScheme, customThemeConfig.isDark)
+            else -> LiquidGlassDefaults.paletteFor(artistTheme, artistTheme.isDarkPreset)
+        }
     }
 
-    val visuals = targetVisuals.copy(
-        cardBorderColor = animatedCardBorder,
-        mutedTextColor = animatedMutedText,
-        cardCornerRadius = animatedCornerRadius,
-        trackBackgroundPalette = animatedTrackBgs,
-        trackAccentPalette = animatedTrackAccents
-    )
+    val targetVisuals = remember(artistTheme, customThemeConfig, uiStyle) {
+        when (artistTheme) {
+            ArtistTheme.ZTMY -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.ZTMY,
+                themeDisplayName = ArtistTheme.ZTMY.displayName,
+                artistDisplayName = ArtistTheme.ZTMY.artistName,
+                isDark = true,
+                cardBorderColor = ZtmyBorder,
+                mutedTextColor = ZtmyMutedText,
+                cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
+                trackBackgroundPalette = ZtmyTrackPalette,
+                trackAccentPalette = ZtmyTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette
+            )
+            ArtistTheme.YORUSHIKA -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.YORUSHIKA,
+                themeDisplayName = ArtistTheme.YORUSHIKA.displayName,
+                artistDisplayName = ArtistTheme.YORUSHIKA.artistName,
+                isDark = false,
+                cardBorderColor = YoruBorder,
+                mutedTextColor = YoruMutedText,
+                cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
+                trackBackgroundPalette = YoruTrackPalette,
+                trackAccentPalette = YoruTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette
+            )
+            ArtistTheme.FUJII_KAZE -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.FUJII_KAZE,
+                themeDisplayName = ArtistTheme.FUJII_KAZE.displayName,
+                artistDisplayName = ArtistTheme.FUJII_KAZE.artistName,
+                isDark = false,
+                cardBorderColor = KazeBorder,
+                mutedTextColor = KazeMutedText,
+                cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
+                trackBackgroundPalette = KazeTrackPalette,
+                trackAccentPalette = KazeTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette
+            )
+            ArtistTheme.JAY_CHOU -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.JAY_CHOU,
+                themeDisplayName = ArtistTheme.JAY_CHOU.displayName,
+                artistDisplayName = ArtistTheme.JAY_CHOU.artistName,
+                isDark = false,
+                cardBorderColor = JayBorder,
+                mutedTextColor = JayMutedText,
+                cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
+                trackBackgroundPalette = JayTrackPalette,
+                trackAccentPalette = JayTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette
+            )
+            ArtistTheme.DAVID_TAO -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.DAVID_TAO,
+                themeDisplayName = ArtistTheme.DAVID_TAO.displayName,
+                artistDisplayName = ArtistTheme.DAVID_TAO.artistName,
+                isDark = true,
+                cardBorderColor = TaoBorder,
+                mutedTextColor = TaoMutedText,
+                cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
+                trackBackgroundPalette = TaoTrackPalette,
+                trackAccentPalette = TaoTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette
+            )
+            ArtistTheme.TAYLOR_SWIFT -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.TAYLOR_SWIFT,
+                themeDisplayName = ArtistTheme.TAYLOR_SWIFT.displayName,
+                artistDisplayName = ArtistTheme.TAYLOR_SWIFT.artistName,
+                isDark = true,
+                cardBorderColor = SwiftBorder,
+                mutedTextColor = SwiftMutedText,
+                cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
+                trackBackgroundPalette = SwiftTrackPalette,
+                trackAccentPalette = SwiftTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette
+            )
+            ArtistTheme.AESPA -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.AESPA,
+                themeDisplayName = ArtistTheme.AESPA.displayName,
+                artistDisplayName = ArtistTheme.AESPA.artistName,
+                isDark = true,
+                cardBorderColor = AespaBorder,
+                mutedTextColor = AespaMutedText,
+                cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
+                trackBackgroundPalette = AespaTrackPalette,
+                trackAccentPalette = AespaTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette
+            )
+            ArtistTheme.CUSTOM_JSON -> {
+                val trackBgs = customThemeConfig.trackBackgroundHexList
+                    .map { parseHexColor(it, ZtmySurfaceVariant) }
+                    .ifEmpty { ZtmyTrackPalette }
+                val trackAccents = customThemeConfig.trackAccentHexList
+                    .map { parseHexColor(it, ZtmyPrimary) }
+                    .ifEmpty { ZtmyTrackAccentPalette }
+
+                ClassTrackVisuals(
+                    artistTheme = ArtistTheme.CUSTOM_JSON,
+                    themeDisplayName = customThemeConfig.themeName.ifBlank { "自定义主题" },
+                    artistDisplayName = customThemeConfig.artistName.ifBlank { "Custom Artist" },
+                    isDark = customThemeConfig.isDark,
+                    cardBorderColor = parseHexColor(customThemeConfig.borderHex, ZtmyBorder),
+                    mutedTextColor = parseHexColor(customThemeConfig.mutedTextHex, ZtmyMutedText),
+                    cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else customThemeConfig.cardCornerDp.coerceIn(8, 24).dp,
+                    trackBackgroundPalette = trackBgs,
+                    trackAccentPalette = trackAccents,
+                    uiStyle = uiStyle,
+                    glassPalette = targetGlassPalette
+                )
+            }
+        }
+    }
+
+    val typography = remember(artistTheme, customThemeConfig.fontStyle) {
+        buildArtistTypography(artistTheme, customThemeConfig)
+    }
+
+    // 单一 Animatable(1f) 驱动全部主题色、色板与圆角过渡，替代原有 47 路并发动画协程
+    val transitionProgress = remember { Animatable(1f) }
+    var fromColorScheme by remember { mutableStateOf(targetColorScheme) }
+    var fromVisuals by remember { mutableStateOf(targetVisuals) }
+    var activeTargetColorScheme by remember { mutableStateOf(targetColorScheme) }
+    var activeTargetVisuals by remember { mutableStateOf(targetVisuals) }
+
+    LaunchedEffect(artistTheme, customThemeConfig, uiStyle) {
+        if (targetColorScheme == activeTargetColorScheme && targetVisuals == activeTargetVisuals) {
+            return@LaunchedEffect
+        }
+        val currentFraction = transitionProgress.value.coerceIn(0f, 1f)
+        // 捕获当前屏幕已插值出的实时画面态作为新起点，支持快速连点中途打断无缝衔接
+        val capturedColorScheme = if (currentFraction >= 0.999f) {
+            activeTargetColorScheme
+        } else {
+            lerpColorScheme(fromColorScheme, activeTargetColorScheme, currentFraction)
+        }
+        val capturedVisuals = if (currentFraction >= 0.999f) {
+            activeTargetVisuals
+        } else {
+            lerpClassTrackVisuals(fromVisuals, activeTargetVisuals, currentFraction)
+        }
+
+        // 先固定起点并归零进度，再切换目标态，保证任意 Snapshot 读取均严格连续、杜绝首帧闪烁
+        fromColorScheme = capturedColorScheme
+        fromVisuals = capturedVisuals
+        transitionProgress.snapTo(0f)
+        activeTargetColorScheme = targetColorScheme
+        activeTargetVisuals = targetVisuals
+        transitionProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+        )
+    }
+
+    val fraction = transitionProgress.value.coerceIn(0f, 1f)
+    // 静止态零插值零拷贝直接返回目标引用，避免额外对象分配
+    val animatedColorScheme = if (fraction >= 0.999f) {
+        activeTargetColorScheme
+    } else {
+        lerpColorScheme(fromColorScheme, activeTargetColorScheme, fraction)
+    }
+    val visuals = if (fraction >= 0.999f) {
+        activeTargetVisuals
+    } else {
+        lerpClassTrackVisuals(fromVisuals, activeTargetVisuals, fraction)
+    }
 
     CompositionLocalProvider(LocalClassTrackVisuals provides visuals) {
         MaterialTheme(
             colorScheme = animatedColorScheme,
-            typography = buildArtistTypography(artistTheme, customThemeConfig),
+            typography = typography,
             content = content
         )
     }
 }
 
 /**
- * 旗舰级纯净光学玻璃绘制修饰符（drawWithCache 零重绘分配）：
- * 摒弃杂乱脏暗色块与圆角裁切溢出的顶边横线，采用克制通透的半透基底 + 顶部柔和漫射光泽。
+ * 向后兼容的纯液态玻璃表面绘制修饰符：
+ * 保留既有 4 参数签名 100% 兼容，内部委派至新一代单 Pass 光学渲染引擎（liquidGlassBlendSurface）。
  */
 fun Modifier.liquidGlassSurface(
     isDark: Boolean,
     accentColor: Color,
     tintColor: Color = Color.Unspecified,
-    elevated: Boolean = true
-): Modifier = this.drawWithCache {
-    val w = size.width
-    val h = size.height
-
-    val baseTopLeft = if (isDark) {
-        Color(0xFF1E2538).copy(alpha = if (elevated) 0.72f else 0.52f)
-    } else {
-        Color.White.copy(alpha = if (elevated) 0.88f else 0.74f)
-    }
-    val baseBottomRight = if (tintColor != Color.Unspecified) {
-        tintColor.copy(alpha = if (isDark) 0.20f else 0.14f)
-    } else if (isDark) {
-        Color(0xFF131826).copy(alpha = if (elevated) 0.68f else 0.48f)
-    } else {
-        Color(0xFFF4F8FD).copy(alpha = if (elevated) 0.78f else 0.62f)
-    }
-
-    val bodyBrush = Brush.linearGradient(
-        colors = listOf(baseTopLeft, baseBottomRight),
-        start = Offset(0f, 0f),
-        end = Offset(w, h)
-    )
-
-    val topSheenBrush = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = if (isDark) 0.07f else 0.42f),
-            Color.Transparent
-        ),
-        startY = 0f,
-        endY = (h * 0.45f).coerceAtLeast(1f)
-    )
-
-    val ambientGlowBrush = Brush.radialGradient(
-        colors = listOf(
-            accentColor.copy(alpha = if (isDark) 0.08f else 0.06f),
-            Color.Transparent
-        ),
-        center = Offset(w * 0.9f, h * 0.1f),
-        radius = (w * 0.7f).coerceAtLeast(24f)
-    )
-
-    onDrawBehind {
-        drawRect(brush = bodyBrush)
-        drawRect(brush = ambientGlowBrush)
-        drawRect(
-            brush = topSheenBrush,
-            size = Size(w, h * 0.45f)
-        )
-    }
-}
+    elevated: Boolean = true,
+    level: SurfaceLevel = if (elevated) SurfaceLevel.L2_CARD else SurfaceLevel.L3_FLOATING,
+    cornerRadii: CornerRadii = CornerRadii.uniform(20.dp),
+    palette: GlassThemePalette = LiquidGlassDefaults.defaultPalette(isDark)
+): Modifier = this.liquidGlassBlendSurface(
+    palette = palette,
+    level = level,
+    cornerRadii = cornerRadii,
+    accentColor = accentColor,
+    classicBackgroundColor = Color.Transparent,
+    classicBorderColor = Color.Transparent,
+    classicBorderWidth = 0.dp,
+    tintColor = tintColor,
+    glassBlendProvider = { 1f }
+)
 
 /**
- * 跨界面统一一级分组容器（零子树销毁重构，原位平滑过渡经典/液态玻璃）：
- * - CLASSIC: 纯净卡片底色 + 0.7.dp 极细微对比描边
- * - GLASS: 光学半透磨砂 + 0.8.dp 柔光折射线框
+ * 跨界面统一一级分组容器（L2_CARD / L2_HERO，零子树销毁重构，原位连续插值经典/液态玻璃）：
+ * - 通过 Draw 阶段 Lambda 延迟读取 glassBlend，杜绝 220ms 动画期逐帧重分配与 0.5f 边框硬跳变；
+ * - 严格采用外沿挖空式投影 Modifier.liquidGlassElevationShadow，0% 透脏半透玻璃、0 Bitmap 缓存泄漏。
  */
 @Composable
 fun ClassTrackCard(
@@ -560,105 +736,103 @@ fun ClassTrackCard(
     shape: Shape? = null,
     border: BorderStroke? = null,
     tintColor: Color = Color.Unspecified,
+    level: SurfaceLevel = SurfaceLevel.L2_CARD,
+    shadowEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
     val effectiveShape = shape ?: RoundedCornerShape(visuals.cardCornerRadius)
-    val accent = MaterialTheme.colorScheme.primary
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val effectiveAccent = if (tintColor != Color.Unspecified && level == SurfaceLevel.L2_HERO) {
+        tintColor
+    } else {
+        colorScheme.primary
+    }
 
-    val glassBlend by animateFloatAsState(
+    // 保留 State<Float> 引用仅在 Draw 阶段 Lambda 读取，避免动画期父组件重组
+    val glassBlendState = animateFloatAsState(
         targetValue = if (visuals.isGlass) 1f else 0f,
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "CardGlassBlend"
     )
 
-    val resolvedBorder = border ?: if (glassBlend > 0.5f) {
-        visuals.glassCardBorder
+    val classicBorderColor = when {
+        border != null -> Color.Transparent
+        level == SurfaceLevel.L2_HERO -> effectiveAccent.copy(alpha = if (visuals.isDark) 0.55f else 0.45f)
+        else -> visuals.cardBorderColor.copy(alpha = if (visuals.isDark) 0.48f else 0.55f)
+    }
+    val classicBorderWidth = when {
+        border != null -> 0.dp
+        level == SurfaceLevel.L2_HERO -> 1.1.dp
+        visuals.isDark -> 0.75.dp
+        else -> 0.6.dp
+    }
+    val classicShadowAlpha = if (shadowEnabled) {
+        LiquidGlassDefaults.classicShadowAlpha(level, visuals.isDark)
     } else {
-        BorderStroke(0.7.dp, visuals.cardBorderColor.copy(alpha = 0.75f))
+        0f
     }
 
-    // 统一采用单 Box 容器避免 classic/glass 切分支销毁子树引发掉帧
     Box(
         modifier = modifier
+            .then(
+                if (shadowEnabled) {
+                    Modifier.liquidGlassElevationShadow(
+                        shape = effectiveShape,
+                        palette = visuals.glassPalette,
+                        level = level,
+                        glassBlendProvider = { glassBlendState.value },
+                        classicShadowAlpha = classicShadowAlpha,
+                        shadowTintColor = if (level == SurfaceLevel.L2_HERO) effectiveAccent else Color.Unspecified
+                    )
+                } else {
+                    Modifier
+                }
+            )
             .clip(effectiveShape)
-            .drawWithCache {
-                val w = size.width
-                val h = size.height
-                val baseTopLeft = if (visuals.isDark) {
-                    Color(0xFF1E2538).copy(alpha = 0.72f * glassBlend)
-                } else {
-                    Color.White.copy(alpha = 0.88f * glassBlend)
-                }
-                val baseBottomRight = if (tintColor != Color.Unspecified) {
-                    tintColor.copy(alpha = (if (visuals.isDark) 0.20f else 0.14f) * glassBlend)
-                } else if (visuals.isDark) {
-                    Color(0xFF131826).copy(alpha = 0.68f * glassBlend)
-                } else {
-                    Color(0xFFF4F8FD).copy(alpha = 0.78f * glassBlend)
-                }
-                val glassBodyBrush = Brush.linearGradient(
-                    colors = listOf(baseTopLeft, baseBottomRight),
-                    start = Offset(0f, 0f),
-                    end = Offset(w, h)
-                )
-                val topSheenBrush = Brush.verticalGradient(
-                    colors = listOf(
-                        Color.White.copy(alpha = (if (visuals.isDark) 0.07f else 0.42f) * glassBlend),
-                        Color.Transparent
-                    ),
-                    startY = 0f,
-                    endY = (h * 0.45f).coerceAtLeast(1f)
-                )
-                val ambientGlowBrush = Brush.radialGradient(
-                    colors = listOf(
-                        accent.copy(alpha = (if (visuals.isDark) 0.08f else 0.06f) * glassBlend),
-                        Color.Transparent
-                    ),
-                    center = Offset(w * 0.9f, h * 0.1f),
-                    radius = (w * 0.7f).coerceAtLeast(24f)
-                )
-
-                onDrawBehind {
-                    val classicAlpha = (1f - glassBlend).coerceIn(0f, 1f)
-                    if (classicAlpha > 0.01f) {
-                        drawRect(color = surfaceColor.copy(alpha = classicAlpha))
-                    }
-                    if (glassBlend > 0.01f) {
-                        drawRect(brush = glassBodyBrush)
-                        drawRect(brush = ambientGlowBrush)
-                        drawRect(brush = topSheenBrush, size = Size(w, h * 0.45f))
-                    }
-                }
-            }
-            .border(resolvedBorder, effectiveShape)
+            .liquidGlassBlendSurface(
+                palette = visuals.glassPalette,
+                level = level,
+                shape = effectiveShape,
+                accentColor = effectiveAccent,
+                classicBackgroundColor = colorScheme.surface,
+                classicBorderColor = classicBorderColor,
+                classicBorderWidth = classicBorderWidth,
+                tintColor = tintColor,
+                glassBlendProvider = { glassBlendState.value },
+                accentRimOverride = level == SurfaceLevel.L2_HERO,
+                classicTopSheen = visuals.isDark
+            )
+            .then(if (border != null) Modifier.border(border, effectiveShape) else Modifier)
     ) {
-        CompositionLocalProvider(LocalContentColor provides onSurfaceColor) {
+        CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
             Column(content = content)
         }
     }
 }
 
 /**
- * 二级内嵌轻量子表面（CLASSIC 与 GLASS 双态均支持选中高亮平滑插值且不销毁子树）：
- * 克制使用边框（仅在高亮选中或必要分隔时强调），消除“盒中盒”的视觉拥挤感。
+ * L1 内嵌轻量子表面（真内凹去噪容器，默认 0.dp 无外框，严格遵守 R6）：
+ * - recessed = true 时采用深色更暗、浅色微沉的真内凹基底与顶部隐形暗沿，消除深色反向凸起与“盒中盒”噪音；
+ * - 仅在 isHighlighted = true 或 isError = true 时平滑升阶并渐显 1.2.dp 主色/语义折射边；
+ * - 全部动画态走 Draw 阶段 Lambda 读取，原位平滑过渡经典与液态玻璃，零子树重建。
  */
 @Composable
 fun ClassTrackSubSurface(
     modifier: Modifier = Modifier,
     shape: Shape? = null,
-    classicColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+    classicColor: Color = Color.Unspecified,
     classicBorder: BorderStroke? = null,
     glassTintColor: Color = Color.Unspecified,
     isHighlighted: Boolean = false,
     onClick: (() -> Unit)? = null,
+    recessed: Boolean = true,
+    isError: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
-    val accent = MaterialTheme.colorScheme.primary
-    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val colorScheme = MaterialTheme.colorScheme
+    val effectiveAccent = if (isError) colorScheme.error else colorScheme.primary
 
     val cornerDp by animateDpAsState(
         targetValue = if (visuals.isGlass) 14.dp else 12.dp,
@@ -667,148 +841,368 @@ fun ClassTrackSubSurface(
     )
     val effectiveShape = shape ?: RoundedCornerShape(cornerDp)
 
-    val glassBlend by animateFloatAsState(
+    val glassBlendState = animateFloatAsState(
         targetValue = if (visuals.isGlass) 1f else 0f,
         animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "SubSurfaceGlassBlend"
     )
-    val highlightProgress by animateFloatAsState(
-        targetValue = if (isHighlighted) 1f else 0f,
+    val highlightState = animateFloatAsState(
+        targetValue = if (isHighlighted || isError) 1f else 0f,
         animationSpec = tween(180, easing = FastOutSlowInEasing),
         label = "SubSurfaceHighlight"
     )
-    val animatedClassicBg by animateColorAsState(
-        targetValue = classicColor,
-        animationSpec = tween(180),
-        label = "SubSurfaceClassicBg"
-    )
-    val animatedBorderWidth by animateDpAsState(
-        targetValue = when {
-            visuals.isGlass && isHighlighted -> 1.3.dp
-            visuals.isGlass -> 0.6.dp
-            classicBorder != null -> classicBorder.width
-            isHighlighted -> 1.2.dp
-            else -> 0.dp
-        },
-        animationSpec = tween(180),
-        label = "SubSurfaceBorderWidth"
-    )
-    val glassFallbackBorderColor = Color.White.copy(alpha = if (visuals.isDark) 0.12f else 0.55f)
-    val glassHighlightBorderColor = accent.copy(alpha = if (visuals.isDark) 0.78f else 0.82f)
-    val animatedGlassBorderColor by animateColorAsState(
-        targetValue = if (isHighlighted) glassHighlightBorderColor else glassFallbackBorderColor,
-        animationSpec = tween(180),
-        label = "SubSurfaceGlassBorderColor"
-    )
-    val animatedClassicBorderColor by animateColorAsState(
-        targetValue = if (isHighlighted) accent.copy(alpha = 0.82f) else Color.Transparent,
-        animationSpec = tween(180),
-        label = "SubSurfaceClassicBorderColor"
-    )
 
-    val effectiveBorder: BorderStroke? = when {
-        glassBlend > 0.5f -> BorderStroke(animatedBorderWidth.coerceAtLeast(0.6.dp), animatedGlassBorderColor)
-        classicBorder != null -> BorderStroke(animatedBorderWidth, classicBorder.brush)
-        animatedBorderWidth > 0.05.dp -> BorderStroke(animatedBorderWidth, animatedClassicBorderColor)
-        else -> null
+    // 底色本身已随 ClassTrackTheme 单动画平滑推进，直接消费以消除切主题期每张子卡叠加 animateColorAsState 协程风暴
+    val resolvedClassicBg = when {
+        classicColor != Color.Unspecified -> classicColor
+        recessed -> visuals.recessedSurfaceColor(colorScheme)
+        else -> colorScheme.surfaceVariant.copy(alpha = 0.55f)
     }
 
     Box(
         modifier = modifier
             .clip(effectiveShape)
-            .drawWithCache {
-                val w = size.width
-                val h = size.height
-                val topAlpha = (if (visuals.isDark) 0.52f + 0.22f * highlightProgress else 0.74f + 0.16f * highlightProgress) * glassBlend
-                val baseTopLeft = if (visuals.isDark) {
-                    Color(0xFF1E2538).copy(alpha = topAlpha)
-                } else {
-                    Color.White.copy(alpha = topAlpha)
-                }
-                val baseBottomRight = if (glassTintColor != Color.Unspecified) {
-                    glassTintColor.copy(alpha = (if (visuals.isDark) 0.14f + 0.14f * highlightProgress else 0.10f + 0.12f * highlightProgress) * glassBlend)
-                } else if (visuals.isDark) {
-                    Color(0xFF131826).copy(alpha = (0.48f + 0.20f * highlightProgress) * glassBlend)
-                } else {
-                    Color(0xFFF4F8FD).copy(alpha = (0.62f + 0.16f * highlightProgress) * glassBlend)
-                }
-                val glassBodyBrush = Brush.linearGradient(
-                    colors = listOf(baseTopLeft, baseBottomRight),
-                    start = Offset(0f, 0f),
-                    end = Offset(w, h)
-                )
-                val highlightGlow = Brush.radialGradient(
-                    colors = listOf(
-                        accent.copy(alpha = (if (visuals.isDark) 0.14f else 0.10f) * highlightProgress * glassBlend),
-                        Color.Transparent
-                    ),
-                    center = Offset(w * 0.85f, h * 0.15f),
-                    radius = (w * 0.75f).coerceAtLeast(24f)
-                )
-                onDrawBehind {
-                    val classicAlpha = (1f - glassBlend).coerceIn(0f, 1f)
-                    if (classicAlpha > 0.01f) {
-                        drawRect(color = animatedClassicBg.copy(alpha = animatedClassicBg.alpha * classicAlpha))
-                    }
-                    if (glassBlend > 0.01f) {
-                        drawRect(brush = glassBodyBrush)
-                        if (highlightProgress > 0.01f) {
-                            drawRect(brush = highlightGlow)
-                        }
-                    }
-                }
-            }
-            .then(if (effectiveBorder != null) Modifier.border(effectiveBorder, effectiveShape) else Modifier)
+            .liquidGlassBlendSurface(
+                palette = visuals.glassPalette,
+                level = SurfaceLevel.L1_RECESSED,
+                shape = effectiveShape,
+                accentColor = effectiveAccent,
+                classicBackgroundColor = resolvedClassicBg,
+                classicBorderColor = Color.Transparent,
+                classicBorderWidth = 0.dp,
+                tintColor = glassTintColor,
+                glassBlendProvider = { glassBlendState.value },
+                highlightProvider = { highlightState.value },
+                accentRimOverride = isError
+            )
+            .then(if (classicBorder != null) Modifier.border(classicBorder, effectiveShape) else Modifier)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
-        CompositionLocalProvider(LocalContentColor provides onSurfaceColor) {
+        CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
             content()
         }
     }
 }
 
 /**
- * 零重绘开销全屏流体环境背景（drawWithCache 缓存全部 Brush 对象，支持深浅与主题色平滑过渡）：
- * 仅在屏幕尺寸或主题色改变时构建渐变对象，日常滑动与页面切换 0 CPU/GPU 分配开销。
+ * L3 / L4 统一悬浮交互层容器（适用于顶栏、悬浮 Dock、底部歌词条、非本周提示条、悬浮胶囊与浮层）：
+ * 内置外沿挖空式双层投影 + 连续 glassBlend 光学厚玻璃材质切换。
  */
 @Composable
-fun LiquidGlassBackdrop(
-    modifier: Modifier = Modifier
+fun ClassTrackFloatingSurface(
+    modifier: Modifier = Modifier,
+    level: SurfaceLevel = SurfaceLevel.L3_FLOATING,
+    shape: Shape = RoundedCornerShape(16.dp),
+    tintColor: Color = Color.Unspecified,
+    accentRimOverride: Boolean = false,
+    shadowEnabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
     val colorScheme = MaterialTheme.colorScheme
+    val effectiveAccent = if (accentRimOverride && tintColor != Color.Unspecified) {
+        tintColor
+    } else {
+        colorScheme.primary
+    }
 
-    val primary = colorScheme.primary
-    val secondary = colorScheme.secondary
-    val tertiary = colorScheme.tertiary
-    val baseBg = colorScheme.background
-    val isDark = visuals.isDark
+    val glassBlendState = animateFloatAsState(
+        targetValue = if (visuals.isGlass) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "FloatingGlassBlend"
+    )
 
-    val bgMid by animateColorAsState(
-        targetValue = if (isDark) Color(0xFF0E1320) else Color(0xFFEDF3FA),
-        animationSpec = tween(240, easing = FastOutSlowInEasing),
-        label = "GlassBackdropMid"
+    val baseClassicBg = when (level) {
+        SurfaceLevel.L3_SUBTLE_FLOAT -> if (visuals.isDark) {
+            lerp(colorScheme.surface, colorScheme.surfaceVariant, 0.35f)
+        } else {
+            colorScheme.surface
+        }
+        SurfaceLevel.L4_MODAL -> visuals.modalSurfaceColor(colorScheme)
+        else -> colorScheme.surface
+    }
+    val classicBg = if (tintColor != Color.Unspecified) {
+        lerp(baseClassicBg, tintColor, if (visuals.isDark) 0.14f else 0.10f)
+    } else {
+        baseClassicBg
+    }
+    val classicBorderColor = if (accentRimOverride && tintColor != Color.Unspecified) {
+        tintColor.copy(alpha = if (visuals.isDark) 0.42f else 0.28f)
+    } else {
+        visuals.cardBorderColor.copy(alpha = if (visuals.isDark) 0.55f else 0.50f)
+    }
+    val classicBorderWidth = if (accentRimOverride) 0.8.dp else 0.6.dp
+    val classicShadowAlpha = if (shadowEnabled) {
+        LiquidGlassDefaults.classicShadowAlpha(level, visuals.isDark)
+    } else {
+        0f
+    }
+
+    Box(
+        modifier = modifier
+            .then(
+                if (shadowEnabled) {
+                    Modifier.liquidGlassElevationShadow(
+                        shape = shape,
+                        palette = visuals.glassPalette,
+                        level = level,
+                        glassBlendProvider = { glassBlendState.value },
+                        classicShadowAlpha = classicShadowAlpha,
+                        shadowTintColor = if (accentRimOverride && tintColor != Color.Unspecified) tintColor else Color.Unspecified
+                    )
+                } else {
+                    Modifier
+                }
+            )
+            .clip(shape)
+            .liquidGlassBlendSurface(
+                palette = visuals.glassPalette,
+                level = level,
+                shape = shape,
+                accentColor = effectiveAccent,
+                classicBackgroundColor = classicBg,
+                classicBorderColor = classicBorderColor,
+                classicBorderWidth = classicBorderWidth,
+                tintColor = tintColor,
+                glassBlendProvider = { glassBlendState.value },
+                accentRimOverride = accentRimOverride,
+                classicTopSheen = visuals.isDark && level == SurfaceLevel.L4_MODAL
+            )
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+    ) {
+        CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
+            content()
+        }
+    }
+}
+
+/**
+ * L4 全应用统一模态弹窗容器：
+ * - 统一 24.dp 同心圆角、高阻隔冰晶厚玻璃（Glass）或抬升底面（Classic）、顶部提亮轮廓边与深景深双层挖空外影；
+ * - 清除平台默认重复暗幕，统一消费 visuals.scrimColor 压暗遮罩并内建 systemBarsPadding + imePadding 防软键盘遮挡。
+ */
+@Composable
+fun ClassTrackModalDialog(
+    onDismissRequest: () -> Unit,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    properties: DialogProperties = DialogProperties(
+        usePlatformDefaultWidth = false,
+        decorFitsSystemWindows = false
     )
-    val bgEnd by animateColorAsState(
-        targetValue = if (isDark) Color(0xFF090C14) else Color(0xFFF4EFF8),
-        animationSpec = tween(240, easing = FastOutSlowInEasing),
-        label = "GlassBackdropEnd"
+) {
+    val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
+    val modalRadii = remember { CornerRadii.uniform(24.dp) }
+    val modalShape = remember { modalRadii.toRoundedCornerShape() }
+    val glassBlendState = animateFloatAsState(
+        targetValue = if (visuals.isGlass) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "ModalDialogGlassBlend"
     )
-    val orb1Alpha by animateFloatAsState(
-        targetValue = if (isDark) 0.22f else 0.15f,
-        animationSpec = tween(240),
-        label = "GlassOrb1Alpha"
+
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = properties
+    ) {
+        // 清除 Android Dialog 默认 FLAG_DIM 暗幕，改由下方 visuals.scrimColor 统一精确渲染，杜绝双重变黑
+        val dialogView = LocalView.current
+        SideEffect {
+            val window = (dialogView.parent as? DialogWindowProvider)?.window
+            window?.setDimAmount(0f)
+        }
+
+        val scrimInteraction = remember { MutableInteractionSource() }
+        val cardInteraction = remember { MutableInteractionSource() }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(visuals.scrimColor)
+                .clickable(
+                    interactionSource = scrimInteraction,
+                    indication = null
+                ) {
+                    if (properties.dismissOnClickOutside) {
+                        onDismissRequest()
+                    }
+                }
+                .systemBarsPadding()
+                .imePadding()
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .widthIn(min = 280.dp, max = 420.dp)
+                    .fillMaxWidth()
+                    .then(modifier)
+                    .liquidGlassElevationShadow(
+                        cornerRadii = modalRadii,
+                        palette = visuals.glassPalette,
+                        level = SurfaceLevel.L4_MODAL,
+                        glassBlendProvider = { glassBlendState.value },
+                        classicShadowAlpha = LiquidGlassDefaults.classicShadowAlpha(SurfaceLevel.L4_MODAL, visuals.isDark)
+                    )
+                    .clip(modalShape)
+                    .liquidGlassBlendSurface(
+                        palette = visuals.glassPalette,
+                        level = SurfaceLevel.L4_MODAL,
+                        cornerRadii = modalRadii,
+                        accentColor = colorScheme.primary,
+                        classicBackgroundColor = visuals.modalSurfaceColor(colorScheme),
+                        classicBorderColor = if (visuals.isDark) {
+                            Color.White.copy(alpha = 0.18f)
+                        } else {
+                            visuals.cardBorderColor.copy(alpha = 0.55f)
+                        },
+                        classicBorderWidth = 1.dp,
+                        glassBlendProvider = { glassBlendState.value },
+                        classicTopSheen = visuals.isDark
+                    )
+                    .clickable(
+                        interactionSource = cardInteraction,
+                        indication = null,
+                        onClick = {}
+                    )
+            ) {
+                CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(22.dp)
+                    ) {
+                        if (title != null) {
+                            ProvideTextStyle(MaterialTheme.typography.titleLarge) {
+                                title()
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
+                        if (text != null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f, fill = false)
+                            ) {
+                                ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                                    text()
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(18.dp))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            dismissButton?.invoke()
+                            confirmButton()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * L4 模态底抽（ModalBottomSheet）无缝厚玻璃壳体（严格遵守 R4 / R8）：
+ * - 采用非对称圆角 (28.dp, 28.dp, 0.dp, 0.dp)，顶部呈现精确弧顶高光，底部直角无缝贴合屏底；
+ * - 内置 36×4.dp 精致拖动手柄与 navigationBarsPadding()，供 ModalBottomSheet(dragHandle=null,
+ *   containerColor=Color.Transparent, tonalElevation=0.dp, contentWindowInsets={ WindowInsets(0) }) 内部直接包裹，杜绝底缝断层。
+ */
+@Composable
+fun ClassTrackModalSheetSurface(
+    modifier: Modifier = Modifier,
+    showDragHandle: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
+    val sheetRadii = remember { CornerRadii.topOnly(28.dp) }
+    val sheetShape = remember { sheetRadii.toRoundedCornerShape() }
+    val glassBlendState = animateFloatAsState(
+        targetValue = if (visuals.isGlass) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "ModalSheetGlassBlend"
     )
-    val orb2Alpha by animateFloatAsState(
-        targetValue = if (isDark) 0.16f else 0.12f,
-        animationSpec = tween(240),
-        label = "GlassOrb2Alpha"
-    )
-    val orb3Alpha by animateFloatAsState(
-        targetValue = if (isDark) 0.18f else 0.12f,
-        animationSpec = tween(240),
-        label = "GlassOrb3Alpha"
-    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .liquidGlassElevationShadow(
+                cornerRadii = sheetRadii,
+                palette = visuals.glassPalette,
+                level = SurfaceLevel.L4_MODAL,
+                glassBlendProvider = { glassBlendState.value },
+                classicShadowAlpha = LiquidGlassDefaults.classicShadowAlpha(SurfaceLevel.L4_MODAL, visuals.isDark)
+            )
+            .clip(sheetShape)
+            .liquidGlassBlendSurface(
+                palette = visuals.glassPalette,
+                level = SurfaceLevel.L4_MODAL,
+                cornerRadii = sheetRadii,
+                accentColor = colorScheme.primary,
+                classicBackgroundColor = visuals.modalSurfaceColor(colorScheme),
+                classicBorderColor = if (visuals.isDark) {
+                    Color.White.copy(alpha = 0.20f)
+                } else {
+                    visuals.cardBorderColor.copy(alpha = 0.50f)
+                },
+                classicBorderWidth = 1.dp,
+                glassBlendProvider = { glassBlendState.value },
+                classicTopSheen = visuals.isDark
+            )
+    ) {
+        CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+            ) {
+                if (showDragHandle) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 10.dp, bottom = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 36.dp, height = 4.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    colorScheme.onSurface.copy(
+                                        alpha = if (visuals.isDark) 0.24f else 0.20f
+                                    )
+                                )
+                        )
+                    }
+                }
+                content()
+            }
+        }
+    }
+}
+
+/**
+ * L0 丝绸极光网格环境背景（静止 0Hz 零功耗 + Tab 切换 320ms 轻柔漂移）：
+ * - API 33+：单 Pass 无 FBO LIQUID_AURORA_BACKDROP_AGSL（3 极黄金三角域扭曲 + IGN 防 8-bit 色带），
+ *   节点独占 RuntimeShader + nativePaint 强制刷新，1.0x 过绘；
+ * - API 26–32：主题色温校准 3 段纵向渐变 + 3 极弥散光斑 + 单例 128×128 噪点平铺优雅降级。
+ */
+@Composable
+fun LiquidGlassBackdrop(
+    modifier: Modifier = Modifier,
+    focusPhase: Float = 0f
+) {
+    val visuals = LocalClassTrackVisuals.current
+    val latestPaletteState = rememberUpdatedState(visuals.glassPalette)
+    val latestFocusPhaseState = rememberUpdatedState(focusPhase.coerceIn(0f, 1f))
 
     Box(
         modifier = modifier
@@ -817,51 +1211,108 @@ fun LiquidGlassBackdrop(
             .drawWithCache {
                 val w = size.width
                 val h = size.height
+                val auroraDrawer = LiquidGlassRuntimeSupport.createAuroraDrawer()
 
-                val bgBrush = Brush.verticalGradient(
-                    colors = listOf(baseBg, bgMid, bgEnd)
-                )
-
-                val orb1Center = Offset(w * 0.85f, h * 0.12f)
-                val orb1Radius = (w * 0.85f).coerceAtLeast(10f)
-                val orb1Brush = Brush.radialGradient(
-                    colors = listOf(
-                        primary.copy(alpha = orb1Alpha),
-                        primary.copy(alpha = orb1Alpha * 0.27f),
-                        Color.Transparent
-                    ),
-                    center = orb1Center,
-                    radius = orb1Radius
-                )
+                // 仅在 API 26–32 降级路径读取 latestPaletteState 构建静态渐变缓存，API 33+ 路径在 onDrawBehind 直接刷新 Uniform 零重分配
+                val fallbackPalette = if (auroraDrawer == null) latestPaletteState.value else null
+                val fallbackBgBrush = if (fallbackPalette != null) {
+                    Brush.verticalGradient(
+                        0.0f to fallbackPalette.backdropBaseTop,
+                        0.52f to fallbackPalette.backdropBaseMid,
+                        1.0f to fallbackPalette.backdropBaseBottom
+                    )
+                } else {
+                    null
+                }
+                val orb1Center = Offset(w * 0.84f, h * 0.11f)
+                val orb1Radius = (w * 0.92f).coerceAtLeast(16f)
+                val orb1Brush = if (fallbackPalette != null) {
+                    Brush.radialGradient(
+                        colors = listOf(
+                            fallbackPalette.auroraPolePrimary.copy(alpha = fallbackPalette.auroraPolePrimaryAlpha),
+                            fallbackPalette.auroraPolePrimary.copy(alpha = fallbackPalette.auroraPolePrimaryAlpha * 0.28f),
+                            Color.Transparent
+                        ),
+                        center = orb1Center,
+                        radius = orb1Radius
+                    )
+                } else {
+                    null
+                }
 
                 val orb2Center = Offset(w * 0.12f, h * 0.48f)
-                val orb2Radius = (w * 0.75f).coerceAtLeast(10f)
-                val orb2Brush = Brush.radialGradient(
-                    colors = listOf(
-                        secondary.copy(alpha = orb2Alpha),
-                        secondary.copy(alpha = orb2Alpha * 0.25f),
-                        Color.Transparent
-                    ),
-                    center = orb2Center,
-                    radius = orb2Radius
-                )
+                val orb2Radius = (w * 0.86f).coerceAtLeast(16f)
+                val orb2Brush = if (fallbackPalette != null) {
+                    Brush.radialGradient(
+                        colors = listOf(
+                            fallbackPalette.auroraPoleSecondary.copy(alpha = fallbackPalette.auroraPoleSecondaryAlpha),
+                            fallbackPalette.auroraPoleSecondary.copy(alpha = fallbackPalette.auroraPoleSecondaryAlpha * 0.25f),
+                            Color.Transparent
+                        ),
+                        center = orb2Center,
+                        radius = orb2Radius
+                    )
+                } else {
+                    null
+                }
 
-                val orb3Center = Offset(w * 0.78f, h * 0.86f)
-                val orb3Radius = (w * 0.80f).coerceAtLeast(10f)
-                val orb3Brush = Brush.radialGradient(
-                    colors = listOf(
-                        tertiary.copy(alpha = orb3Alpha),
-                        Color.Transparent
-                    ),
-                    center = orb3Center,
-                    radius = orb3Radius
-                )
+                val orb3Center = Offset(w * 0.76f, h * 0.87f)
+                val orb3Radius = (w * 0.94f).coerceAtLeast(16f)
+                val orb3Brush = if (fallbackPalette != null) {
+                    Brush.radialGradient(
+                        colors = listOf(
+                            fallbackPalette.auroraPoleTertiary.copy(alpha = fallbackPalette.auroraPoleTertiaryAlpha),
+                            fallbackPalette.auroraPoleTertiary.copy(alpha = fallbackPalette.auroraPoleTertiaryAlpha * 0.22f),
+                            Color.Transparent
+                        ),
+                        center = orb3Center,
+                        radius = orb3Radius
+                    )
+                } else {
+                    null
+                }
+                val fallbackGrainBrush = if (fallbackPalette != null) LiquidGrainCache.grainBrush else null
 
                 onDrawBehind {
-                    drawRect(brush = bgBrush)
-                    drawCircle(brush = orb1Brush, radius = orb1Radius, center = orb1Center)
-                    drawCircle(brush = orb2Brush, radius = orb2Radius, center = orb2Center)
-                    drawCircle(brush = orb3Brush, radius = orb3Radius, center = orb3Center)
+                    if (w <= 0f || h <= 0f) return@onDrawBehind
+
+                    val phase = latestFocusPhaseState.value
+                    if (auroraDrawer != null) {
+                        val currentPalette = latestPaletteState.value
+                        drawIntoCanvas { canvas ->
+                            auroraDrawer.draw(
+                                nativeCanvas = canvas.nativeCanvas,
+                                width = w,
+                                height = h,
+                                focusPhase = phase,
+                                palette = currentPalette
+                            )
+                        }
+                    } else if (fallbackBgBrush != null && fallbackPalette != null) {
+                        drawRect(brush = fallbackBgBrush)
+                        val shiftPx = (phase - 0.5f) * w * 0.12f
+                        if (orb1Brush != null) {
+                            withTransform({ translate(left = -shiftPx, top = 0f) }) {
+                                drawCircle(brush = orb1Brush, radius = orb1Radius, center = orb1Center)
+                            }
+                        }
+                        if (orb2Brush != null) {
+                            withTransform({ translate(left = shiftPx * 0.8f, top = 0f) }) {
+                                drawCircle(brush = orb2Brush, radius = orb2Radius, center = orb2Center)
+                            }
+                        }
+                        if (orb3Brush != null) {
+                            withTransform({ translate(left = -shiftPx * 0.6f, top = 0f) }) {
+                                drawCircle(brush = orb3Brush, radius = orb3Radius, center = orb3Center)
+                            }
+                        }
+                        if (fallbackGrainBrush != null) {
+                            drawRect(
+                                brush = fallbackGrainBrush,
+                                alpha = (fallbackPalette.grainStrength * 1.5f).coerceIn(0f, 0.06f)
+                            )
+                        }
+                    }
                 }
             }
     )

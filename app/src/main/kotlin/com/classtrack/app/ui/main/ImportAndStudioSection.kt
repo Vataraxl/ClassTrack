@@ -8,7 +8,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -31,7 +30,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +43,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,11 +58,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,20 +72,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classtrack.app.data.CourseImporter
@@ -101,11 +103,16 @@ import com.classtrack.app.data.model.MusicGenre
 import com.classtrack.app.data.model.UiStyle
 import com.classtrack.app.ui.theme.AnimatedChevronIcon
 import com.classtrack.app.ui.theme.ClassTrackCard
+import com.classtrack.app.ui.theme.ClassTrackModalDialog
+import com.classtrack.app.ui.theme.ClassTrackModalSheetSurface
 import com.classtrack.app.ui.theme.ClassTrackSubSurface
 import com.classtrack.app.ui.theme.LocalClassTrackVisuals
+import com.classtrack.app.ui.theme.LocalIsTabActive
+import com.classtrack.app.ui.theme.SurfaceLevel
 import com.classtrack.app.ui.theme.ZtmyPrimary
 import com.classtrack.app.ui.theme.ZtmySecondary
 import com.classtrack.app.ui.theme.ZtmyTertiary
+import com.classtrack.app.ui.theme.liquidGlassElevationShadow
 import com.classtrack.app.ui.theme.parseHexColor
 import com.classtrack.app.ui.theme.pressScaleClickable
 import com.classtrack.app.ui.theme.themePreviewSwatches
@@ -126,7 +133,19 @@ fun ImportCenterSection(
     onShowMessage: (String) -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val glassBlendState = animateFloatAsState(
+        targetValue = if (visuals.isGlass) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "ImportCenterGlassBlend"
+    )
+    val recessedFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = visuals.recessedSurfaceColor(colorScheme).copy(alpha = if (visuals.isGlass) 0.50f else 0.62f),
+        unfocusedContainerColor = visuals.recessedSurfaceColor(colorScheme).copy(alpha = if (visuals.isGlass) 0.36f else 0.48f),
+        unfocusedBorderColor = visuals.cardBorderColor.copy(alpha = if (visuals.isDark) 0.36f else 0.42f),
+        focusedBorderColor = colorScheme.primary
+    )
 
     val portals = DefaultPresets.universityPortals
     val primaryPortal = remember(selectedPortalId, portals) {
@@ -261,12 +280,19 @@ fun ImportCenterSection(
                     color = visuals.mutedTextColor
                 )
 
-                // 主展示当前选中的高校卡片
+                // 主展示当前选中的高校卡片：无硬框 L1 聚焦凹槽（左侧 3.dp 主色条 + 右侧轻胶囊「进入 ›」）
                 val primaryPortalShape = RoundedCornerShape(14.dp)
+                val focusedSlotBg = lerp(
+                    visuals.recessedSurfaceColor(colorScheme),
+                    colorScheme.primary,
+                    if (visuals.isDark) 0.09f else 0.07f
+                )
                 ClassTrackSubSurface(
                     shape = primaryPortalShape,
-                    classicColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    isHighlighted = true,
+                    classicColor = focusedSlotBg,
+                    glassTintColor = colorScheme.primary,
+                    isHighlighted = false,
+                    recessed = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .pressScaleClickable(
@@ -282,10 +308,19 @@ fun ImportCenterSection(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // 左侧 3.dp 主题主色引导竖条，替代硬边框表达当前聚焦态
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(colorScheme.primary)
+                        )
+
                         AnimatedContent(
                             targetState = primaryPortal,
                             transitionSpec = {
@@ -304,13 +339,13 @@ fun ImportCenterSection(
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
-                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                        color = colorScheme.primary.copy(alpha = 0.14f)
                                     ) {
                                         Text(
                                             text = "当前高校",
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = colorScheme.primary,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
@@ -318,42 +353,58 @@ fun ImportCenterSection(
                                         text = portal.schoolName,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
+                                        color = colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Text(
                                     text = "${portal.portalLabel} · ${portal.systemType}",
                                     fontSize = 11.5.sp,
-                                    color = visuals.mutedTextColor
+                                    color = visuals.mutedTextColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
 
-                        Button(
-                            onClick = {
-                                onSelectPortal(primaryPortal.id)
-                                eduUrl = primaryPortal.url
-                                openInAppWebView(primaryPortal.url)
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                        // 降级为轻胶囊入口，把全卡唯一高权重 L3 主 CTA 留给底部「打开教务导课浏览器」
+                        val enterPillShape = RoundedCornerShape(999.dp)
+                        Surface(
+                            shape = enterPillShape,
+                            color = colorScheme.primary.copy(alpha = if (visuals.isDark) 0.18f else 0.11f),
+                            modifier = Modifier.pressScaleClickable(
+                                pressedScale = 0.94f,
+                                clipShape = enterPillShape,
+                                onClick = {
+                                    onSelectPortal(primaryPortal.id)
+                                    eduUrl = primaryPortal.url
+                                    openInAppWebView(primaryPortal.url)
+                                }
+                            )
                         ) {
-                            Text("进入教务", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "进入 ›",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
                         }
                     }
                 }
 
-                // 常用高校快捷切换条
+                // 常用高校快捷切换条：无外框 L1 轻胶囊（仅当前选中项亮主色折射边）
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val quickChipShape = RoundedCornerShape(10.dp)
+                    val quickChipShape = RoundedCornerShape(999.dp)
                     quickPortals.forEach { preset ->
                         val isSelected = preset.id == primaryPortal.id
                         val chipTextColor by animateColorAsState(
-                            targetValue = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            targetValue = if (isSelected) colorScheme.primary else colorScheme.onSurface,
                             animationSpec = tween(180),
                             label = "QuickPortalTextColor"
                         )
@@ -370,6 +421,7 @@ fun ImportCenterSection(
                                     }
                                 ),
                             shape = quickChipShape,
+                            recessed = true,
                             isHighlighted = isSelected
                         ) {
                             Box(
@@ -392,6 +444,7 @@ fun ImportCenterSection(
 
                     ClassTrackSubSurface(
                         shape = quickChipShape,
+                        recessed = true,
                         modifier = Modifier.pressScaleClickable(
                             pressedScale = 0.96f,
                             clipShape = quickChipShape,
@@ -406,7 +459,7 @@ fun ImportCenterSection(
                                 text = "全部高校",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = colorScheme.primary
                             )
                         }
                     }
@@ -415,40 +468,54 @@ fun ImportCenterSection(
                 OutlinedTextField(
                     value = eduUrl,
                     onValueChange = { eduUrl = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
+                    colors = recessedFieldColors,
                     placeholder = { Text("输入自定义教务网址...", fontSize = 11.5.sp) },
                     label = { Text("自定义教务网址 (留空则使用当前高校)") }
                 )
 
+                // 全卡唯一高权重 L3 主 CTA（采用外沿挖空式轻主色微影，禁用 Modifier.shadow）
+                val primaryCtaShape = RoundedCornerShape(12.dp)
                 Button(
                     onClick = {
                         val target = eduUrl.ifBlank { primaryPortal.url }
                         openInAppWebView(target)
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = primaryCtaShape,
                     contentPadding = PaddingValues(vertical = 10.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlassElevationShadow(
+                            shape = primaryCtaShape,
+                            palette = visuals.glassPalette,
+                            level = SurfaceLevel.L3_SUBTLE_FLOAT,
+                            glassBlendProvider = { glassBlendState.value },
+                            classicShadowAlpha = if (visuals.isDark) 0.22f else 0.10f,
+                            shadowTintColor = colorScheme.primary
+                        )
                 ) {
                     Text("打开教务导课浏览器", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
 
-        // 2. 课表文件与备份
+        // 2. 课表文件与备份（统一 16.dp 内边距，去 OutlinedButton 线框噪音）
         ClassTrackCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
                     text = "课表文件与备份",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = colorScheme.onSurface
                 )
                 Text(
                     text = "支持导入课表备份文件、分享口令，或复制模板发给 AI 助手（DeepSeek、豆包、Kimi 等）整理后导入。",
@@ -458,113 +525,155 @@ fun ImportCenterSection(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Button(
                         onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
-                        modifier = Modifier.weight(1f)
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
                     ) {
-                        Text("选择课表文件", fontSize = 12.sp)
+                        Text("选择课表文件", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
 
-                    OutlinedButton(
-                        onClick = {
-                            val clipboard =
-                                context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            val clipText = clipboard.primaryClip
-                                ?.takeIf { it.itemCount > 0 }
-                                ?.getItemAt(0)
-                                ?.coerceToText(context)
-                                ?.toString()
-                                ?: ""
-                            if (clipText.isNotBlank()) {
-                                onImportRawText(clipText)
-                            } else {
-                                onShowMessage("剪贴板为空，请先复制课表内容")
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
+                    // L1 微凹填充次按钮（无硬边框，替代原 OutlinedButton）
+                    val clipBtnShape = RoundedCornerShape(12.dp)
+                    ClassTrackSubSurface(
+                        shape = clipBtnShape,
+                        recessed = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(40.dp)
+                            .pressScaleClickable(
+                                pressedScale = 0.96f,
+                                clipShape = clipBtnShape,
+                                onClick = {
+                                    val clipboard =
+                                        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    val clipText = clipboard.primaryClip
+                                        ?.takeIf { it.itemCount > 0 }
+                                        ?.getItemAt(0)
+                                        ?.coerceToText(context)
+                                        ?.toString()
+                                        ?: ""
+                                    if (clipText.isNotBlank()) {
+                                        onImportRawText(clipText)
+                                    } else {
+                                        onShowMessage("剪贴板为空，请先复制课表内容")
+                                    }
+                                }
+                            )
                     ) {
-                        Text("从剪贴板导入", fontSize = 12.sp)
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "从剪贴板导入",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colorScheme.onSurface
+                            )
+                        }
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // 统一 3 格 L1 内凹工具槽（替代 3 个硬框 OutlinedButton，点击复制后平滑亮主色微光态）
+                ClassTrackSubSurface(
+                    shape = RoundedCornerShape(14.dp),
+                    recessed = true,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            val prompt = onBuildDeepSeekSchedulePrompt()
-                            val clipboard =
-                                context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("DeepSeekSchedulePrompt", prompt))
-                            copiedActionKey = "ai_prompt"
-                            onShowMessage("已复制 AI 导课模板，可发给任意 AI 助手整理课表")
-                        },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    val toolItems = listOf(
+                        Triple("ai_prompt", "复制 AI 导课模板", "✓ 已复制模板"),
+                        Triple("json_backup", "导出 JSON 备份", "✓ 已复制备份"),
+                        Triple("share_token", "分享口令", "✓ 已复制口令")
+                    )
+                    val toolSlotShape = RoundedCornerShape(10.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AnimatedContent(
-                            targetState = copiedActionKey == "ai_prompt",
-                            transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(110)) },
-                            label = "AiPromptCopyLabel"
-                        ) { copied ->
-                            Text(
-                                text = if (copied) "✓ 已复制模板" else "复制 AI 导课模板",
-                                fontSize = 11.sp,
-                                fontWeight = if (copied) FontWeight.Bold else FontWeight.Medium
+                        toolItems.forEach { (key, defaultLabel, copiedLabel) ->
+                            val isCopied = copiedActionKey == key
+                            val slotBg by animateColorAsState(
+                                targetValue = if (isCopied) {
+                                    colorScheme.primary.copy(alpha = if (visuals.isDark) 0.22f else 0.14f)
+                                } else if (visuals.isDark) {
+                                    colorScheme.surface.copy(alpha = if (visuals.isGlass) 0.62f else 0.78f)
+                                } else {
+                                    Color.White.copy(alpha = if (visuals.isGlass) 0.74f else 0.88f)
+                                },
+                                animationSpec = tween(180),
+                                label = "ImportToolSlotBg_$key"
                             )
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            val jsonBackup = onExportBackupJson()
-                            val clipboard =
-                                context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("ClassTrackJson", jsonBackup))
-                            copiedActionKey = "json_backup"
-                            onShowMessage("已复制完整课表 JSON 备份")
-                        },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        AnimatedContent(
-                            targetState = copiedActionKey == "json_backup",
-                            transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(110)) },
-                            label = "JsonBackupCopyLabel"
-                        ) { copied ->
-                            Text(
-                                text = if (copied) "✓ 已复制备份" else "导出 JSON 备份",
-                                fontSize = 11.sp,
-                                fontWeight = if (copied) FontWeight.Bold else FontWeight.Medium
+                            val slotTextColor by animateColorAsState(
+                                targetValue = if (isCopied) colorScheme.primary else colorScheme.onSurface,
+                                animationSpec = tween(180),
+                                label = "ImportToolSlotText_$key"
                             )
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            val token = onExportShareToken()
-                            val clipboard =
-                                context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("ClassTrackToken", token))
-                            copiedActionKey = "share_token"
-                            onShowMessage("已复制分享口令")
-                        },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        AnimatedContent(
-                            targetState = copiedActionKey == "share_token",
-                            transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(110)) },
-                            label = "ShareTokenCopyLabel"
-                        ) { copied ->
-                            Text(
-                                text = if (copied) "✓ 已复制口令" else "分享口令",
-                                fontSize = 11.sp,
-                                fontWeight = if (copied) FontWeight.Bold else FontWeight.Medium
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .pressScaleClickable(
+                                        pressedScale = 0.95f,
+                                        clipShape = toolSlotShape,
+                                        onClick = {
+                                            val clipboard =
+                                                context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                            when (key) {
+                                                "ai_prompt" -> {
+                                                    val prompt = onBuildDeepSeekSchedulePrompt()
+                                                    clipboard.setPrimaryClip(
+                                                        ClipData.newPlainText("DeepSeekSchedulePrompt", prompt)
+                                                    )
+                                                    copiedActionKey = key
+                                                    onShowMessage("已复制 AI 导课模板，可发给任意 AI 助手整理课表")
+                                                }
+                                                "json_backup" -> {
+                                                    val jsonBackup = onExportBackupJson()
+                                                    clipboard.setPrimaryClip(
+                                                        ClipData.newPlainText("ClassTrackJson", jsonBackup)
+                                                    )
+                                                    copiedActionKey = key
+                                                    onShowMessage("已复制完整课表 JSON 备份")
+                                                }
+                                                else -> {
+                                                    val token = onExportShareToken()
+                                                    clipboard.setPrimaryClip(
+                                                        ClipData.newPlainText("ClassTrackToken", token)
+                                                    )
+                                                    copiedActionKey = key
+                                                    onShowMessage("已复制分享口令")
+                                                }
+                                            }
+                                        }
+                                    )
+                                    .background(slotBg)
+                                    .padding(horizontal = 4.dp, vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AnimatedContent(
+                                    targetState = isCopied,
+                                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(110)) },
+                                    label = "ImportToolSlotLabel_$key"
+                                ) { copied ->
+                                    Text(
+                                        text = if (copied) copiedLabel else defaultLabel,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (copied) FontWeight.Bold else FontWeight.Medium,
+                                        color = slotTextColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -588,7 +697,7 @@ fun ImportCenterSection(
                             )
                             AnimatedChevronIcon(
                                 expanded = showManualPasteBox,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = colorScheme.primary,
                                 size = 12.dp,
                                 strokeWidth = 1.6.dp
                             )
@@ -599,24 +708,35 @@ fun ImportCenterSection(
                         onClick = { showClearConfirmDialog = true },
                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
                     ) {
-                        Text("清空当前课表", fontSize = 11.sp, color = MaterialTheme.colorScheme.secondary)
+                        Text("清空当前课表", fontSize = 11.sp, color = colorScheme.secondary)
                     }
                 }
 
                 if (showClearConfirmDialog) {
-                    androidx.compose.material3.AlertDialog(
+                    ClassTrackModalDialog(
                         onDismissRequest = { showClearConfirmDialog = false },
-                        title = { Text("清空课表确认") },
-                        text = { Text("确定要清空本地所有已添加的课程吗？清空后课表将恢复为空白状态。") },
+                        title = {
+                            Text(
+                                text = "清空课表确认",
+                                fontWeight = FontWeight.Bold
+                            )
+                        },
+                        text = {
+                            Text(
+                                text = "确定要清空本地所有已添加的课程吗？清空后课表将恢复为空白状态。",
+                                color = visuals.mutedTextColor
+                            )
+                        },
                         confirmButton = {
                             Button(
+                                shape = RoundedCornerShape(12.dp),
                                 onClick = {
                                     showClearConfirmDialog = false
                                     onClearAllCourses()
                                     onShowMessage("已清空当前课表")
                                 }
                             ) {
-                                Text("确认清空")
+                                Text("确认清空", fontWeight = FontWeight.Bold)
                             }
                         },
                         dismissButton = {
@@ -627,7 +747,7 @@ fun ImportCenterSection(
                     )
                 }
 
-                AnimatedVisibility(
+                androidx.compose.animation.AnimatedVisibility(
                     visible = showManualPasteBox,
                     enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(200)),
                     exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
@@ -639,14 +759,17 @@ fun ImportCenterSection(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(110.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = recessedFieldColors,
                             label = { Text("粘贴课表 JSON、分享口令或 CSV 文本") },
                             textStyle = MaterialTheme.typography.bodyMedium
                         )
                         Button(
                             onClick = { onImportRawText(rawTextInput) },
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("确认导入")
+                            Text("确认导入", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -688,9 +811,22 @@ private fun shareThemePromptAsPlainText(
     }
 }
 
+private val VinylDiscBaseColors = listOf(
+    Color(0xFF232733),
+    Color(0xFF0E1017),
+    Color(0xFF191D28)
+)
+private val VinylGrooveRatios = floatArrayOf(0.86f, 0.74f, 0.62f, 0.50f)
+private val VinylWhiteGrooveColor = Color.White.copy(alpha = 0.09f)
+private val VinylHighlightDotColor = Color.White.copy(alpha = 0.22f)
+private val VinylSpindleHoleColor = Color(0xFF0B0D13)
+private val SmallAlbumBadgeShape = RoundedCornerShape(6.dp)
+
 /**
  * 拟物黑胶唱片圆盘绘制组件（支持静态、平滑旋转与惯性减速停转动画）：
  * 包含黑胶外圈、同心声槽纹理、斜向高光折射、主题色中心盘芯与轴孔。
+ * 采用 drawWithCache 静态缓存几何、盘体基底与声槽画笔，通过 rememberUpdatedState 延迟读取彩标色，
+ * 彻底消除列表唱片冗余动画协程与切主题期每帧画刷/列表分配。
  */
 @Composable
 fun VinylRecordDisc(
@@ -703,16 +839,9 @@ fun VinylRecordDisc(
     val rotation = remember { Animatable(0f) }
     var wasSpinning by remember { mutableStateOf(false) }
 
-    val animatedPrimary by animateColorAsState(
-        targetValue = primaryColor,
-        animationSpec = tween(260),
-        label = "VinylPrimaryColor"
-    )
-    val animatedSecondary by animateColorAsState(
-        targetValue = secondaryColor,
-        animationSpec = tween(260),
-        label = "VinylSecondaryColor"
-    )
+    // 列表唱片颜色静态无需独立动画，Hero 唱片已由 ClassTrackTheme 统一平滑变色；延迟到绘制阶段读取
+    val currentPrimaryColorState = rememberUpdatedState(primaryColor)
+    val currentSecondaryColorState = rememberUpdatedState(secondaryColor)
 
     LaunchedEffect(spinning) {
         if (spinning) {
@@ -738,65 +867,94 @@ fun VinylRecordDisc(
         }
     }
 
-    Canvas(
+    Spacer(
         modifier = modifier
             .size(size)
             .graphicsLayer { rotationZ = rotation.value }
-    ) {
-        val r = this.size.minDimension / 2f
-        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+            .drawWithCache {
+                val r = this.size.minDimension / 2f
+                val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                val discBaseBrush = Brush.radialGradient(
+                    colors = VinylDiscBaseColors,
+                    center = center,
+                    radius = r.coerceAtLeast(1f)
+                )
+                val grooveRadiiPx = FloatArray(VinylGrooveRatios.size) { idx ->
+                    r * VinylGrooveRatios[idx]
+                }
+                val grooveStroke = Stroke(width = (r * 0.025f).coerceAtLeast(1f))
+                val highlightRadius = r * 0.07f
+                val highlightCenter = Offset(center.x + r * 0.46f, center.y - r * 0.42f)
+                val labelRadius = r * 0.35f
+                val labelStart = Offset(center.x - labelRadius, center.y - labelRadius)
+                val labelEnd = Offset(center.x + labelRadius, center.y + labelRadius)
+                val spindleRadius = r * 0.095f
 
-        // 1. 黑胶盘体基底
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF232733), Color(0xFF0E1017), Color(0xFF191D28)),
-                center = center,
-                radius = r
-            ),
-            radius = r,
-            center = center
-        )
+                // 轻量复用中心彩标渐变，颜色未变化时零 Brush/List 分配
+                var cachedPrimary = Color.Unspecified
+                var cachedSecondary = Color.Unspecified
+                var cachedLabelBrush: Brush? = null
 
-        // 2. 同心音轨声槽
-        val grooveRadii = listOf(0.86f, 0.74f, 0.62f, 0.50f)
-        grooveRadii.forEachIndexed { idx, ratio ->
-            drawCircle(
-                color = if (idx % 2 == 0) {
-                    Color.White.copy(alpha = 0.09f)
-                } else {
-                    animatedPrimary.copy(alpha = 0.14f)
-                },
-                radius = r * ratio,
-                center = center,
-                style = Stroke(width = (r * 0.025f).coerceAtLeast(1f))
-            )
-        }
+                onDrawBehind {
+                    val activePrimary = currentPrimaryColorState.value
+                    val activeSecondary = currentSecondaryColorState.value
 
-        // 3. 斜向高光点缀（让旋转肉眼可见）
-        drawCircle(
-            color = Color.White.copy(alpha = 0.22f),
-            radius = r * 0.07f,
-            center = Offset(center.x + r * 0.46f, center.y - r * 0.42f)
-        )
+                    // 1. 黑胶盘体基底
+                    drawCircle(
+                        brush = discBaseBrush,
+                        radius = r,
+                        center = center
+                    )
 
-        // 4. 专辑中心彩标 (Center Label)
-        drawCircle(
-            brush = Brush.linearGradient(
-                colors = listOf(animatedPrimary, animatedSecondary),
-                start = Offset(center.x - r * 0.35f, center.y - r * 0.35f),
-                end = Offset(center.x + r * 0.35f, center.y + r * 0.35f)
-            ),
-            radius = r * 0.35f,
-            center = center
-        )
+                    // 2. 同心音轨声槽
+                    val accentGrooveColor = activePrimary.copy(alpha = 0.14f)
+                    for (idx in grooveRadiiPx.indices) {
+                        drawCircle(
+                            color = if (idx % 2 == 0) VinylWhiteGrooveColor else accentGrooveColor,
+                            radius = grooveRadiiPx[idx],
+                            center = center,
+                            style = grooveStroke
+                        )
+                    }
 
-        // 5. 中心唱针孔
-        drawCircle(
-            color = Color(0xFF0B0D13),
-            radius = r * 0.095f,
-            center = center
-        )
-    }
+                    // 3. 斜向高光点缀（让旋转肉眼可见）
+                    drawCircle(
+                        color = VinylHighlightDotColor,
+                        radius = highlightRadius,
+                        center = highlightCenter
+                    )
+
+                    // 4. 专辑中心彩标 (Center Label)
+                    val labelBrush = if (
+                        cachedLabelBrush != null &&
+                        cachedPrimary == activePrimary &&
+                        cachedSecondary == activeSecondary
+                    ) {
+                        cachedLabelBrush!!
+                    } else {
+                        cachedPrimary = activePrimary
+                        cachedSecondary = activeSecondary
+                        Brush.linearGradient(
+                            colors = listOf(activePrimary, activeSecondary),
+                            start = labelStart,
+                            end = labelEnd
+                        ).also { cachedLabelBrush = it }
+                    }
+                    drawCircle(
+                        brush = labelBrush,
+                        radius = labelRadius,
+                        center = center
+                    )
+
+                    // 5. 中心唱针孔
+                    drawCircle(
+                        color = VinylSpindleHoleColor,
+                        radius = spindleRadius,
+                        center = center
+                    )
+                }
+            }
+    )
 }
 
 @Composable
@@ -806,8 +964,9 @@ private fun GenreFilterBar(
     onSelectGenre: (MusicGenre) -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
     val horizontalState = rememberScrollState()
-    val chipShape = RoundedCornerShape(18.dp)
+    val chipShape = RoundedCornerShape(999.dp)
 
     Row(
         modifier = Modifier
@@ -823,21 +982,18 @@ private fun GenreFilterBar(
                 MusicGenre.CUSTOM -> customCount
                 else -> ArtistTheme.builtInThemes.count { it.genre == genre }
             }
+            val unselectedBg = if (visuals.isGlass) {
+                visuals.glassPalette.recessedCore.copy(alpha = if (visuals.isDark) 0.56f else 0.68f)
+            } else {
+                visuals.recessedSurfaceColor(colorScheme)
+            }
             val bg by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (visuals.isGlass) 0.55f else 0.85f)
-                },
+                targetValue = if (isSelected) colorScheme.primary else unselectedBg,
                 animationSpec = tween(180),
                 label = "GenreChipBg"
             )
             val contentColor by animateColorAsState(
-                targetValue = if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                },
+                targetValue = if (isSelected) colorScheme.onPrimary else colorScheme.onSurface,
                 animationSpec = tween(180),
                 label = "GenreChipContent"
             )
@@ -881,34 +1037,25 @@ private fun BuiltInAlbumThemeCard(
     onSelect: () -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
-    val swatches = themePreviewSwatches(theme)
-    val primarySwatch = swatches.getOrElse(1) { MaterialTheme.colorScheme.primary }
-    val secondarySwatch = swatches.getOrElse(2) { MaterialTheme.colorScheme.secondary }
+    val colorScheme = MaterialTheme.colorScheme
+    val isTabActive = LocalIsTabActive.current
+    val swatches = remember(theme) { themePreviewSwatches(theme) }
+    val previewDots = remember(swatches) { swatches.drop(1) }
+    val primarySwatch = swatches.getOrElse(1) { colorScheme.primary }
+    val secondarySwatch = swatches.getOrElse(2) { colorScheme.secondary }
 
-    val cardBg by animateColorAsState(
-        targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.surfaceVariant
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
+    val cardCorner by animateDpAsState(
+        targetValue = if (visuals.isGlass) 16.dp else 12.dp,
         animationSpec = tween(200),
-        label = "BuiltInThemeCardBg"
+        label = "BuiltInThemeCardCorner"
     )
-    val cardBorder by animateColorAsState(
-        targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            visuals.cardBorderColor
-        },
-        animationSpec = tween(200),
-        label = "BuiltInThemeCardBorder"
+    val cardShape = remember(cardCorner) { RoundedCornerShape(cardCorner) }
+    // 未选态采用真内凹 L1 基底且强制 0.dp 无硬框，仅选中项升阶浮起并亮主色折射边
+    val classicSelectedBg = lerp(
+        visuals.recessedSurfaceColor(colorScheme),
+        colorScheme.surface,
+        if (visuals.isDark) 0.55f else 0.78f
     )
-    val borderWidth by animateDpAsState(
-        targetValue = if (isSelected) 1.8.dp else 1.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
-        label = "BuiltInThemeBorderWidth"
-    )
-    val cardShape = RoundedCornerShape(if (visuals.isGlass) 16.dp else 12.dp)
 
     ClassTrackSubSurface(
         modifier = Modifier
@@ -919,12 +1066,10 @@ private fun BuiltInAlbumThemeCard(
                 onClick = onSelect
             ),
         shape = cardShape,
-        classicColor = cardBg,
-        classicBorder = BorderStroke(
-            width = borderWidth,
-            color = cardBorder
-        ),
-        isHighlighted = isSelected
+        classicColor = if (isSelected) classicSelectedBg else Color.Unspecified,
+        glassTintColor = if (isSelected) primarySwatch else Color.Unspecified,
+        isHighlighted = isSelected,
+        recessed = true
     ) {
         Row(
             modifier = Modifier
@@ -942,7 +1087,7 @@ private fun BuiltInAlbumThemeCard(
                     primaryColor = primarySwatch,
                     secondaryColor = secondarySwatch,
                     size = 40.dp,
-                    spinning = isSelected
+                    spinning = isSelected && isTabActive
                 )
 
                 Column(
@@ -954,7 +1099,7 @@ private fun BuiltInAlbumThemeCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(6.dp),
+                            shape = SmallAlbumBadgeShape,
                             color = primarySwatch.copy(alpha = 0.16f)
                         ) {
                             Text(
@@ -969,7 +1114,7 @@ private fun BuiltInAlbumThemeCard(
                             text = "${theme.displayName} · ${theme.artistName}",
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -997,19 +1142,19 @@ private fun BuiltInAlbumThemeCard(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                        color = colorScheme.primary.copy(alpha = 0.16f),
                         modifier = Modifier.padding(end = 2.dp)
                     ) {
                         Text(
                             text = "✓",
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                         )
                     }
                 }
-                swatches.drop(1).forEach { c ->
+                previewDots.forEach { c ->
                     Box(
                         modifier = Modifier
                             .size(16.dp)
@@ -1035,35 +1180,27 @@ private fun CustomAlbumThemeCard(
     onDelete: () -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
-    val primaryColor = parseHexColor(item.primaryHex, ZtmyPrimary)
-    val secondaryColor = parseHexColor(item.secondaryHex, ZtmySecondary)
-    val tertiaryColor = parseHexColor(item.tertiaryHex, ZtmyTertiary)
-    val swatches = listOf(primaryColor, secondaryColor, tertiaryColor)
+    val colorScheme = MaterialTheme.colorScheme
+    val isTabActive = LocalIsTabActive.current
+    val primaryColor = remember(item.primaryHex) { parseHexColor(item.primaryHex, ZtmyPrimary) }
+    val secondaryColor = remember(item.secondaryHex) { parseHexColor(item.secondaryHex, ZtmySecondary) }
+    val tertiaryColor = remember(item.tertiaryHex) { parseHexColor(item.tertiaryHex, ZtmyTertiary) }
+    val swatches = remember(primaryColor, secondaryColor, tertiaryColor) {
+        listOf(primaryColor, secondaryColor, tertiaryColor)
+    }
 
-    val cardBg by animateColorAsState(
-        targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.surfaceVariant
-        } else {
-            MaterialTheme.colorScheme.surface
-        },
+    val cardCorner by animateDpAsState(
+        targetValue = if (visuals.isGlass) 16.dp else 12.dp,
         animationSpec = tween(200),
-        label = "CustomThemeCardBg"
+        label = "CustomThemeCardCorner"
     )
-    val cardBorder by animateColorAsState(
-        targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            visuals.cardBorderColor
-        },
-        animationSpec = tween(200),
-        label = "CustomThemeCardBorder"
+    val cardShape = remember(cardCorner) { RoundedCornerShape(cardCorner) }
+    // 未选态强制 0.dp 无硬框，仅选中项升阶亮主色折射边
+    val classicSelectedBg = lerp(
+        visuals.recessedSurfaceColor(colorScheme),
+        colorScheme.surface,
+        if (visuals.isDark) 0.55f else 0.78f
     )
-    val borderWidth by animateDpAsState(
-        targetValue = if (isSelected) 1.8.dp else 1.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
-        label = "CustomThemeBorderWidth"
-    )
-    val cardShape = RoundedCornerShape(if (visuals.isGlass) 16.dp else 12.dp)
 
     ClassTrackSubSurface(
         modifier = Modifier
@@ -1074,12 +1211,10 @@ private fun CustomAlbumThemeCard(
                 onClick = onSelect
             ),
         shape = cardShape,
-        classicColor = cardBg,
-        classicBorder = BorderStroke(
-            width = borderWidth,
-            color = cardBorder
-        ),
-        isHighlighted = isSelected
+        classicColor = if (isSelected) classicSelectedBg else Color.Unspecified,
+        glassTintColor = if (isSelected) primaryColor else Color.Unspecified,
+        isHighlighted = isSelected,
+        recessed = true
     ) {
         Column(
             modifier = Modifier
@@ -1101,7 +1236,7 @@ private fun CustomAlbumThemeCard(
                         primaryColor = primaryColor,
                         secondaryColor = secondaryColor,
                         size = 40.dp,
-                        spinning = isSelected
+                        spinning = isSelected && isTabActive
                     )
 
                     Column(
@@ -1113,7 +1248,7 @@ private fun CustomAlbumThemeCard(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = SmallAlbumBadgeShape,
                                 color = primaryColor.copy(alpha = 0.16f)
                             ) {
                                 Text(
@@ -1292,198 +1427,229 @@ fun VinylThemeCabinetBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        dragHandle = null,
+        containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        tonalElevation = 0.dp,
+        scrimColor = visuals.scrimColor,
+        contentWindowInsets = { WindowInsets(0) },
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // 1. 顶部正在播放的黑胶唱盘状态横幅
-            ClassTrackSubSurface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                classicColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                classicBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                isHighlighted = true
+        // 统一 L4 厚玻璃无缝底抽壳体：(28.dp, 28.dp, 0.dp, 0.dp) 非对称圆角 + 内置拖动手柄与导航栏安全区
+        ClassTrackModalSheetSurface(showDragHandle = true) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 4.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
+                // 1. 顶部正在播放的黑胶唱盘状态横幅（升阶为 L2_HERO 且关闭外投影避免抽屉内双层影）
+                ClassTrackCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    level = SurfaceLevel.L2_HERO,
+                    tintColor = MaterialTheme.colorScheme.primary,
+                    shadowEnabled = false
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        VinylRecordDisc(
+                            primaryColor = MaterialTheme.colorScheme.primary,
+                            secondaryColor = MaterialTheme.colorScheme.secondary,
+                            size = 54.dp,
+                            spinning = true,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = discPulse.value
+                                scaleY = discPulse.value
+                            }
+                        )
+
+                        AnimatedContent(
+                            targetState = Triple(
+                                "当前使用 · ${currentTheme.genre.displayName}",
+                                "$activeTitle · $activeArtist",
+                                activeSubtitle
+                            ),
+                            transitionSpec = {
+                                (fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 4 }) togetherWith
+                                    (fadeOut(tween(110)) + slideOutVertically(tween(140)) { -it / 4 })
+                            },
+                            modifier = Modifier.weight(1f),
+                            label = "CabinetHeaderMeta"
+                        ) { (genreTag, titleLine, subtitleLine) ->
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    ) {
+                                        Text(
+                                            text = genreTag,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = titleLine,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = subtitleLine,
+                                    fontSize = 11.sp,
+                                    color = visuals.mutedTextColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 2. 流派分类导航胶囊栏（全部 / 华语 / 欧美 / K-Pop / 日音 / 自定义）
+                GenreFilterBar(
+                    selectedGenre = selectedGenre,
+                    customCount = customThemes.size,
+                    onSelectGenre = { selectedGenre = it }
+                )
+
+                // 3. 唱片列表滚动区（严守固定视口高度 + 独立滚动状态 + 随流派方向水平滑切）
+                AnimatedContent(
+                    targetState = selectedGenre,
+                    transitionSpec = {
+                        val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                        (fadeIn(tween(180)) + slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { dir * it / 8 })
+                            .togetherWith(
+                                fadeOut(tween(110)) + slideOutHorizontally(tween(160)) { -dir * it / 8 }
+                            )
+                            .using(SizeTransform(clip = true))
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    VinylRecordDisc(
-                        primaryColor = MaterialTheme.colorScheme.primary,
-                        secondaryColor = MaterialTheme.colorScheme.secondary,
-                        size = 54.dp,
-                        spinning = true,
-                        modifier = Modifier.graphicsLayer {
-                            scaleX = discPulse.value
-                            scaleY = discPulse.value
+                        .height(listViewportHeight),
+                    label = "CabinetGenreList"
+                ) { genre ->
+                    val genreScrollState = rememberScrollState()
+                    val genreBuiltIn = remember(genre) {
+                        when (genre) {
+                            MusicGenre.ALL -> ArtistTheme.builtInThemes
+                            MusicGenre.CUSTOM -> emptyList()
+                            else -> ArtistTheme.builtInThemes.filter { it.genre == genre }
                         }
-                    )
+                    }
+                    val showCustom = genre == MusicGenre.ALL || genre == MusicGenre.CUSTOM
+                    val isEmptyList = genreBuiltIn.isEmpty() && (!showCustom || customThemes.isEmpty())
 
-                    AnimatedContent(
-                        targetState = Triple(
-                            "当前使用 · ${currentTheme.genre.displayName}",
-                            "$activeTitle · $activeArtist",
-                            activeSubtitle
-                        ),
-                        transitionSpec = {
-                            (fadeIn(tween(180)) + slideInVertically(tween(200)) { it / 4 }) togetherWith
-                                (fadeOut(tween(110)) + slideOutVertically(tween(140)) { -it / 4 })
-                        },
-                        modifier = Modifier.weight(1f),
-                        label = "CabinetHeaderMeta"
-                    ) { (genreTag, titleLine, subtitleLine) ->
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                    if (isEmptyList) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                ) {
+                            Text(
+                                text = "暂无自定义主题，点击下方「AI 定制 / 导入主题」即可创建",
+                                fontSize = 12.sp,
+                                color = visuals.mutedTextColor
+                            )
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(genreScrollState),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            genreBuiltIn.forEach { theme ->
+                                BuiltInAlbumThemeCard(
+                                    theme = theme,
+                                    isSelected = currentTheme == theme,
+                                    onSelect = { onSelectTheme(theme) }
+                                )
+                            }
+
+                            if (showCustom && customThemes.isNotEmpty()) {
+                                if (genreBuiltIn.isNotEmpty()) {
                                     Text(
-                                        text = genreTag,
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        text = "我的自定义主题",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = visuals.mutedTextColor,
+                                        modifier = Modifier.padding(top = 4.dp, start = 2.dp)
+                                    )
+                                }
+                                customThemes.forEach { item ->
+                                    val isSelected = currentTheme == ArtistTheme.CUSTOM_JSON && customThemeConfig.id == item.id
+                                    val canDelete = customThemes.size > 1 || item.id != DataRepository.SAMPLE_CUSTOM_THEME_ID
+                                    BuiltInOrCustomQuickRow(
+                                        item = item,
+                                        isSelected = isSelected,
+                                        canDelete = canDelete,
+                                        onSelect = { onSelectCustomTheme(item.id) },
+                                        onDelete = { onDeleteCustomTheme(item.id) }
                                     )
                                 }
                             }
-                            Text(
-                                text = titleLine,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = subtitleLine,
-                                fontSize = 11.sp,
-                                color = visuals.mutedTextColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
                     }
                 }
-            }
 
-            // 2. 流派分类导航胶囊栏（全部 / 华语 / 欧美 / K-Pop / 日音 / 自定义）
-            GenreFilterBar(
-                selectedGenre = selectedGenre,
-                customCount = customThemes.size,
-                onSelectGenre = { selectedGenre = it }
-            )
-
-            // 3. 唱片列表滚动区（固定视口高度 + 独立滚动状态 + 随流派方向水平滑切）
-            AnimatedContent(
-                targetState = selectedGenre,
-                transitionSpec = {
-                    val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                    (fadeIn(tween(180)) + slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { dir * it / 8 })
-                        .togetherWith(
-                            fadeOut(tween(110)) + slideOutHorizontally(tween(160)) { -dir * it / 8 }
-                        )
-                        .using(SizeTransform(clip = true))
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(listViewportHeight),
-                label = "CabinetGenreList"
-            ) { genre ->
-                val genreScrollState = rememberScrollState()
-                val genreBuiltIn = remember(genre) {
-                    when (genre) {
-                        MusicGenre.ALL -> ArtistTheme.builtInThemes
-                        MusicGenre.CUSTOM -> emptyList()
-                        else -> ArtistTheme.builtInThemes.filter { it.genre == genre }
-                    }
-                }
-                val showCustom = genre == MusicGenre.ALL || genre == MusicGenre.CUSTOM
-                val isEmptyList = genreBuiltIn.isEmpty() && (!showCustom || customThemes.isEmpty())
-
-                if (isEmptyList) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "暂无自定义主题，点击下方「AI 定制 / 导入主题」即可创建",
-                            fontSize = 12.sp,
-                            color = visuals.mutedTextColor
-                        )
-                    }
-                } else {
-                    Column(
+                // 4. 底部操作栏：次级 L1 微凹胶囊 + 主色完成按钮（带完整下滑收起动画）
+                val actionBtnShape = RoundedCornerShape(12.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ClassTrackSubSurface(
+                        shape = actionBtnShape,
+                        recessed = true,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(genreScrollState),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .weight(1.3f)
+                            .height(40.dp)
+                            .pressScaleClickable(
+                                pressedScale = 0.96f,
+                                clipShape = actionBtnShape,
+                                onClick = { dismissWithAnimation(onNavigateToThemeStudio) }
+                            )
                     ) {
-                        genreBuiltIn.forEach { theme ->
-                            BuiltInAlbumThemeCard(
-                                theme = theme,
-                                isSelected = currentTheme == theme,
-                                onSelect = { onSelectTheme(theme) }
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "AI 定制 / 导入主题",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                         }
-
-                        if (showCustom && customThemes.isNotEmpty()) {
-                            if (genreBuiltIn.isNotEmpty()) {
-                                Text(
-                                    text = "我的自定义主题",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = visuals.mutedTextColor,
-                                    modifier = Modifier.padding(top = 4.dp, start = 2.dp)
-                                )
-                            }
-                            customThemes.forEach { item ->
-                                val isSelected = currentTheme == ArtistTheme.CUSTOM_JSON && customThemeConfig.id == item.id
-                                val canDelete = customThemes.size > 1 || item.id != DataRepository.SAMPLE_CUSTOM_THEME_ID
-                                BuiltInOrCustomQuickRow(
-                                    item = item,
-                                    isSelected = isSelected,
-                                    canDelete = canDelete,
-                                    onSelect = { onSelectCustomTheme(item.id) },
-                                    onDelete = { onDeleteCustomTheme(item.id) }
-                                )
-                            }
-                        }
                     }
-                }
-            }
-
-            // 4. 底部操作栏：前往主题页定制 / 关闭抽屉（带完整下滑收起动画）
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { dismissWithAnimation(onNavigateToThemeStudio) },
-                    modifier = Modifier.weight(1.3f)
-                ) {
-                    Text("AI 定制 / 导入主题", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Button(
-                    onClick = { dismissWithAnimation {} },
-                    modifier = Modifier.weight(0.9f)
-                ) {
-                    Text("完成", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Button(
+                        onClick = { dismissWithAnimation {} },
+                        shape = actionBtnShape,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .height(40.dp)
+                    ) {
+                        Text("完成", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -1535,7 +1701,20 @@ fun ThemeStudioSection(
     onShowMessage: (String) -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
+    val isTabActive = LocalIsTabActive.current
     val context = LocalContext.current
+    val glassBlendState = animateFloatAsState(
+        targetValue = if (visuals.isGlass) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "ThemeStudioGlassBlend"
+    )
+    val recessedFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = visuals.recessedSurfaceColor(colorScheme).copy(alpha = if (visuals.isGlass) 0.50f else 0.62f),
+        unfocusedContainerColor = visuals.recessedSurfaceColor(colorScheme).copy(alpha = if (visuals.isGlass) 0.36f else 0.48f),
+        unfocusedBorderColor = visuals.cardBorderColor.copy(alpha = if (visuals.isDark) 0.36f else 0.42f),
+        focusedBorderColor = colorScheme.primary
+    )
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
 
@@ -1603,17 +1782,19 @@ fun ThemeStudioSection(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // ====================================================================
-        // 1. 当前使用主题概览卡（点击快速切换）
+        // 1. 当前使用主题概览卡（升阶为 L2_HERO，黑胶唱盘消费 LocalIsTabActive 杜绝后台空转）
         // ====================================================================
         ClassTrackCard(
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            level = SurfaceLevel.L2_HERO,
+            tintColor = colorScheme.primary
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
@@ -1627,10 +1808,10 @@ fun ThemeStudioSection(
                         modifier = Modifier.weight(1f)
                     ) {
                         VinylRecordDisc(
-                            primaryColor = MaterialTheme.colorScheme.primary,
-                            secondaryColor = MaterialTheme.colorScheme.secondary,
+                            primaryColor = colorScheme.primary,
+                            secondaryColor = colorScheme.secondary,
                             size = 52.dp,
-                            spinning = true,
+                            spinning = isTabActive,
                             modifier = Modifier
                                 .graphicsLayer {
                                     scaleX = studioDiscPulse.value
@@ -1660,13 +1841,13 @@ fun ThemeStudioSection(
                                     text = genreLine,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = colorScheme.primary
                                 )
                                 Text(
                                     text = nameLine,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1680,9 +1861,20 @@ fun ThemeStudioSection(
                     }
                 }
 
+                val browseBtnShape = RoundedCornerShape(12.dp)
                 Button(
                     onClick = onOpenThemeCabinet,
-                    modifier = Modifier.fillMaxWidth()
+                    shape = browseBtnShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlassElevationShadow(
+                            shape = browseBtnShape,
+                            palette = visuals.glassPalette,
+                            level = SurfaceLevel.L3_SUBTLE_FLOAT,
+                            glassBlendProvider = { glassBlendState.value },
+                            classicShadowAlpha = if (visuals.isDark) 0.22f else 0.10f,
+                            shadowTintColor = colorScheme.primary
+                        )
                 ) {
                     Text(
                         text = "浏览全部主题 · 按风格筛选 ▾",
@@ -1700,15 +1892,15 @@ fun ThemeStudioSection(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "界面风格",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = colorScheme.onSurface
                     )
                     Text(
                         text = "选择纯净实色卡片或半透磨砂材质",
@@ -1753,21 +1945,21 @@ fun ThemeStudioSection(
         }
 
         // ====================================================================
-        // 3. AI 定制专属主题（两步强引导流程 + 必填灵感校验 + 一键标签）
+        // 3. AI 定制专属主题（两步无硬框 L1 内凹槽 + 必填灵感校验 + 无框灵感标签）
         // ====================================================================
         ClassTrackCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "AI 定制专属主题",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = colorScheme.onSurface
                     )
                     Text(
                         text = "两步生成配色与歌词，支持 DeepSeek、豆包、Kimi 等任意 AI 助手",
@@ -1776,25 +1968,12 @@ fun ThemeStudioSection(
                     )
                 }
 
-                // 第一步：填写主题灵感（必填）
+                // 第一步：无外框 L1 内凹槽，仅校验报错时通过 isError 亮起语义折射边
                 val styleErrorActive = showStyleRequiredHint && aiStyleInput.isBlank()
-                val step1BorderColor by animateColorAsState(
-                    targetValue = if (styleErrorActive) MaterialTheme.colorScheme.error else visuals.cardBorderColor,
-                    animationSpec = tween(200),
-                    label = "AiStep1BorderColor"
-                )
-                val step1BorderWidth by animateDpAsState(
-                    targetValue = if (styleErrorActive) 1.3.dp else 0.8.dp,
-                    animationSpec = tween(180),
-                    label = "AiStep1BorderWidth"
-                )
                 ClassTrackSubSurface(
-                    shape = RoundedCornerShape(12.dp),
-                    classicColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    classicBorder = BorderStroke(
-                        width = step1BorderWidth,
-                        color = step1BorderColor
-                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    recessed = true,
+                    isError = styleErrorActive,
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer { translationX = styleShakeX.value }
@@ -1811,13 +1990,13 @@ fun ThemeStudioSection(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                color = colorScheme.primary.copy(alpha = 0.16f)
                             ) {
                                 Text(
                                     text = "第一步 · 必填",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = colorScheme.primary,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
@@ -1825,7 +2004,7 @@ fun ThemeStudioSection(
                                 text = "写下你想要的主题灵感",
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = colorScheme.onSurface
                             )
                         }
 
@@ -1839,13 +2018,14 @@ fun ThemeStudioSection(
                             },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = recessedFieldColors,
                             isError = styleErrorActive,
                             label = { Text("输入歌手、作品或想要的色调（必填）", fontSize = 12.sp) },
                             placeholder = { Text("例如：坂本龙一极简黑白 / 夏日海盐浅蓝", fontSize = 11.5.sp) }
                         )
 
-                        // 点选即填的灵感标签（2 行 x 3 列，免手动打字）
+                        // 点选即填的灵感标签（未选态强制去硬框，依靠槽内提亮微芯片区分）
                         val suggestionShape = RoundedCornerShape(8.dp)
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             QuickStyleSuggestions.chunked(3).forEach { rowItems ->
@@ -1855,30 +2035,22 @@ fun ThemeStudioSection(
                                 ) {
                                     rowItems.forEach { preset ->
                                         val isPicked = aiStyleInput.trim() == preset
+                                        val unselectedChipBg = if (visuals.isDark) {
+                                            colorScheme.surface.copy(alpha = if (visuals.isGlass) 0.68f else 0.88f)
+                                        } else {
+                                            Color.White.copy(alpha = if (visuals.isGlass) 0.76f else 0.92f)
+                                        }
                                         val chipBg by animateColorAsState(
                                             targetValue = if (isPicked) {
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                                colorScheme.primary.copy(alpha = if (visuals.isDark) 0.22f else 0.14f)
                                             } else {
-                                                MaterialTheme.colorScheme.surface
+                                                unselectedChipBg
                                             },
                                             animationSpec = tween(180),
                                             label = "StyleChipBg"
                                         )
-                                        val chipBorderColor by animateColorAsState(
-                                            targetValue = if (isPicked) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                visuals.cardBorderColor
-                                            },
-                                            animationSpec = tween(180),
-                                            label = "StyleChipBorder"
-                                        )
                                         val chipTextColor by animateColorAsState(
-                                            targetValue = if (isPicked) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            },
+                                            targetValue = if (isPicked) colorScheme.primary else colorScheme.onSurface,
                                             animationSpec = tween(180),
                                             label = "StyleChipText"
                                         )
@@ -1895,10 +2067,11 @@ fun ThemeStudioSection(
                                                 ),
                                             shape = suggestionShape,
                                             color = chipBg,
-                                            border = BorderStroke(
-                                                width = if (isPicked) 1.dp else 0.6.dp,
-                                                color = chipBorderColor
-                                            )
+                                            border = if (isPicked) {
+                                                BorderStroke(1.1.dp, colorScheme.primary)
+                                            } else {
+                                                null
+                                            }
                                         ) {
                                             Text(
                                                 text = preset.substringBefore(" · "),
@@ -1921,8 +2094,8 @@ fun ThemeStudioSection(
                         val trimmedStyle = aiStyleInput.trim()
                         val helperTextColor by animateColorAsState(
                             targetValue = when {
-                                trimmedStyle.isNotBlank() -> MaterialTheme.colorScheme.primary
-                                showStyleRequiredHint -> MaterialTheme.colorScheme.error
+                                trimmedStyle.isNotBlank() -> colorScheme.primary
+                                showStyleRequiredHint -> colorScheme.error
                                 else -> visuals.mutedTextColor
                             },
                             animationSpec = tween(200),
@@ -1950,7 +2123,8 @@ fun ThemeStudioSection(
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             val generatePromptOrWarn: () -> String? = {
                                 val style = aiStyleInput.trim()
@@ -1969,6 +2143,7 @@ fun ThemeStudioSection(
                                 }
                             }
 
+                            val stepBtnShape = RoundedCornerShape(12.dp)
                             Button(
                                 onClick = {
                                     val promptText = generatePromptOrWarn() ?: return@Button
@@ -1980,8 +2155,11 @@ fun ThemeStudioSection(
                                     hasCopiedPrompt = true
                                     onShowMessage("已复制提示词，请打开 AI 助手直接粘贴发送")
                                 },
-                                modifier = Modifier.weight(1.15f),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                shape = stepBtnShape,
+                                modifier = Modifier
+                                    .weight(1.15f)
+                                    .height(40.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
                             ) {
                                 AnimatedContent(
                                     targetState = hasCopiedPrompt,
@@ -1996,43 +2174,52 @@ fun ThemeStudioSection(
                                 }
                             }
 
-                            OutlinedButton(
-                                onClick = {
-                                    val promptText = generatePromptOrWarn() ?: return@OutlinedButton
-                                    hasCopiedPrompt = true
-                                    shareThemePromptAsPlainText(
-                                        context = context,
-                                        promptText = promptText,
-                                        onShowMessage = onShowMessage
+                            // 第一步次按钮：无硬框微抬升填充按钮，与槽内凹底形成清晰对比
+                            val secondaryBtnBg = if (visuals.isDark) {
+                                colorScheme.surface.copy(alpha = if (visuals.isGlass) 0.72f else 0.90f)
+                            } else {
+                                Color.White.copy(alpha = if (visuals.isGlass) 0.80f else 0.94f)
+                            }
+                            Surface(
+                                shape = stepBtnShape,
+                                color = secondaryBtnBg,
+                                modifier = Modifier
+                                    .weight(0.95f)
+                                    .height(40.dp)
+                                    .pressScaleClickable(
+                                        pressedScale = 0.96f,
+                                        clipShape = stepBtnShape,
+                                        onClick = {
+                                            val promptText = generatePromptOrWarn() ?: return@pressScaleClickable
+                                            hasCopiedPrompt = true
+                                            shareThemePromptAsPlainText(
+                                                context = context,
+                                                promptText = promptText,
+                                                onShowMessage = onShowMessage
+                                            )
+                                        }
                                     )
-                                },
-                                modifier = Modifier.weight(0.95f),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                             ) {
-                                Text("复制并打开 AI", fontSize = 12.sp)
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "复制并打开 AI",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                // 第二步：粘贴 AI 回复启用主题（步骤完成时边框、材质与主按钮平滑亮起）
-                val step2BorderColor by animateColorAsState(
-                    targetValue = if (hasCopiedPrompt) MaterialTheme.colorScheme.primary else visuals.cardBorderColor,
-                    animationSpec = tween(220),
-                    label = "AiStep2BorderColor"
-                )
-                val step2BorderWidth by animateDpAsState(
-                    targetValue = if (hasCopiedPrompt) 1.3.dp else 0.8.dp,
-                    animationSpec = tween(200),
-                    label = "AiStep2BorderWidth"
-                )
+                // 第二步：无硬框 L1 内凹槽，仅复制提示词就绪后通过 isHighlighted 亮起主色折射边
                 ClassTrackSubSurface(
-                    shape = RoundedCornerShape(12.dp),
-                    classicColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    classicBorder = BorderStroke(
-                        width = step2BorderWidth,
-                        color = step2BorderColor
-                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    recessed = true,
                     isHighlighted = hasCopiedPrompt,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -2048,13 +2235,13 @@ fun ThemeStudioSection(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                color = colorScheme.primary.copy(alpha = 0.16f)
                             ) {
                                 Text(
                                     text = "第二步",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = colorScheme.primary,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
@@ -2062,7 +2249,7 @@ fun ThemeStudioSection(
                                 text = "复制 AI 回复后一键导入",
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = colorScheme.onSurface
                             )
                         }
 
@@ -2091,42 +2278,32 @@ fun ThemeStudioSection(
                             }
                         }
 
+                        val idleImportBg = if (visuals.isDark) {
+                            colorScheme.surface.copy(alpha = if (visuals.isGlass) 0.72f else 0.90f)
+                        } else {
+                            Color.White.copy(alpha = if (visuals.isGlass) 0.80f else 0.94f)
+                        }
                         val importBtnBg by animateColorAsState(
-                            targetValue = if (hasCopiedPrompt) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                Color.Transparent
-                            },
+                            targetValue = if (hasCopiedPrompt) colorScheme.primary else idleImportBg,
                             animationSpec = tween(240),
                             label = "Step2ImportBtnBg"
                         )
                         val importBtnContent by animateColorAsState(
-                            targetValue = if (hasCopiedPrompt) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
+                            targetValue = if (hasCopiedPrompt) colorScheme.onPrimary else colorScheme.primary,
                             animationSpec = tween(240),
                             label = "Step2ImportBtnContent"
-                        )
-                        val importBtnBorder by animateColorAsState(
-                            targetValue = if (hasCopiedPrompt) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outline
-                            },
-                            animationSpec = tween(240),
-                            label = "Step2ImportBtnBorder"
                         )
 
                         Button(
                             onClick = importClipboardTheme,
-                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(40.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = importBtnBg,
                                 contentColor = importBtnContent
-                            ),
-                            border = BorderStroke(1.dp, importBtnBorder)
+                            )
                         ) {
                             Text(
                                 text = "从剪贴板导入主题",
@@ -2159,7 +2336,7 @@ fun ThemeStudioSection(
                                     )
                                     AnimatedChevronIcon(
                                         expanded = showAdvancedImport,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = colorScheme.primary,
                                         size = 12.dp,
                                         strokeWidth = 1.6.dp
                                     )
@@ -2167,7 +2344,7 @@ fun ThemeStudioSection(
                             }
                         }
 
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = showAdvancedImport,
                             enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(200)),
                             exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
@@ -2179,18 +2356,40 @@ fun ThemeStudioSection(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(130.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = recessedFieldColors,
                                     label = { Text("粘贴主题 JSON 或主题口令") },
                                     textStyle = MaterialTheme.typography.bodyMedium
                                 )
+                                val advBtnShape = RoundedCornerShape(12.dp)
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    OutlinedButton(
-                                        onClick = { themeFilePickerLauncher.launch(arrayOf("*/*")) },
-                                        modifier = Modifier.weight(1f)
+                                    Surface(
+                                        shape = advBtnShape,
+                                        color = idleImportBg,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp)
+                                            .pressScaleClickable(
+                                                pressedScale = 0.96f,
+                                                clipShape = advBtnShape,
+                                                onClick = { themeFilePickerLauncher.launch(arrayOf("*/*")) }
+                                            )
                                     ) {
-                                        Text("选择 JSON 文件", fontSize = 11.5.sp)
+                                        Box(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "选择 JSON 文件",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colorScheme.onSurface
+                                            )
+                                        }
                                     }
                                     Button(
                                         onClick = {
@@ -2200,7 +2399,11 @@ fun ThemeStudioSection(
                                                 onImportThemeJson(themeJsonInput)
                                             }
                                         },
-                                        modifier = Modifier.weight(1f)
+                                        shape = advBtnShape,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(38.dp)
                                     ) {
                                         Text("应用主题", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                     }
@@ -2213,14 +2416,14 @@ fun ThemeStudioSection(
         }
 
         // ====================================================================
-        // 3. 全部主题库（支持按流派筛选 + 管理自定义主题）
+        // 4. 全部主题库（支持按流派筛选 + 管理自定义主题，卡片未选态 0.dp 无硬框）
         // ====================================================================
         ClassTrackCard(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2231,7 +2434,7 @@ fun ThemeStudioSection(
                         text = "全部主题",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = colorScheme.onSurface
                     )
                     Text(
                         text = "共 ${ArtistTheme.builtInThemes.size + customThemes.size} 套",
@@ -2275,7 +2478,7 @@ fun ThemeStudioSection(
 
                     Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         genreBuiltIn.forEach { theme ->
                             BuiltInAlbumThemeCard(
@@ -2356,6 +2559,15 @@ private fun CustomThemeEditDialog(
     var lyricLine by remember(initialConfig) { mutableStateOf(firstLyric?.japaneseLyric.orEmpty()) }
     var lyricSub by remember(initialConfig) { mutableStateOf(firstLyric?.chineseTranslation.orEmpty()) }
 
+    val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
+    val dialogFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = visuals.recessedSurfaceColor(colorScheme).copy(alpha = if (visuals.isGlass) 0.50f else 0.62f),
+        unfocusedContainerColor = visuals.recessedSurfaceColor(colorScheme).copy(alpha = if (visuals.isGlass) 0.36f else 0.48f),
+        unfocusedBorderColor = visuals.cardBorderColor.copy(alpha = if (visuals.isDark) 0.36f else 0.42f),
+        focusedBorderColor = colorScheme.primary
+    )
+
     val previewPrimary by animateColorAsState(
         targetValue = parseHexColor(primaryHexInput, ZtmyPrimary),
         animationSpec = tween(220),
@@ -2377,7 +2589,7 @@ private fun CustomThemeEditDialog(
         label = "CustomPreviewCorner"
     )
 
-    androidx.compose.material3.AlertDialog(
+    ClassTrackModalDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
@@ -2448,6 +2660,8 @@ private fun CustomThemeEditDialog(
                     onValueChange = { themeName = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = dialogFieldColors,
                     label = { Text("主题名称") }
                 )
 
@@ -2456,6 +2670,8 @@ private fun CustomThemeEditDialog(
                     onValueChange = { artistName = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = dialogFieldColors,
                     label = { Text("署名 / 来源（选填）") }
                 )
 
@@ -2463,22 +2679,22 @@ private fun CustomThemeEditDialog(
                     text = "背景明暗（切换后自动适配文字对比度）",
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = visuals.mutedTextColor
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChip(
+                    StudioDialogCapsuleChip(
+                        label = "深色夜景",
                         selected = isDark,
                         onClick = { isDark = true },
-                        label = { Text("深色夜景") },
                         modifier = Modifier.weight(1f)
                     )
-                    FilterChip(
+                    StudioDialogCapsuleChip(
+                        label = "浅色明亮",
                         selected = !isDark,
                         onClick = { isDark = false },
-                        label = { Text("浅色明亮") },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -2487,17 +2703,18 @@ private fun CustomThemeEditDialog(
                     text = "字体与卡片圆角",
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = visuals.mutedTextColor
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf("SANS" to "无衬线", "SERIF" to "衬线", "MONO" to "等宽").forEach { (code, label) ->
-                        FilterChip(
+                        StudioDialogCapsuleChip(
+                            label = label,
                             selected = fontStyle.uppercase() == code,
                             onClick = { fontStyle = code },
-                            label = { Text(label, fontSize = 11.5.sp) },
+                            fontSize = 11.5.sp,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -2507,10 +2724,11 @@ private fun CustomThemeEditDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(8, 12, 16, 20).forEach { corner ->
-                        FilterChip(
+                        StudioDialogCapsuleChip(
+                            label = "${corner}dp",
                             selected = cardCornerDp == corner,
                             onClick = { cardCornerDp = corner },
-                            label = { Text("${corner}dp", fontSize = 11.sp) },
+                            fontSize = 11.sp,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -2520,7 +2738,7 @@ private fun CustomThemeEditDialog(
                     text = "主强调色",
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = visuals.mutedTextColor
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2536,7 +2754,7 @@ private fun CustomThemeEditDialog(
                             label = "CustomAccentDotScale"
                         )
                         val dotBorder by animateColorAsState(
-                            targetValue = if (picked) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.6f),
+                            targetValue = if (picked) colorScheme.onSurface else Color.White.copy(alpha = 0.6f),
                             animationSpec = tween(160),
                             label = "CustomAccentDotBorder"
                         )
@@ -2573,6 +2791,8 @@ private fun CustomThemeEditDialog(
                     onValueChange = { primaryHexInput = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = dialogFieldColors,
                     label = { Text("主色 Hex 值（如 #38BDF8）") }
                 )
 
@@ -2581,6 +2801,8 @@ private fun CustomThemeEditDialog(
                     onValueChange = { lyricLine = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = dialogFieldColors,
                     label = { Text("首页展示短句") }
                 )
 
@@ -2589,12 +2811,15 @@ private fun CustomThemeEditDialog(
                     onValueChange = { lyricSub = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = dialogFieldColors,
                     label = { Text("短句副文案 / 出处（选填）") }
                 )
             }
         },
         confirmButton = {
             Button(
+                shape = RoundedCornerShape(12.dp),
                 onClick = {
                     val normalizedPrimary = ThemePaletteGenerator.normalizeHexOrNull(primaryHexInput)
                         ?: initialConfig.primaryHex
@@ -2642,6 +2867,59 @@ private fun CustomThemeEditDialog(
     )
 }
 
+/**
+ * 弹窗内 L1 无硬框轻胶囊选项（替代原生带灰框的 FilterChip，全面适配经典/液态玻璃双模式）
+ */
+@Composable
+private fun StudioDialogCapsuleChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 12.sp
+) {
+    val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
+    val pillShape = RoundedCornerShape(999.dp)
+    val unselectedBg = if (visuals.isGlass) {
+        visuals.glassPalette.recessedCore.copy(alpha = if (visuals.isDark) 0.56f else 0.66f)
+    } else {
+        visuals.recessedSurfaceColor(colorScheme)
+    }
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) colorScheme.primary else unselectedBg,
+        animationSpec = tween(180),
+        label = "StudioDialogPillBg"
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) colorScheme.onPrimary else colorScheme.onSurface,
+        animationSpec = tween(180),
+        label = "StudioDialogPillText"
+    )
+
+    Box(
+        modifier = modifier
+            .pressScaleClickable(
+                pressedScale = 0.94f,
+                clipShape = pillShape,
+                onClick = onClick
+            )
+            .background(bgColor)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = fontSize,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = textColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 @Composable
 private fun UiStyleOptionCard(
     style: UiStyle,
@@ -2653,6 +2931,7 @@ private fun UiStyleOptionCard(
     onClick: () -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -2661,26 +2940,8 @@ private fun UiStyleOptionCard(
         label = "UiStyleCardScale"
     )
 
-    val accentColor = MaterialTheme.colorScheme.primary
-    val borderWidth by animateDpAsState(
-        targetValue = if (isSelected) 1.5.dp else 0.7.dp,
-        animationSpec = spring(dampingRatio = 0.84f, stiffness = 520f),
-        label = "UiStyleBorderWidth"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) accentColor else visuals.cardBorderColor.copy(alpha = 0.6f),
-        animationSpec = tween(200),
-        label = "UiStyleBorderColor"
-    )
-    val containerBg by animateColorAsState(
-        targetValue = if (isSelected) {
-            accentColor.copy(alpha = if (visuals.isDark) 0.14f else 0.08f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-        },
-        animationSpec = tween(200),
-        label = "UiStyleContainerBg"
-    )
+    val accentColor = colorScheme.primary
+    val cardShape = RoundedCornerShape(14.dp)
     val badgeColor by animateColorAsState(
         targetValue = if (isSelected) accentColor else visuals.mutedTextColor,
         animationSpec = tween(180),
@@ -2691,22 +2952,30 @@ private fun UiStyleOptionCard(
         animationSpec = tween(180),
         label = "UiStyleRadioBorder"
     )
+    // 统一基于 ClassTrackSubSurface 渲染：未选态 0.dp 无硬框，选中态平滑浮起并点亮主色折射边
+    val classicSelectedBg = lerp(
+        visuals.recessedSurfaceColor(colorScheme),
+        colorScheme.surface,
+        if (visuals.isDark) 0.55f else 0.78f
+    )
 
-    Surface(
+    ClassTrackSubSurface(
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(14.dp))
+            .clip(cardShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
                 onClick = onClick
             ),
-        shape = RoundedCornerShape(14.dp),
-        color = containerBg,
-        border = BorderStroke(borderWidth, borderColor)
+        shape = cardShape,
+        classicColor = if (isSelected) classicSelectedBg else Color.Unspecified,
+        glassTintColor = if (isSelected) accentColor else Color.Unspecified,
+        isHighlighted = isSelected,
+        recessed = true
     ) {
         Column(
             modifier = Modifier
@@ -2753,39 +3022,86 @@ private fun UiStyleOptionCard(
                 }
             }
 
-            // 极简风格微缩示意图（一眼分辨纯色网格 vs 光学玻璃）
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                val sampleTint = if (style == UiStyle.GLASS) {
-                    accentColor.copy(alpha = 0.28f)
-                } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+            // 双层小卡叠放微缩示意图（经典呈清晰方格排布，玻璃呈半透叠层 + 镜面白边）
+            if (style == UiStyle.CLASSIC) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(colorScheme.surface)
+                            .border(
+                                width = 0.6.dp,
+                                color = visuals.cardBorderColor.copy(alpha = 0.65f),
+                                shape = RoundedCornerShape(4.dp)
+                            )
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(24.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(accentColor.copy(alpha = 0.78f))
+                    )
                 }
+            } else {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(if (style == UiStyle.GLASS) 5.dp else 2.dp))
-                        .background(sampleTint)
-                )
-                Box(
-                    modifier = Modifier
-                        .width(22.dp)
-                        .height(10.dp)
-                        .clip(RoundedCornerShape(if (style == UiStyle.GLASS) 5.dp else 2.dp))
-                        .background(accentColor.copy(alpha = if (style == UiStyle.GLASS) 0.55f else 0.72f))
-                )
+                        .fillMaxWidth()
+                        .height(16.dp)
+                ) {
+                    // 底层柔焦极光斑块
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(34.dp)
+                            .height(13.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        accentColor.copy(alpha = 0.55f),
+                                        colorScheme.secondary.copy(alpha = 0.45f)
+                                    )
+                                )
+                            )
+                    )
+                    // 顶层半透磨砂叠卡 + 菲涅尔高光细边
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxWidth(0.76f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = if (visuals.isDark) 0.22f else 0.85f),
+                                        accentColor.copy(alpha = if (visuals.isDark) 0.16f else 0.14f)
+                                    )
+                                )
+                            )
+                            .border(
+                                width = 0.7.dp,
+                                color = Color.White.copy(alpha = if (visuals.isDark) 0.36f else 0.90f),
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                    )
+                }
             }
 
             Text(
                 text = title,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = colorScheme.onSurface,
                 maxLines = 1
             )
 

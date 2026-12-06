@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.net.http.SslError
 import android.os.Message
-import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
@@ -14,7 +13,6 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -22,34 +20,38 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -59,15 +61,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,18 +82,35 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import com.classtrack.app.data.CourseImporter
 import com.classtrack.app.data.model.DefaultPresets
 import com.classtrack.app.data.model.UniversityPortalPreset
+import com.classtrack.app.ui.theme.ClassTrackCard
+import com.classtrack.app.ui.theme.ClassTrackFloatingSurface
+import com.classtrack.app.ui.theme.ClassTrackSubSurface
+import com.classtrack.app.ui.theme.CornerRadii
+import com.classtrack.app.ui.theme.LiquidGlassBackdrop
 import com.classtrack.app.ui.theme.LocalClassTrackVisuals
+import com.classtrack.app.ui.theme.SurfaceLevel
+import com.classtrack.app.ui.theme.liquidGlassBlendSurface
+import com.classtrack.app.ui.theme.liquidGlassEdgeFade
+import com.classtrack.app.ui.theme.liquidGlassElevationShadow
 import com.classtrack.app.ui.theme.pressScaleClickable
 import kotlinx.coroutines.delay
 import org.json.JSONArray
@@ -110,6 +132,12 @@ fun CampusWebViewImportDialog(
     onShowMessage: (String) -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
+    val glassBlendState = animateFloatAsState(
+        targetValue = if (visuals.isGlass) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "WebViewChromeGlassBlend"
+    )
     var addressInput by remember { mutableStateOf(initialUrl) }
     var activeLoadedUrl by remember { mutableStateOf(initialUrl) }
     var pageTitle by remember { mutableStateOf("教务系统导课") }
@@ -134,6 +162,10 @@ fun CampusWebViewImportDialog(
     var canGoBack by remember { mutableStateOf(false) }
     var isExtracting by remember { mutableStateOf(false) }
     var inDialogBannerMessage by remember { mutableStateOf<String?>(null) }
+    var retainedBannerMessage by remember { mutableStateOf<String?>(null) }
+    if (inDialogBannerMessage != null) {
+        retainedBannerMessage = inDialogBannerMessage
+    }
 
     val dialogEnterProgress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
@@ -149,20 +181,33 @@ fun CampusWebViewImportDialog(
         }
     }
 
+    val detectedGlowState = animateFloatAsState(
+        targetValue = if (detectedCourseCount > 0) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "WebViewDetectedGlow"
+    )
+    val addressFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = visuals.recessedSurfaceColor(colorScheme).copy(alpha = if (visuals.isGlass) 0.56f else 0.78f),
+        unfocusedContainerColor = visuals.recessedSurfaceColor(colorScheme).copy(alpha = if (visuals.isGlass) 0.44f else 0.65f),
+        unfocusedBorderColor = Color.Transparent,
+        focusedBorderColor = colorScheme.primary.copy(alpha = 0.72f)
+    )
+
     val isLoading = loadProgress in 1..99
-    val animatedLoadProgress by animateFloatAsState(
+    // 均保留 State<Float> 引用仅在 Draw/GraphicsLayer 阶段读取，杜绝加载与导航期高频重组整棵全屏 Dialog 与 WebView
+    val animatedLoadProgressState = animateFloatAsState(
         targetValue = (loadProgress / 100f).coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
         label = "WebViewProgressSmooth"
     )
-    val backButtonAlpha by animateFloatAsState(
+    val backButtonAlphaState = animateFloatAsState(
         targetValue = if (canGoBack) 1f else 0.42f,
         animationSpec = tween(160),
         label = "WebViewBackAlpha"
     )
-    val refreshSpinAngle = if (isLoading) {
+    val refreshSpinAngleState: State<Float>? = if (isLoading) {
         val infinite = rememberInfiniteTransition(label = "WebViewRefreshSpin")
-        val deg by infinite.animateFloat(
+        infinite.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -171,9 +216,8 @@ fun CampusWebViewImportDialog(
             ),
             label = "WebViewRefreshDeg"
         )
-        deg
     } else {
-        0f
+        null
     }
 
     val navigateToUrl: (String) -> Unit = { rawUrl ->
@@ -225,164 +269,226 @@ fun CampusWebViewImportDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
             dismissOnBackPress = true,
             dismissOnClickOutside = false
         )
     ) {
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     val p = dialogEnterProgress.value
                     alpha = p.coerceIn(0f, 1f)
                     translationY = (1f - p) * 28.dp.toPx()
-                },
-            color = MaterialTheme.colorScheme.background
+                }
+                .background(colorScheme.background)
         ) {
+            if (glassBlendState.value > 0.01f) {
+                LiquidGlassBackdrop(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = glassBlendState.value }
+                )
+            }
+
             Column(modifier = Modifier.fillMaxSize()) {
-                // 1. 顶部操作栏
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.5.dp, visuals.cardBorderColor)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextButton(
-                                onClick = onDismiss,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                            ) {
-                                Text("✕ 关闭", fontWeight = FontWeight.Bold)
-                            }
-
-                            AnimatedContent(
-                                targetState = pageTitle,
-                                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(horizontal = 6.dp),
-                                label = "WebViewTitleSwap"
-                            ) { title ->
-                                Text(
-                                    text = title,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                OutlinedButton(
-                                    onClick = { showSchoolSelector = !showSchoolSelector },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    modifier = Modifier.height(30.dp)
-                                ) {
-                                    Text("高校列表", fontSize = 11.sp)
-                                }
-
-                                OutlinedButton(
-                                    onClick = {
-                                        useDesktopUa = !useDesktopUa
-                                        webViewRef?.settings?.userAgentString = if (useDesktopUa) {
-                                            DESKTOP_USER_AGENT
-                                        } else {
-                                            null
-                                        }
-                                        webViewRef?.reload()
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    modifier = Modifier.height(30.dp)
-                                ) {
-                                    AnimatedContent(
-                                        targetState = useDesktopUa,
-                                        transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(90)) },
-                                        label = "WebViewUaLabel"
-                                    ) { desktop ->
-                                        Text(
-                                            text = if (desktop) "桌面版" else "手机版",
-                                            fontSize = 11.sp
-                                        )
-                                    }
-                                }
-                            }
+                // 1. 顶部操作栏（L3_FLOATING 厚玻璃 + statusBarsPadding + 向下柔和 edgeFade + 4 个 L1 无硬框胶囊）
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(2f)
+                        .liquidGlassEdgeFade(
+                            isTopEdge = true,
+                            isDark = visuals.isDark,
+                            fadeHeight = 6.dp
+                        )
+                        .liquidGlassBlendSurface(
+                            palette = visuals.glassPalette,
+                            level = SurfaceLevel.L3_FLOATING,
+                            cornerRadii = CornerRadii.Zero,
+                            accentColor = colorScheme.primary,
+                            classicBackgroundColor = colorScheme.surface.copy(alpha = 0.96f),
+                            classicBorderColor = Color.Transparent,
+                            classicBorderWidth = 0.dp,
+                            glassBlendProvider = { glassBlendState.value }
+                        )
+                        .drawBehind {
+                            val blend = glassBlendState.value.coerceIn(0f, 1f)
+                            val classicBottom = visuals.cardBorderColor.copy(alpha = 0.45f)
+                            val glassBottom = visuals.glassPalette.specularHighlightTint.copy(
+                                alpha = if (visuals.isDark) 0.22f else 0.80f
+                            )
+                            drawLine(
+                                color = lerp(classicBottom, glassBottom, blend),
+                                start = Offset(0f, size.height - 0.5.dp.toPx()),
+                                end = Offset(size.width, size.height - 0.5.dp.toPx()),
+                                strokeWidth = 0.75.dp.toPx()
+                            )
                         }
-
-                        // 地址栏 + 刷新（加载旋转）+ 后退（可用态透明渐变）+ 一键清空
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedButton(
-                                onClick = {
-                                    if (webViewRef?.canGoBack() == true) {
-                                        webViewRef?.goBack()
-                                    }
-                                },
-                                enabled = canGoBack,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                modifier = Modifier
-                                    .height(38.dp)
-                                    .graphicsLayer { alpha = backButtonAlpha }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("←", fontSize = 13.sp)
-                            }
+                                TextButton(
+                                    onClick = onDismiss,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text("✕ 关闭", fontWeight = FontWeight.Bold)
+                                }
 
-                            OutlinedButton(
-                                onClick = {
-                                    webViewRef?.reload()
-                                },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                modifier = Modifier.height(38.dp)
-                            ) {
-                                Text(
-                                    text = "⟳",
-                                    fontSize = 13.sp,
-                                    modifier = Modifier.graphicsLayer { rotationZ = refreshSpinAngle }
-                                )
-                            }
+                                AnimatedContent(
+                                    targetState = pageTitle,
+                                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(horizontal = 6.dp),
+                                    label = "WebViewTitleSwap"
+                                ) { title ->
+                                    Text(
+                                        text = title,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
 
-                            OutlinedTextField(
-                                value = addressInput,
-                                onValueChange = { addressInput = it },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                placeholder = { Text("输入学校教务网址或从高校列表中选择...", fontSize = 11.sp) },
-                                textStyle = MaterialTheme.typography.bodyMedium,
-                                trailingIcon = {
-                                    androidx.compose.animation.AnimatedVisibility(
-                                        visible = addressInput.isNotEmpty(),
-                                        enter = scaleIn(spring(dampingRatio = 0.72f, stiffness = 560f)) + fadeIn(tween(120)),
-                                        exit = scaleOut(tween(100)) + fadeOut(tween(100))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    ToolbarRecessedPillButton(
+                                        highlighted = showSchoolSelector,
+                                        height = 30.dp,
+                                        horizontalPadding = 10.dp,
+                                        onClick = { showSchoolSelector = !showSchoolSelector }
                                     ) {
                                         Text(
-                                            text = "✕",
-                                            fontSize = 12.sp,
-                                            color = visuals.mutedTextColor,
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .clickable { addressInput = "" }
-                                                .padding(6.dp)
+                                            text = "高校列表",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (showSchoolSelector) colorScheme.primary else colorScheme.onSurface
                                         )
                                     }
-                                }
-                            )
 
-                            Button(
-                                onClick = { navigateToUrl(addressInput) },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.height(38.dp)
+                                    ToolbarRecessedPillButton(
+                                        height = 30.dp,
+                                        horizontalPadding = 10.dp,
+                                        onClick = {
+                                            useDesktopUa = !useDesktopUa
+                                            webViewRef?.settings?.userAgentString = if (useDesktopUa) {
+                                                DESKTOP_USER_AGENT
+                                            } else {
+                                                null
+                                            }
+                                            webViewRef?.reload()
+                                        }
+                                    ) {
+                                        AnimatedContent(
+                                            targetState = useDesktopUa,
+                                            transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(90)) },
+                                            label = "WebViewUaLabel"
+                                        ) { desktop ->
+                                            Text(
+                                                text = if (desktop) "桌面版" else "手机版",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 地址栏 + L1 无硬框后退/刷新胶囊 + 简洁主色「前往」按钮
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("前往", fontSize = 12.sp)
+                                ToolbarRecessedPillButton(
+                                    enabled = canGoBack,
+                                    height = 36.dp,
+                                    horizontalPadding = 11.dp,
+                                    modifier = Modifier.graphicsLayer { alpha = backButtonAlphaState.value },
+                                    onClick = {
+                                        if (webViewRef?.canGoBack() == true) {
+                                            webViewRef?.goBack()
+                                        }
+                                    }
+                                ) {
+                                    Text(
+                                        text = "←",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorScheme.onSurface
+                                    )
+                                }
+
+                                ToolbarRecessedPillButton(
+                                    height = 36.dp,
+                                    horizontalPadding = 11.dp,
+                                    onClick = { webViewRef?.reload() }
+                                ) {
+                                    Text(
+                                        text = "⟳",
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = colorScheme.onSurface,
+                                        modifier = Modifier.graphicsLayer {
+                                            rotationZ = refreshSpinAngleState?.value ?: 0f
+                                        }
+                                    )
+                                }
+
+                                OutlinedTextField(
+                                    value = addressInput,
+                                    onValueChange = { addressInput = it },
+                                    modifier = Modifier.weight(1f),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = addressFieldColors,
+                                    placeholder = { Text("输入学校教务网址或从高校列表中选择...", fontSize = 11.sp) },
+                                    textStyle = MaterialTheme.typography.bodyMedium,
+                                    trailingIcon = {
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = addressInput.isNotEmpty(),
+                                            enter = scaleIn(spring(dampingRatio = 0.72f, stiffness = 560f)) + fadeIn(tween(120)),
+                                            exit = scaleOut(tween(100)) + fadeOut(tween(100))
+                                        ) {
+                                            Text(
+                                                text = "✕",
+                                                fontSize = 12.sp,
+                                                color = visuals.mutedTextColor,
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .clickable { addressInput = "" }
+                                                    .padding(6.dp)
+                                            )
+                                        }
+                                    }
+                                )
+
+                                Button(
+                                    onClick = { navigateToUrl(addressInput) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(36.dp)
+                                ) {
+                                    Text("前往", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
@@ -406,78 +512,94 @@ fun CampusWebViewImportDialog(
                     )
                 }
 
-                // 2. WebView 主体 + 顶部叠层进度条（不占布局高度，彻底消除 8dp 抖动）+ 弹窗内提示横幅
+                // 2. WebView 主体 + 顶部叠层进度条（不占布局高度，彻底消除 8dp 抖动）+ L4 Toast 质感浮条
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .clipToBounds()
                 ) {
                     Crossfade(
                         targetState = activeLoadedUrl.isBlank(),
                         animationSpec = tween(220),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clipToBounds(),
                         label = "WebViewOrGuideCrossfade"
                     ) { showGuide ->
                         if (showGuide) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "请选择学校教务系统或输入网址",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground
-                            )
-                            Text(
-                                text = "点击下方入口打开对应教务系统，登录后进入个人课表页，点击底部「导入当前课表」即可读取：",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = visuals.mutedTextColor
-                            )
-                            universityPortals.forEach { preset ->
-                                Surface(
-                                    onClick = { navigateToUrl(preset.url) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, visuals.cardBorderColor),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Row(
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    text = "请选择学校教务系统或输入网址",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colorScheme.onBackground
+                                )
+                                Text(
+                                    text = "点击下方入口打开对应教务系统，登录后进入个人课表页，点击底部「导入当前课表」即可读取：",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = visuals.mutedTextColor
+                                )
+                                universityPortals.forEach { preset ->
+                                    val guideCardShape = RoundedCornerShape(if (visuals.isGlass) 16.dp else 12.dp)
+                                    ClassTrackCard(
+                                        shape = guideCardShape,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .pressScaleClickable(
+                                                pressedScale = 0.98f,
+                                                clipShape = null,
+                                                showRipple = false,
+                                                onClick = { navigateToUrl(preset.url) }
+                                            )
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = "${preset.schoolName} · ${preset.portalLabel}",
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = "${preset.systemType} | ${preset.url}",
-                                                fontSize = 11.sp,
-                                                color = visuals.mutedTextColor,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    text = "${preset.schoolName} · ${preset.portalLabel}",
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = "${preset.systemType} | ${preset.url}",
+                                                    fontSize = 11.sp,
+                                                    color = visuals.mutedTextColor,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = colorScheme.primary.copy(alpha = if (visuals.isDark) 0.18f else 0.11f)
+                                            ) {
+                                                Text(
+                                                    text = "前往 ›",
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = colorScheme.primary,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                )
+                                            }
                                         }
-                                        Text(
-                                            text = "前往",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
                                     }
                                 }
                             }
-                        }
-                    } else {
+                        } else {
                         AndroidView(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -633,199 +755,267 @@ fun CampusWebViewImportDialog(
                             .fillMaxWidth()
                     ) {
                         LinearProgressIndicator(
-                            progress = { animatedLoadProgress },
+                            progress = { animatedLoadProgressState.value },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(2.5.dp)
                         )
                     }
 
-                    // 弹窗内置状态/报错浮条（避免被全屏 Dialog 窗口遮挡主界面 Toast）
+                    // 弹窗内置报错/提醒浮条（对齐全应用 L4 Toast 胶囊质感与无裁切外沿双层影）
+                    val bannerAccent = if (visuals.isDark) Color(0xFFFB7185) else Color(0xFFE11D48)
                     androidx.compose.animation.AnimatedVisibility(
                         visible = inDialogBannerMessage != null,
-                        enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 500f)) + fadeIn(tween(150)),
-                        exit = shrinkVertically(tween(140)) + fadeOut(tween(120)),
+                        enter = slideInVertically(
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = 560f),
+                            initialOffsetY = { it / 2 }
+                        ) + fadeIn(tween(150, easing = FastOutSlowInEasing)) + scaleIn(
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 560f),
+                            initialScale = 0.93f
+                        ),
+                        exit = slideOutVertically(
+                            animationSpec = tween(160, easing = FastOutSlowInEasing),
+                            targetOffsetY = { it / 2 }
+                        ) + fadeOut(tween(140, easing = FastOutSlowInEasing)) + scaleOut(
+                            animationSpec = tween(140),
+                            targetScale = 0.94f
+                        ),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .zIndex(5f)
+                            .padding(horizontal = 20.dp, vertical = 16.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-                            shadowElevation = 6.dp
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { inDialogBannerMessage = null }
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                        val activeMsg = retainedBannerMessage
+                        if (activeMsg != null) {
+                            ClassTrackFloatingSurface(
+                                level = SurfaceLevel.L4_MODAL,
+                                shape = RoundedCornerShape(999.dp),
+                                tintColor = bannerAccent,
+                                accentRimOverride = true,
+                                shadowEnabled = true,
+                                onClick = { inDialogBannerMessage = null }
                             ) {
-                                Text(
-                                    text = inDialogBannerMessage.orEmpty(),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = "✕",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.7f),
-                                    modifier = Modifier.padding(start = 8.dp)
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .widthIn(min = 168.dp, max = 336.dp)
+                                        .padding(start = 11.dp, end = 14.dp, top = 9.dp, bottom = 9.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    DialogToastAlertBadge(accentColor = bannerAccent)
+                                    Text(
+                                        text = activeMsg,
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 16.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    Text(
+                                        text = "✕",
+                                        fontSize = 11.sp,
+                                        color = visuals.mutedTextColor
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                // 3. 底部一键抓取脚本栏（补齐状态切换动画、抓取中 Loading 与宽度平滑过渡）
+                // 3. 底部一键抓取脚本栏（L3_FLOATING 厚玻璃 + navigationBarsPadding + 顶高光线 + 向上 edgeFade）
                 val captureStatusColor by animateColorAsState(
                     targetValue = if (detectedCourseCount > 0) {
-                        MaterialTheme.colorScheme.primary
+                        colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.onSurface
+                        colorScheme.onSurface
                     },
                     animationSpec = tween(200),
                     label = "CaptureStatusColor"
                 )
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, visuals.cardBorderColor)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AnimatedContent(
-                            targetState = detectedCourseCount,
-                            transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(110)) },
-                            modifier = Modifier.weight(1f),
-                            label = "DetectedCourseBanner"
-                        ) { count ->
-                            Column {
-                                Text(
-                                    text = if (count > 0) {
-                                        "已识别到 $count 门课程"
-                                    } else {
-                                        "请登录教务系统并打开「个人课表」页"
-                                    },
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = captureStatusColor
-                                )
-                                Text(
-                                    text = if (count > 0) {
-                                        "点击右侧按钮即可保存当前课表"
-                                    } else {
-                                        "若未显示课表，请先进入个人课表页或点击上方刷新"
-                                    },
-                                    fontSize = 10.sp,
-                                    color = visuals.mutedTextColor
-                                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(2f)
+                        .liquidGlassEdgeFade(
+                            isTopEdge = false,
+                            isDark = visuals.isDark,
+                            fadeHeight = 6.dp
+                        )
+                        .liquidGlassBlendSurface(
+                            palette = visuals.glassPalette,
+                            level = SurfaceLevel.L3_FLOATING,
+                            cornerRadii = CornerRadii.Zero,
+                            accentColor = colorScheme.primary,
+                            classicBackgroundColor = colorScheme.surface.copy(alpha = 0.98f),
+                            classicBorderColor = Color.Transparent,
+                            classicBorderWidth = 0.dp,
+                            glassBlendProvider = { glassBlendState.value }
+                        )
+                        .drawBehind {
+                            // 顶缘精致高光线，彻底替代旧版 1.dp 全四边粗框
+                            val blend = glassBlendState.value.coerceIn(0f, 1f)
+                            val classicTop = if (visuals.isDark) {
+                                Color.White.copy(alpha = 0.14f)
+                            } else {
+                                visuals.cardBorderColor.copy(alpha = 0.50f)
                             }
+                            val glassTop = visuals.glassPalette.specularHighlightTint.copy(
+                                alpha = if (visuals.isDark) 0.28f else 0.88f
+                            )
+                            drawLine(
+                                color = lerp(classicTop, glassTop, blend),
+                                start = Offset(0f, 0.5.dp.toPx()),
+                                end = Offset(size.width, 0.5.dp.toPx()),
+                                strokeWidth = 0.75.dp.toPx()
+                            )
                         }
-
-                        Button(
-                            enabled = !isExtracting,
-                            modifier = Modifier.animateContentSize(spring(dampingRatio = 0.84f, stiffness = 520f)),
-                            onClick = {
-                                val captured = capturedRawJson
-                                if (!captured.isNullOrBlank()) {
-                                    onExtractSuccess(captured)
-                                    return@Button
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AnimatedContent(
+                                targetState = detectedCourseCount,
+                                transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(110)) },
+                                modifier = Modifier.weight(1f),
+                                label = "DetectedCourseBanner"
+                            ) { count ->
+                                Column {
+                                    Text(
+                                        text = if (count > 0) {
+                                            "已识别到 $count 门课程"
+                                        } else {
+                                            "请登录教务系统并打开「个人课表」页"
+                                        },
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = captureStatusColor
+                                    )
+                                    Text(
+                                        text = if (count > 0) {
+                                            "点击右侧按钮即可保存当前课表"
+                                        } else {
+                                            "若未显示课表，请先进入个人课表页或点击上方刷新"
+                                        },
+                                        fontSize = 10.sp,
+                                        color = visuals.mutedTextColor
+                                    )
                                 }
-                                val wv = webViewRef
-                                if (wv == null) {
-                                    inDialogBannerMessage = "浏览器尚未就绪，请先选择或输入学校教务网址"
-                                    onShowMessage("浏览器尚未就绪")
-                                    return@Button
-                                }
-                                isExtracting = true
-                                // 第 1 步：执行结构化多 frame 表格提取脚本
-                                wv.evaluateJavascript(CourseImporter.eduSystemExtractJs) { rawJson ->
-                                    val unwrappedJson = unwrapEvaluateJsString(rawJson)
-                                    val hasStructuredCourses = runCatching {
-                                        when {
-                                            com.classtrack.app.data.TimetableCellParser.looksLikeCellPayload(unwrappedJson) ->
-                                                com.classtrack.app.data.TimetableCellParser.parse(unwrappedJson).isNotEmpty()
-                                            unwrappedJson.startsWith("[") -> JSONArray(unwrappedJson).length() > 0
-                                            else -> false
-                                        }
-                                    }.getOrDefault(false)
+                            }
 
-                                    if (hasStructuredCourses) {
-                                        isExtracting = false
-                                        onExtractSuccess(unwrappedJson)
-                                    } else {
-                                        // 第 2 步：若页面结构特殊，抓取所有 frame 的完整文本与 HTML 交由 Kotlin 解析器处理
-                                        val fallbackJs = """
-                                            (function() {
-                                                var texts = [];
-                                                function dumpDoc(d) {
-                                                    if (!d) return;
-                                                    try {
-                                                        texts.push(d.body ? (d.body.innerText || '') : '');
-                                                        var fs = d.querySelectorAll('iframe, frame');
-                                                        for (var i = 0; i < fs.length; i++) {
-                                                            try {
-                                                                var sub = fs[i].contentDocument || (fs[i].contentWindow && fs[i].contentWindow.document);
-                                                                if (sub) dumpDoc(sub);
-                                                            } catch (e1) {}
-                                                        }
-                                                    } catch (e) {}
-                                                }
-                                                dumpDoc(document);
-                                                return texts.join('\n');
-                                            })();
-                                        """.trimIndent()
-                                        wv.evaluateJavascript(fallbackJs) { rawFallback ->
+                            val captureBtnShape = RoundedCornerShape(12.dp)
+                            Button(
+                                enabled = !isExtracting,
+                                shape = captureBtnShape,
+                                modifier = Modifier
+                                    .liquidGlassElevationShadow(
+                                        shape = captureBtnShape,
+                                        palette = visuals.glassPalette,
+                                        level = SurfaceLevel.L3_SUBTLE_FLOAT,
+                                        glassBlendProvider = { detectedGlowState.value },
+                                        classicShadowAlpha = 0f,
+                                        shadowTintColor = colorScheme.primary
+                                    )
+                                    .animateContentSize(spring(dampingRatio = 0.84f, stiffness = 520f)),
+                                onClick = {
+                                    val captured = capturedRawJson
+                                    if (!captured.isNullOrBlank()) {
+                                        onExtractSuccess(captured)
+                                        return@Button
+                                    }
+                                    val wv = webViewRef
+                                    if (wv == null) {
+                                        inDialogBannerMessage = "浏览器尚未就绪，请先选择或输入学校教务网址"
+                                        onShowMessage("浏览器尚未就绪")
+                                        return@Button
+                                    }
+                                    isExtracting = true
+                                    // 第 1 步：执行结构化多 frame 表格提取脚本
+                                    wv.evaluateJavascript(CourseImporter.eduSystemExtractJs) { rawJson ->
+                                        val unwrappedJson = unwrapEvaluateJsString(rawJson)
+                                        val hasStructuredCourses = runCatching {
+                                            when {
+                                                com.classtrack.app.data.TimetableCellParser.looksLikeCellPayload(unwrappedJson) ->
+                                                    com.classtrack.app.data.TimetableCellParser.parse(unwrappedJson).isNotEmpty()
+                                                unwrappedJson.startsWith("[") -> JSONArray(unwrappedJson).length() > 0
+                                                else -> false
+                                            }
+                                        }.getOrDefault(false)
+
+                                        if (hasStructuredCourses) {
                                             isExtracting = false
-                                            val fallbackText = unwrapEvaluateJsString(rawFallback)
-                                            if (fallbackText.isNotBlank()) {
-                                                onExtractSuccess(fallbackText)
-                                            } else {
-                                                inDialogBannerMessage = "当前页面未检测到课表数据，请确认已打开个人课表查询页"
-                                                onShowMessage("当前页面未检测到课表数据，请确认已打开课表查询页")
+                                            onExtractSuccess(unwrappedJson)
+                                        } else {
+                                            // 第 2 步：若页面结构特殊，抓取所有 frame 的完整文本与 HTML 交由 Kotlin 解析器处理
+                                            val fallbackJs = """
+                                                (function() {
+                                                    var texts = [];
+                                                    function dumpDoc(d) {
+                                                        if (!d) return;
+                                                        try {
+                                                            texts.push(d.body ? (d.body.innerText || '') : '');
+                                                            var fs = d.querySelectorAll('iframe, frame');
+                                                            for (var i = 0; i < fs.length; i++) {
+                                                                try {
+                                                                    var sub = fs[i].contentDocument || (fs[i].contentWindow && fs[i].contentWindow.document);
+                                                                    if (sub) dumpDoc(sub);
+                                                                } catch (e1) {}
+                                                            }
+                                                        } catch (e) {}
+                                                    }
+                                                    dumpDoc(document);
+                                                    return texts.join('\n');
+                                                })();
+                                            """.trimIndent()
+                                            wv.evaluateJavascript(fallbackJs) { rawFallback ->
+                                                isExtracting = false
+                                                val fallbackText = unwrapEvaluateJsString(rawFallback)
+                                                if (fallbackText.isNotBlank()) {
+                                                    onExtractSuccess(fallbackText)
+                                                } else {
+                                                    inDialogBannerMessage = "当前页面未检测到课表数据，请确认已打开个人课表查询页"
+                                                    onShowMessage("当前页面未检测到课表数据，请确认已打开课表查询页")
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
-                        ) {
-                            AnimatedContent(
-                                targetState = isExtracting to detectedCourseCount,
-                                transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(90)) },
-                                label = "CaptureButtonContent"
-                            ) { (extracting, count) ->
-                                if (extracting) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(13.dp),
-                                            strokeWidth = 2.dp,
-                                            color = MaterialTheme.colorScheme.onPrimary
+                            ) {
+                                AnimatedContent(
+                                    targetState = isExtracting to detectedCourseCount,
+                                    transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(90)) },
+                                    label = "CaptureButtonContent"
+                                ) { (extracting, count) ->
+                                    if (extracting) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(13.dp),
+                                                strokeWidth = 2.dp,
+                                                color = colorScheme.onPrimary
+                                            )
+                                            Text("抓取中…", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    } else {
+                                        Text(
+                                            text = if (count > 0) {
+                                                "导入当前课表 ($count 门)"
+                                            } else {
+                                                "导入当前课表"
+                                            },
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold
                                         )
-                                        Text("抓取中…", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     }
-                                } else {
-                                    Text(
-                                        text = if (count > 0) {
-                                            "导入当前课表 ($count 门)"
-                                        } else {
-                                            "导入当前课表"
-                                        },
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
                                 }
                             }
                         }
@@ -843,7 +1033,77 @@ fun CampusWebViewImportDialog(
 }
 
 /**
- * 独立高校目录选择子页面（平滑入场、LazyColumn animateItem 过滤补间、搜索清空钮与卡片状态渐变）
+ * 教务浏览器顶栏专用 L1 无硬框轻胶囊按钮（替代 OutlinedButton，全面适配经典/液态玻璃双模式）
+ */
+@Composable
+private fun ToolbarRecessedPillButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    highlighted: Boolean = false,
+    height: Dp = 32.dp,
+    horizontalPadding: Dp = 10.dp,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val pillShape = RoundedCornerShape(999.dp)
+    ClassTrackSubSurface(
+        shape = pillShape,
+        recessed = true,
+        isHighlighted = highlighted,
+        modifier = modifier
+            .height(height)
+            .pressScaleClickable(
+                enabled = enabled,
+                pressedScale = 0.94f,
+                clipShape = pillShape,
+                onClick = onClick
+            )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .padding(horizontal = horizontalPadding),
+            contentAlignment = Alignment.Center,
+            content = content
+        )
+    }
+}
+
+/**
+ * 与全应用 ClassTrackFloatingToastHost 视觉一致的左侧语义警示圆徽（零帧分配 drawWithCache）
+ */
+@Composable
+private fun DialogToastAlertBadge(accentColor: Color) {
+    Box(
+        modifier = Modifier
+            .size(18.dp)
+            .drawWithCache {
+                val cx = size.width / 2f
+                val radius = size.minDimension / 2f
+                val lineStart = Offset(cx, size.height * 0.28f)
+                val lineEnd = Offset(cx, size.height * 0.56f)
+                val dotCenter = Offset(cx, size.height * 0.71f)
+                val strokePx = 1.9.dp.toPx()
+                val dotRadius = 1.15.dp.toPx()
+                val haloColor = accentColor.copy(alpha = 0.16f)
+
+                onDrawBehind {
+                    drawCircle(color = haloColor, radius = radius)
+                    drawLine(
+                        color = accentColor,
+                        start = lineStart,
+                        end = lineEnd,
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
+                    drawCircle(color = accentColor, radius = dotRadius, center = dotCenter)
+                }
+            }
+    )
+}
+
+/**
+ * 独立高校目录选择子页面（全面屏 Edge-to-Edge、Glass 态复用 LiquidGlassBackdrop 与无硬框 L2/L2_HERO 卡片）
  */
 @Composable
 fun UniversityPickerSubPageDialog(
@@ -854,6 +1114,12 @@ fun UniversityPickerSubPageDialog(
     onOpenPortalNow: (UniversityPortalPreset) -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
+    val glassBlendState = animateFloatAsState(
+        targetValue = if (visuals.isGlass) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "UniversityPickerGlassBlend"
+    )
     var searchQuery by remember { mutableStateOf("") }
     val enterProgress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
@@ -862,6 +1128,13 @@ fun UniversityPickerSubPageDialog(
             animationSpec = spring(dampingRatio = 0.88f, stiffness = 500f)
         )
     }
+
+    val searchFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = visuals.recessedSurfaceColor(colorScheme).copy(alpha = if (visuals.isGlass) 0.56f else 0.75f),
+        unfocusedContainerColor = visuals.recessedSurfaceColor(colorScheme).copy(alpha = if (visuals.isGlass) 0.44f else 0.62f),
+        unfocusedBorderColor = visuals.cardBorderColor.copy(alpha = if (visuals.isDark) 0.34f else 0.40f),
+        focusedBorderColor = colorScheme.primary
+    )
 
     val filteredList = remember(searchQuery, universityPortals) {
         val q = searchQuery.trim().lowercase()
@@ -881,54 +1154,95 @@ fun UniversityPickerSubPageDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
             dismissOnBackPress = true,
             dismissOnClickOutside = false
         )
     ) {
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     val p = enterProgress.value
                     alpha = p.coerceIn(0f, 1f)
                     translationX = (1f - p) * 32.dp.toPx()
-                },
-            color = MaterialTheme.colorScheme.background
+                }
+                .background(colorScheme.background)
         ) {
+            if (glassBlendState.value > 0.01f) {
+                LiquidGlassBackdrop(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = glassBlendState.value }
+                )
+            }
+
             Column(modifier = Modifier.fillMaxSize()) {
-                // 顶部子页面导航栏
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.5.dp, visuals.cardBorderColor)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(onClick = onDismiss) {
-                            Text("← 返回", fontWeight = FontWeight.Bold)
+                // 顶部子页面导航栏（L3_FLOATING 厚玻璃 + statusBarsPadding + 向下 edgeFade）
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(2f)
+                        .liquidGlassEdgeFade(
+                            isTopEdge = true,
+                            isDark = visuals.isDark,
+                            fadeHeight = 6.dp
+                        )
+                        .liquidGlassBlendSurface(
+                            palette = visuals.glassPalette,
+                            level = SurfaceLevel.L3_FLOATING,
+                            cornerRadii = CornerRadii.Zero,
+                            accentColor = colorScheme.primary,
+                            classicBackgroundColor = colorScheme.surface.copy(alpha = 0.96f),
+                            classicBorderColor = Color.Transparent,
+                            classicBorderWidth = 0.dp,
+                            glassBlendProvider = { glassBlendState.value }
+                        )
+                        .drawBehind {
+                            val blend = glassBlendState.value.coerceIn(0f, 1f)
+                            val classicBottom = visuals.cardBorderColor.copy(alpha = 0.45f)
+                            val glassBottom = visuals.glassPalette.specularHighlightTint.copy(
+                                alpha = if (visuals.isDark) 0.22f else 0.80f
+                            )
+                            drawLine(
+                                color = lerp(classicBottom, glassBottom, blend),
+                                start = Offset(0f, size.height - 0.5.dp.toPx()),
+                                end = Offset(size.width, size.height - 0.5.dp.toPx()),
+                                strokeWidth = 0.75.dp.toPx()
+                            )
                         }
-                        Text(
-                            text = "选择高校教务系统",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "共 ${filteredList.size}/${universityPortals.size} 所",
-                            fontSize = 11.sp,
-                            color = visuals.mutedTextColor
-                        )
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(onClick = onDismiss) {
+                                Text("← 返回", fontWeight = FontWeight.Bold)
+                            }
+                            Text(
+                                text = "选择高校教务系统",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.onSurface
+                            )
+                            Text(
+                                text = "共 ${filteredList.size}/${universityPortals.size} 所",
+                                fontSize = 11.sp,
+                                color = visuals.mutedTextColor
+                            )
+                        }
                     }
                 }
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedTextField(
@@ -936,6 +1250,8 @@ fun UniversityPickerSubPageDialog(
                         onValueChange = { searchQuery = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = searchFieldColors,
                         label = { Text("搜索学校名称、简称或教务网址") },
                         placeholder = { Text("例如：北京林业大学 / newjwxt / 强智...", fontSize = 12.sp) },
                         trailingIcon = {
@@ -976,6 +1292,7 @@ fun UniversityPickerSubPageDialog(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
+                                .navigationBarsPadding()
                                 .padding(24.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -987,7 +1304,7 @@ fun UniversityPickerSubPageDialog(
                                     text = "未找到匹配的预置高校",
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    color = colorScheme.onSurface
                                 )
                                 Text(
                                     text = "可返回教务浏览器并在地址栏直接输入学校教务网址登录抓取。",
@@ -998,40 +1315,24 @@ fun UniversityPickerSubPageDialog(
                         }
                     } else {
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 20.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             items(
                                 items = filteredList,
                                 key = { it.id }
                             ) { preset ->
                                 val isCurrent = preset.id == selectedPortalId
-                                val cardBg by animateColorAsState(
-                                    targetValue = if (isCurrent) {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    } else {
-                                        MaterialTheme.colorScheme.surface
-                                    },
-                                    animationSpec = tween(180),
-                                    label = "PortalCardBg"
-                                )
-                                val borderWidth by animateDpAsState(
-                                    targetValue = if (isCurrent) 1.8.dp else 1.dp,
-                                    animationSpec = tween(180),
-                                    label = "PortalCardBorderWidth"
-                                )
-                                val borderColor by animateColorAsState(
-                                    targetValue = if (isCurrent) MaterialTheme.colorScheme.primary else visuals.cardBorderColor,
-                                    animationSpec = tween(180),
-                                    label = "PortalCardBorderColor"
-                                )
-                                val cardShape = RoundedCornerShape(12.dp)
+                                val cardShape = RoundedCornerShape(if (visuals.isGlass) 18.dp else 14.dp)
 
-                                Surface(
+                                // 去硬框 L2 卡片，当前已选高校升阶 L2_HERO 亮主色折射边
+                                ClassTrackCard(
                                     shape = cardShape,
-                                    color = cardBg,
-                                    border = BorderStroke(width = borderWidth, color = borderColor),
+                                    level = if (isCurrent) SurfaceLevel.L2_HERO else SurfaceLevel.L2_CARD,
+                                    tintColor = if (isCurrent) colorScheme.primary else Color.Unspecified,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .animateItem(
@@ -1041,7 +1342,8 @@ fun UniversityPickerSubPageDialog(
                                         )
                                         .pressScaleClickable(
                                             pressedScale = 0.975f,
-                                            clipShape = cardShape
+                                            clipShape = null,
+                                            showRipple = false
                                         ) {
                                             onSelectPortal(preset)
                                             onDismiss()
@@ -1050,15 +1352,18 @@ fun UniversityPickerSubPageDialog(
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            .padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1067,7 +1372,7 @@ fun UniversityPickerSubPageDialog(
                                                         text = preset.schoolName,
                                                         fontSize = 15.sp,
                                                         fontWeight = FontWeight.Bold,
-                                                        color = MaterialTheme.colorScheme.onSurface
+                                                        color = colorScheme.onSurface
                                                     )
                                                     androidx.compose.animation.AnimatedVisibility(
                                                         visible = isCurrent,
@@ -1076,13 +1381,13 @@ fun UniversityPickerSubPageDialog(
                                                     ) {
                                                         Surface(
                                                             shape = RoundedCornerShape(6.dp),
-                                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                                                            color = colorScheme.primary.copy(alpha = 0.18f)
                                                         ) {
                                                             Text(
                                                                 text = "当前已选",
                                                                 fontSize = 10.sp,
                                                                 fontWeight = FontWeight.Bold,
-                                                                color = MaterialTheme.colorScheme.primary,
+                                                                color = colorScheme.primary,
                                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                             )
                                                         }
@@ -1096,7 +1401,7 @@ fun UniversityPickerSubPageDialog(
                                                 Text(
                                                     text = preset.url,
                                                     fontSize = 11.sp,
-                                                    color = MaterialTheme.colorScheme.primary
+                                                    color = colorScheme.primary
                                                 )
                                             }
                                         }
@@ -1106,18 +1411,36 @@ fun UniversityPickerSubPageDialog(
                                             horizontalArrangement = Arrangement.End,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    onSelectPortal(preset)
-                                                    onDismiss()
-                                                },
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                                modifier = Modifier.height(32.dp)
+                                            // 次级操作降噪为 L1 无硬框轻胶囊（替代 OutlinedButton）
+                                            val selectPillShape = RoundedCornerShape(999.dp)
+                                            ClassTrackSubSurface(
+                                                shape = selectPillShape,
+                                                recessed = true,
+                                                isHighlighted = isCurrent,
+                                                modifier = Modifier
+                                                    .height(32.dp)
+                                                    .pressScaleClickable(
+                                                        pressedScale = 0.95f,
+                                                        clipShape = selectPillShape,
+                                                        onClick = {
+                                                            onSelectPortal(preset)
+                                                            onDismiss()
+                                                        }
+                                                    )
                                             ) {
-                                                Text(
-                                                    text = if (isCurrent) "✓ 已选为主展示" else "选定此高校",
-                                                    fontSize = 11.sp
-                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxHeight()
+                                                        .padding(horizontal = 12.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = if (isCurrent) "✓ 已选为主展示" else "选定此高校",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (isCurrent) colorScheme.primary else colorScheme.onSurface
+                                                    )
+                                                }
                                             }
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Button(
@@ -1126,7 +1449,8 @@ fun UniversityPickerSubPageDialog(
                                                     onDismiss()
                                                     onOpenPortalNow(preset)
                                                 },
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                                shape = RoundedCornerShape(999.dp),
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                                                 modifier = Modifier.height(32.dp)
                                             ) {
                                                 Text("立即导课 →", fontSize = 11.sp, fontWeight = FontWeight.Bold)

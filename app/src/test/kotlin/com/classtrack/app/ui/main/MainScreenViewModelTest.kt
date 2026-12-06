@@ -326,7 +326,7 @@ class MainScreenViewModelTest {
     }
 
     @Test
-    fun uiStyle_enumProperties_andTransitionEvent_areValid() {
+    fun uiStyle_enumProperties_areValid() {
         val classic = com.classtrack.app.data.model.UiStyle.CLASSIC
         val glass = com.classtrack.app.data.model.UiStyle.GLASS
 
@@ -334,15 +334,6 @@ class MainScreenViewModelTest {
         assertEquals("经典质感", classic.displayName)
         assertEquals("glass", glass.id)
         assertEquals("液态玻璃", glass.displayName)
-
-        val event = UiStyleTransitionEvent(
-            fromStyle = classic,
-            toStyle = glass,
-            timestamp = 1000L
-        )
-        assertEquals(classic, event.fromStyle)
-        assertEquals(glass, event.toStyle)
-        assertEquals(1000L, event.timestamp)
     }
 
     @Test

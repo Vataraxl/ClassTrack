@@ -2,10 +2,12 @@ package com.classtrack.app.ui.main
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -15,10 +17,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,7 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,8 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -60,8 +58,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classtrack.app.data.model.AppBannerMessage
 import com.classtrack.app.data.model.BannerMessageType
+import com.classtrack.app.ui.theme.LiquidGlassDefaults
 import com.classtrack.app.ui.theme.LocalClassTrackVisuals
-import com.classtrack.app.ui.theme.liquidGlassSurface
+import com.classtrack.app.ui.theme.SurfaceLevel
+import com.classtrack.app.ui.theme.liquidGlassBlendSurface
+import com.classtrack.app.ui.theme.liquidGlassElevationShadow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -154,11 +155,13 @@ fun ClassTrackFloatingToastHost(
         ) {
             val active = retainedMessage
             if (active != null) {
+                // 显式关闭 SizeTransform 裁剪，防止 L4 外沿双层投影在切换消息时被裁成方框（R8）
                 AnimatedContent(
                     targetState = active,
                     transitionSpec = {
-                        (fadeIn(tween(130)) + scaleIn(initialScale = 0.96f, animationSpec = tween(130))) togetherWith
-                            fadeOut(tween(90))
+                        ((fadeIn(tween(130)) + scaleIn(initialScale = 0.96f, animationSpec = tween(130))) togetherWith
+                            fadeOut(tween(90)))
+                            .using(SizeTransform(clip = false))
                     },
                     label = "FloatingBannerSwap"
                 ) { activeMsg ->
@@ -180,8 +183,15 @@ private fun FloatingToastCapsule(
     onDismiss: () -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
+    // 严格保留关于页独立深浅色不变量：forceDarkModeOverride 非空时强制跟随系统明暗并走经典简洁材质
     val useDark = forceDarkModeOverride ?: visuals.isDark
     val useGlass = if (forceDarkModeOverride != null) false else visuals.isGlass
+    val effectivePalette = if (forceDarkModeOverride != null) {
+        LiquidGlassDefaults.defaultPalette(isDark = useDark)
+    } else {
+        visuals.glassPalette
+    }
     val coroutineScope = rememberCoroutineScope()
 
     val targetAccent = when (message.type) {
@@ -191,7 +201,7 @@ private fun FloatingToastCapsule(
         BannerMessageType.INFO -> if (forceDarkModeOverride != null) {
             if (useDark) Color(0xFF5C98FF) else Color(0xFF3279F9)
         } else {
-            MaterialTheme.colorScheme.primary
+            colorScheme.primary
         }
     }
     val semanticAccent by animateColorAsState(
@@ -199,10 +209,40 @@ private fun FloatingToastCapsule(
         animationSpec = tween(180),
         label = "ToastSemanticAccent"
     )
+    // 保留 State<Float> 引用仅在绘制阶段 Lambda 读取，原位平滑过渡经典与 L4 厚玻璃
+    val glassBlendState = animateFloatAsState(
+        targetValue = if (useGlass) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "ToastGlassBlend"
+    )
+    val classicBgColor by animateColorAsState(
+        targetValue = if (forceDarkModeOverride != null) {
+            if (useDark) Color(0xFF161B28) else Color(0xFFFFFFFF)
+        } else {
+            visuals.modalSurfaceColor(colorScheme)
+        },
+        animationSpec = tween(200),
+        label = "ToastClassicBg"
+    )
+    val classicBorderColor by animateColorAsState(
+        targetValue = if (forceDarkModeOverride != null) {
+            if (useDark) Color(0x28FFFFFF) else Color(0x24212226)
+        } else {
+            semanticAccent.copy(alpha = if (useDark) 0.46f else 0.28f)
+        },
+        animationSpec = tween(200),
+        label = "ToastClassicBorder"
+    )
+    val textColor = if (forceDarkModeOverride != null) {
+        if (useDark) Color(0xFFF3F5FA) else Color(0xFF121317)
+    } else {
+        colorScheme.onSurface
+    }
 
-    val shape = RoundedCornerShape(999.dp)
+    val shape = remember { RoundedCornerShape(999.dp) }
     val dismissInteraction = remember { MutableInteractionSource() }
     val dragOffsetY = remember(message.id) { Animatable(0f) }
+    val classicShadowAlpha = LiquidGlassDefaults.classicShadowAlpha(SurfaceLevel.L4_MODAL, useDark)
 
     val dragGestureModifier = Modifier
         .graphicsLayer {
@@ -239,80 +279,45 @@ private fun FloatingToastCapsule(
             )
         }
 
-    if (useGlass) {
-        val glassBorder = BorderStroke(
-            width = 1.dp,
-            color = semanticAccent.copy(alpha = if (useDark) 0.52f else 0.38f)
-        )
-        // 增强玻璃态背板阻隔度与柔和阴影，避免底部亮色按钮文字透出产生重叠干扰
-        val glassBackdropScrim = if (useDark) {
-            Color(0xFF0E1422).copy(alpha = 0.90f)
-        } else {
-            Color(0xFFFFFFFF).copy(alpha = 0.92f)
-        }
-        Box(
-            modifier = Modifier
-                .widthIn(min = 128.dp, max = 332.dp)
-                .then(dragGestureModifier)
-                .shadow(elevation = if (useDark) 14.dp else 10.dp, shape = shape, clip = false)
-                .clip(shape)
-                .background(glassBackdropScrim)
-                .liquidGlassSurface(
-                    isDark = useDark,
-                    accentColor = semanticAccent,
-                    tintColor = if (useDark) Color(0xFF0E1525) else Color.White,
-                    elevated = true
-                )
-                .border(glassBorder, shape)
-                .clickable(
-                    interactionSource = dismissInteraction,
-                    indication = null,
-                    onClick = onDismiss
-                )
-        ) {
-            CapsuleInnerRow(
-                text = message.text,
-                type = message.type,
-                accentColor = semanticAccent,
-                textColor = if (useDark) Color(0xFFF3F5FA) else Color(0xFF121317)
+    // 单容器 L4_MODAL 架构：外沿挖空双层投影 → clip → 高阻隔冰晶厚玻璃（融合语义折射边，移除死板纯色背板）
+    Box(
+        modifier = Modifier
+            .widthIn(min = 128.dp, max = 332.dp)
+            .then(dragGestureModifier)
+            .liquidGlassElevationShadow(
+                shape = shape,
+                palette = effectivePalette,
+                level = SurfaceLevel.L4_MODAL,
+                glassBlendProvider = { glassBlendState.value },
+                classicShadowAlpha = classicShadowAlpha,
+                shadowTintColor = if (forceDarkModeOverride == null) semanticAccent else Color.Unspecified
             )
-        }
-    } else {
-        val containerColor by animateColorAsState(
-            targetValue = if (useDark) Color(0xFF131826) else Color(0xFFFFFFFF),
-            animationSpec = tween(200),
-            label = "ToastClassicBg"
-        )
-        val borderColor by animateColorAsState(
-            targetValue = if (forceDarkModeOverride != null) {
-                if (useDark) Color(0x28FFFFFF) else Color(0x24212226)
-            } else {
-                semanticAccent.copy(alpha = if (useDark) 0.42f else 0.24f)
-            },
-            animationSpec = tween(200),
-            label = "ToastClassicBorder"
-        )
-        Surface(
-            modifier = Modifier
-                .widthIn(min = 128.dp, max = 332.dp)
-                .then(dragGestureModifier)
-                .clickable(
-                    interactionSource = dismissInteraction,
-                    indication = null,
-                    onClick = onDismiss
-                ),
-            shape = shape,
-            color = containerColor,
-            shadowElevation = if (useDark) 12.dp else 10.dp,
-            border = BorderStroke(0.9.dp, borderColor)
-        ) {
-            CapsuleInnerRow(
-                text = message.text,
-                type = message.type,
+            .clip(shape)
+            .liquidGlassBlendSurface(
+                palette = effectivePalette,
+                level = SurfaceLevel.L4_MODAL,
+                shape = shape,
                 accentColor = semanticAccent,
-                textColor = if (useDark) Color(0xFFF3F5FA) else Color(0xFF121317)
+                classicBackgroundColor = classicBgColor,
+                classicBorderColor = classicBorderColor,
+                classicBorderWidth = 0.9.dp,
+                tintColor = Color.Unspecified,
+                glassBlendProvider = { glassBlendState.value },
+                accentRimOverride = true,
+                classicTopSheen = useDark
             )
-        }
+            .clickable(
+                interactionSource = dismissInteraction,
+                indication = null,
+                onClick = onDismiss
+            )
+    ) {
+        CapsuleInnerRow(
+            text = message.text,
+            type = message.type,
+            accentColor = semanticAccent,
+            textColor = textColor
+        )
     }
 }
 
@@ -349,58 +354,98 @@ private fun SemanticStatusBadge(
     type: BannerMessageType,
     accentColor: Color
 ) {
-    Canvas(modifier = Modifier.size(18.dp)) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val radius = size.minDimension / 2f
+    // 使用 drawWithCache 静态缓存对勾 Path、描边与径向语义光晕画刷，消除逐帧对象分配
+    Box(
+        modifier = Modifier
+            .size(18.dp)
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val cx = w / 2f
+                val cy = h / 2f
+                val center = Offset(cx, cy)
+                val radius = size.minDimension / 2f
+                val haloRadius = radius * 1.45f
 
-        drawCircle(
-            color = accentColor.copy(alpha = 0.16f),
-            radius = radius
-        )
-
-        when (type) {
-            BannerMessageType.SUCCESS -> {
-                val path = Path().apply {
-                    moveTo(size.width * 0.29f, size.height * 0.52f)
-                    lineTo(size.width * 0.44f, size.height * 0.67f)
-                    lineTo(size.width * 0.72f, size.height * 0.35f)
+                val radialGlowBrush = Brush.radialGradient(
+                    0.0f to accentColor.copy(alpha = 0.28f),
+                    0.62f to accentColor.copy(alpha = 0.14f),
+                    1.0f to Color.Transparent,
+                    center = center,
+                    radius = haloRadius.coerceAtLeast(1f)
+                )
+                val strokeWidthPx = 1.9.dp.toPx()
+                val checkPath = if (type == BannerMessageType.SUCCESS) {
+                    Path().apply {
+                        moveTo(w * 0.29f, h * 0.52f)
+                        lineTo(w * 0.44f, h * 0.67f)
+                        lineTo(w * 0.72f, h * 0.35f)
+                    }
+                } else {
+                    null
                 }
-                drawPath(
-                    path = path,
-                    color = accentColor,
-                    style = Stroke(
-                        width = 1.9.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        join = StrokeJoin.Round
+                val checkStroke = Stroke(
+                    width = strokeWidthPx,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+                val infoRingStroke = Stroke(width = 1.4.dp.toPx())
+                val exclamStart = Offset(cx, h * 0.28f)
+                val exclamEnd = Offset(cx, h * 0.56f)
+                val exclamDotCenter = Offset(cx, h * 0.71f)
+                val exclamDotRadius = 1.15.dp.toPx()
+
+                onDrawBehind {
+                    drawCircle(
+                        brush = radialGlowBrush,
+                        radius = haloRadius,
+                        center = center
                     )
-                )
+                    drawCircle(
+                        color = accentColor.copy(alpha = 0.14f),
+                        radius = radius,
+                        center = center
+                    )
+
+                    when (type) {
+                        BannerMessageType.SUCCESS -> {
+                            if (checkPath != null) {
+                                drawPath(
+                                    path = checkPath,
+                                    color = accentColor,
+                                    style = checkStroke
+                                )
+                            }
+                        }
+                        BannerMessageType.WARNING, BannerMessageType.ERROR -> {
+                            drawLine(
+                                color = accentColor,
+                                start = exclamStart,
+                                end = exclamEnd,
+                                strokeWidth = strokeWidthPx,
+                                cap = StrokeCap.Round
+                            )
+                            drawCircle(
+                                color = accentColor,
+                                radius = exclamDotRadius,
+                                center = exclamDotCenter
+                            )
+                        }
+                        BannerMessageType.INFO -> {
+                            drawCircle(
+                                color = accentColor,
+                                radius = radius * 0.62f,
+                                center = center,
+                                style = infoRingStroke
+                            )
+                            drawCircle(
+                                color = accentColor,
+                                radius = radius * 0.24f,
+                                center = center
+                            )
+                        }
+                    }
+                }
             }
-            BannerMessageType.WARNING, BannerMessageType.ERROR -> {
-                drawLine(
-                    color = accentColor,
-                    start = Offset(cx, size.height * 0.28f),
-                    end = Offset(cx, size.height * 0.56f),
-                    strokeWidth = 1.9.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawCircle(
-                    color = accentColor,
-                    radius = 1.15.dp.toPx(),
-                    center = Offset(cx, size.height * 0.71f)
-                )
-            }
-            BannerMessageType.INFO -> {
-                drawCircle(
-                    color = accentColor,
-                    radius = radius * 0.62f,
-                    style = Stroke(width = 1.4.dp.toPx())
-                )
-                drawCircle(
-                    color = accentColor,
-                    radius = radius * 0.24f
-                )
-            }
-        }
-    }
+    )
 }

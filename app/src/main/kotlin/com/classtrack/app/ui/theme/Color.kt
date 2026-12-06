@@ -13,7 +13,7 @@ val ZtmySecondary = Color(0xFFFF477E)     // 真夜珊瑚霓虹粉
 val ZtmyTertiary = Color(0xFF8B5CF6)      // 星轨电音紫
 val ZtmyOnBackground = Color(0xFFF3F5FA)
 val ZtmyOnSurface = Color(0xFFECEFF6)
-val ZtmyMutedText = Color(0xFF8A94AD)
+val ZtmyMutedText = Color(0xFF98A3BC)
 val ZtmyBorder = Color(0xFF232A3E)
 
 val ZtmyTrackPalette = listOf(
@@ -41,11 +41,11 @@ val YoruBackground = Color(0xFFF5F7FA)
 val YoruSurface = Color(0xFFFFFFFF)
 val YoruSurfaceVariant = Color(0xFFEEF2F7)
 val YoruPrimary = Color(0xFF2563EB)       // 藍二乗 (皇家晴空蓝)
-val YoruSecondary = Color(0xFF0D9488)     // 夏草海青
+val YoruSecondary = Color(0xFF0F766E)     // 夏草海青
 val YoruTertiary = Color(0xFFE15B45)      // 春泥棒珊瑚朱红
 val YoruOnBackground = Color(0xFF0F172A)
 val YoruOnSurface = Color(0xFF1E293B)
-val YoruMutedText = Color(0xFF64748B)
+val YoruMutedText = Color(0xFF52627A)
 val YoruBorder = Color(0xFFE2E8F0)
 
 val YoruTrackPalette = listOf(
@@ -72,12 +72,12 @@ val YoruTrackAccentPalette = listOf(
 val KazeBackground = Color(0xFFF9F6F0)
 val KazeSurface = Color(0xFFFFFFFF)
 val KazeSurfaceVariant = Color(0xFFF1ECE1)
-val KazePrimary = Color(0xFFD95338)       // 落日赤陶橘
+val KazePrimary = Color(0xFFC54025)       // 落日赤陶橘
 val KazeSecondary = Color(0xFF2B6E4E)     // 旅路松针绿
 val KazeTertiary = Color(0xFFC88A4B)      // 黑胶暖棕金
 val KazeOnBackground = Color(0xFF1F1A16)
 val KazeOnSurface = Color(0xFF29221D)
-val KazeMutedText = Color(0xFF786E65)
+val KazeMutedText = Color(0xFF635A51)
 val KazeBorder = Color(0xFFE6DFD3)
 
 val KazeTrackPalette = listOf(
@@ -109,7 +109,7 @@ val JaySecondary = Color(0xFF235347)      // 叶惠美古典橄榄绿
 val JayTertiary = Color(0xFF991B1B)       // 范特西天鹅绒绯红
 val JayOnBackground = Color(0xFF211A14)
 val JayOnSurface = Color(0xFF2C221A)
-val JayMutedText = Color(0xFF786B5E)
+val JayMutedText = Color(0xFF64584C)
 val JayBorder = Color(0xFFE6DEC8)
 
 val JayTrackPalette = listOf(
@@ -205,7 +205,7 @@ val AespaSecondary = Color(0xFF22D3EE)    // Supernova 超新星冰青
 val AespaTertiary = Color(0xFFF43F5E)     // Whiplash 霓虹激光红
 val AespaOnBackground = Color(0xFFF4F6FB)
 val AespaOnSurface = Color(0xFFE8ECF7)
-val AespaMutedText = Color(0xFF8C96B2)
+val AespaMutedText = Color(0xFF9AA4C0)
 val AespaBorder = Color(0xFF262D45)
 
 val AespaTrackPalette = listOf(

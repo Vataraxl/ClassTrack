@@ -4,7 +4,11 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint as AndroidPaint
+import android.graphics.Path as AndroidPath
+import android.graphics.RectF
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -82,6 +86,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -90,9 +95,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -108,6 +116,7 @@ import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -629,7 +638,7 @@ private fun AntigravityAboutTopBar(
         animationSpec = tween(220),
         label = "AgTopBarBgAlpha"
     )
-    val dividerAlpha by animateFloatAsState(
+    val dividerAlphaState = animateFloatAsState(
         targetValue = if (isElevated) 1f else 0f,
         animationSpec = tween(220),
         label = "AgTopBarDividerAlpha"
@@ -638,6 +647,11 @@ private fun AntigravityAboutTopBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .agTopBarEdgeShadow(
+                isDark = palette.isDark,
+                alphaProvider = { dividerAlphaState.value },
+                fadeHeight = 6.dp
+            )
             .background(palette.topBarBg.copy(alpha = bgAlpha))
     ) {
         Row(
@@ -699,7 +713,7 @@ private fun AntigravityAboutTopBar(
         }
         HorizontalDivider(
             thickness = 0.6.dp,
-            color = palette.outline.copy(alpha = palette.outline.alpha * dividerAlpha)
+            color = palette.outline.copy(alpha = palette.outline.alpha * dividerAlphaState.value)
         )
     }
 }
@@ -1084,7 +1098,7 @@ private fun AntigravityStatBentoCell(
         modifier = modifier,
         shape = RoundedCornerShape(20.dp),
         color = palette.surfaceContainer,
-        border = BorderStroke(0.7.dp, palette.outline)
+        border = BorderStroke(0.5.dp, palette.outlineSubtle)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 15.dp, vertical = 14.dp),
@@ -1186,10 +1200,20 @@ private fun InteractiveDotMorphChamber(
     }
 
     val chamberShape = RoundedCornerShape(24.dp)
+    val morphShadowColorState = rememberUpdatedState(
+        Color.Black.copy(alpha = if (palette.isDark) 0.30f else 0.06f)
+    )
+    val morphTopGlowColor = palette.accentBlue.copy(alpha = if (palette.isDark) 0.11f else 0.055f)
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
+            .agSoftElevationShadow(
+                cornerRadius = 24.dp,
+                ambientRadius = if (palette.isDark) 9.dp else 7.dp,
+                ambientOffsetY = if (palette.isDark) 4.dp else 3.dp,
+                ambientColorProvider = { morphShadowColorState.value }
+            )
             .pressScaleClickable(
                 pressedScale = 0.985f,
                 clipShape = chamberShape,
@@ -1206,6 +1230,17 @@ private fun InteractiveDotMorphChamber(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(210.dp)
+                .drawWithCache {
+                    val w = size.width
+                    val topAuroraBrush = Brush.radialGradient(
+                        colors = listOf(morphTopGlowColor, Color.Transparent),
+                        center = Offset(w * 0.5f, 0f),
+                        radius = (w * 0.72f).coerceAtLeast(24f)
+                    )
+                    onDrawBehind {
+                        drawRect(brush = topAuroraBrush)
+                    }
+                }
                 .padding(16.dp)
         ) {
             Canvas(
@@ -1380,10 +1415,33 @@ private fun AntigravityDarkUpdateChamber(
     }
 
     val chamberShape = RoundedCornerShape(28.dp)
+    val otaAmbientColorState = rememberUpdatedState(
+        if (palette.isDark) {
+            Color.Black.copy(alpha = 0.42f)
+        } else {
+            palette.accentBlue.copy(alpha = 0.22f)
+        }
+    )
+    val otaKeyColorState = rememberUpdatedState(
+        if (palette.isDark) {
+            palette.accentBlue.copy(alpha = 0.12f)
+        } else {
+            Color.Black.copy(alpha = 0.14f)
+        }
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
+            .agSoftElevationShadow(
+                cornerRadius = 28.dp,
+                ambientRadius = 14.dp,
+                ambientOffsetY = 6.dp,
+                ambientColorProvider = { otaAmbientColorState.value },
+                keyRadius = 6.dp,
+                keyOffsetY = 2.5.dp,
+                keyColorProvider = { otaKeyColorState.value }
+            )
             .clip(chamberShape)
             .background(palette.darkChamberBg)
             .then(
@@ -1942,10 +2000,10 @@ private fun AntigravityLinksAndLicenseCard(
                 enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 500f)) + fadeIn(tween(150)),
                 exit = shrinkVertically(tween(140)) + fadeOut(tween(110))
             ) {
+                // 使用无硬框 palette.surfacePill 微凹槽承载协议说明，修复浅色模式下纯白反凸
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = palette.surface,
-                    border = BorderStroke(0.6.dp, palette.outline)
+                    color = palette.surfacePill
                 ) {
                     Text(
                         text = "MIT License — 课轨 ClassTrack 完全开源且纯本地运行。除非你主动点击检查更新或使用内置教务浏览器登录本校教务，否则应用不会发起任何后台网络请求。",
@@ -2205,6 +2263,123 @@ private fun ClassTrackPromoFooter(
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * 关于页悬浮顶栏底部向下柔和渐变影（完全独立于应用主题与液态玻璃，仅跟随 AgPalette 明暗）：
+ * 顶栏抬升时在底缘向下绘制 fadeHeight 的线性柔和阴影带，零模糊开销、零额外布局占位。
+ */
+private fun Modifier.agTopBarEdgeShadow(
+    isDark: Boolean,
+    alphaProvider: () -> Float,
+    fadeHeight: Dp = 6.dp
+): Modifier = this.drawWithCache {
+    val w = size.width
+    val h = size.height
+    val fadePx = fadeHeight.toPx().coerceAtLeast(1f)
+    val peakAlpha = if (isDark) 0.30f else 0.06f
+    val midAlpha = peakAlpha * 0.36f
+    val shadowBrush = Brush.verticalGradient(
+        0.0f to Color.Black.copy(alpha = peakAlpha),
+        0.45f to Color.Black.copy(alpha = midAlpha),
+        1.0f to Color.Transparent,
+        startY = h,
+        endY = h + fadePx
+    )
+
+    onDrawBehind {
+        if (w <= 0f) return@onDrawBehind
+        val alpha = alphaProvider().coerceIn(0f, 1f)
+        if (alpha <= 0.005f) return@onDrawBehind
+        drawRect(
+            brush = shadowBrush,
+            topLeft = Offset(0f, h),
+            size = Size(w, fadePx),
+            alpha = alpha
+        )
+    }
+}
+
+/**
+ * 关于页交互窗与深空 OTA 舱的外沿挖空柔和投影（完全独立于应用液态玻璃模块）：
+ * 采用 drawWithCache 缓存内轮廓 Path 与硬件加速 BlurMaskFilter Paint，绘制期调用 API 26 原生
+ * nativeCanvas.clipOutPath 挖空内部，彻底避免动态容器上使用 Modifier.shadow / Modifier.dropShadow
+ * 导致的软件 Bitmap 缓存泄漏与阴影透脏。
+ */
+private fun Modifier.agSoftElevationShadow(
+    cornerRadius: Dp,
+    ambientRadius: Dp,
+    ambientOffsetY: Dp,
+    ambientColorProvider: () -> Color,
+    keyRadius: Dp = 0.dp,
+    keyOffsetY: Dp = 0.dp,
+    keyColorProvider: (() -> Color)? = null
+): Modifier = this.drawWithCache {
+    val w = size.width
+    val h = size.height
+    val maxCornerPx = (min(w, h) * 0.5f).coerceAtLeast(0f)
+    val cornerPx = cornerRadius.toPx().coerceIn(0f, maxCornerPx)
+    val maxBlurCapPx = if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.O_MR1) {
+        16.dp.toPx()
+    } else {
+        Float.MAX_VALUE
+    }
+
+    val innerRect = RectF(0f, 0f, w, h)
+    val innerPath = AndroidPath().apply {
+        addRoundRect(innerRect, cornerPx, cornerPx, AndroidPath.Direction.CW)
+    }
+
+    val ambBlurPx = (ambientRadius.toPx() * 0.72f).coerceIn(1f, maxBlurCapPx)
+    val ambOffsetYPx = ambientOffsetY.toPx()
+    val ambPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        style = AndroidPaint.Style.FILL
+        maskFilter = BlurMaskFilter(ambBlurPx, BlurMaskFilter.Blur.NORMAL)
+    }
+
+    val hasKey = keyColorProvider != null && keyRadius > 0.dp
+    val keyOffsetYPx = if (hasKey) keyOffsetY.toPx() else 0f
+    val keyPaint = if (hasKey) {
+        val keyBlurPx = (keyRadius.toPx() * 0.70f).coerceIn(1f, maxBlurCapPx)
+        AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+            style = AndroidPaint.Style.FILL
+            maskFilter = BlurMaskFilter(keyBlurPx, BlurMaskFilter.Blur.NORMAL)
+        }
+    } else {
+        null
+    }
+
+    onDrawBehind {
+        if (w <= 0f || h <= 0f) return@onDrawBehind
+        val ambColor = ambientColorProvider()
+        val keyColor = keyColorProvider?.invoke() ?: Color.Transparent
+        if (ambColor.alpha <= 0.002f && keyColor.alpha <= 0.002f) return@onDrawBehind
+
+        drawIntoCanvas { canvas ->
+            val nc = canvas.nativeCanvas
+            val outerSave = nc.save()
+            // 精确挖空容器内部，仅在外沿渲染克制柔和投影与氛围晕影
+            nc.clipOutPath(innerPath)
+
+            if (ambColor.alpha > 0.002f) {
+                ambPaint.color = ambColor.toArgb()
+                val ambSave = nc.save()
+                nc.translate(0f, ambOffsetYPx)
+                nc.drawRoundRect(innerRect, cornerPx, cornerPx, ambPaint)
+                nc.restoreToCount(ambSave)
+            }
+
+            if (keyPaint != null && keyColor.alpha > 0.002f) {
+                keyPaint.color = keyColor.toArgb()
+                val keySave = nc.save()
+                nc.translate(0f, keyOffsetYPx)
+                nc.drawRoundRect(innerRect, cornerPx, cornerPx, keyPaint)
+                nc.restoreToCount(keySave)
+            }
+
+            nc.restoreToCount(outerSave)
         }
     }
 }

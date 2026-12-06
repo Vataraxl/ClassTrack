@@ -45,13 +45,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,9 +64,17 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -78,9 +88,15 @@ import com.classtrack.app.data.model.TimeSlot
 import com.classtrack.app.data.model.TrackPlayState
 import com.classtrack.app.data.model.WeekParity
 import com.classtrack.app.ui.theme.ClassTrackCard
+import com.classtrack.app.ui.theme.ClassTrackFloatingSurface
 import com.classtrack.app.ui.theme.ClassTrackSubSurface
+import com.classtrack.app.ui.theme.LiquidGlassDefaults
 import com.classtrack.app.ui.theme.LocalClassTrackVisuals
+import com.classtrack.app.ui.theme.LocalIsTabActive
 import com.classtrack.app.ui.theme.PulsingStatusDot
+import com.classtrack.app.ui.theme.SurfaceLevel
+import com.classtrack.app.ui.theme.liquidGlassBlendSurface
+import com.classtrack.app.ui.theme.liquidGlassElevationShadow
 import com.classtrack.app.ui.theme.pressScaleClickable
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -92,6 +108,9 @@ import kotlinx.coroutines.launch
 
 private val DayShortLabels = listOf("一", "二", "三", "四", "五", "六", "日")
 private val DayFullLabels = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+private val TimelineTimeColumnWidth = 50.dp
+private val TimelineNodeColumnWidth = 20.dp
+private val TimelineConnectorOverlap = 5.5.dp
 
 /**
  * 日视图单节/连堂课程展示条目（包含真实起止时刻、状态与前序空闲时长）
@@ -339,18 +358,20 @@ fun DayScheduleSection(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // 1. 非本周轻量横幅提示
+        // 1. 非本周轻量悬浮横幅提示（L3_SUBTLE_FLOAT，与周视图保持一致）
         AnimatedVisibility(
             visible = !isCurrentWeek,
             enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 500f)) + fadeIn(tween(150)),
             exit = shrinkVertically(tween(140)) + fadeOut(tween(110))
         ) {
-            Surface(
+            ClassTrackFloatingSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                level = SurfaceLevel.L3_SUBTLE_FLOAT,
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.10f)
+                tintColor = MaterialTheme.colorScheme.secondary,
+                accentRimOverride = true
             ) {
                 Row(
                     modifier = Modifier
@@ -468,124 +489,198 @@ private fun DayWeekStripBar(
     onReturnToToday: () -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val primaryColor = MaterialTheme.colorScheme.primary
     val selectedIdx = (selectedDayOfWeek - 1).coerceIn(0, 6)
-    val animatedSelectedIdx by animateFloatAsState(
+    val animatedSelectedIdxState = animateFloatAsState(
         targetValue = selectedIdx.toFloat(),
         animationSpec = spring(dampingRatio = 0.82f, stiffness = 540f),
         label = "DayStripSlidingThumb"
     )
+    val glassBlendState = animateFloatAsState(
+        targetValue = if (visuals.isGlass) 1f else 0f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "DayStripGlassBlend"
+    )
+    val trackShape = remember { RoundedCornerShape(16.dp) }
+    val thumbShape = remember { RoundedCornerShape(12.dp) }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val slotWidth = maxWidth / 7f
-
-            // 物理跟随滑动的日期选中主色滑块
-            Box(
+        // L1 无硬框微凹滑轨 + L3 带顶部细高光与轻柔外沿微影的物理跟随滑块
+        ClassTrackSubSurface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = trackShape,
+            recessed = true
+        ) {
+            BoxWithConstraints(
                 modifier = Modifier
-                    .offset {
-                        IntOffset(
-                            x = (slotWidth.toPx() * animatedSelectedIdx).roundToInt(),
-                            y = 0
-                        )
-                    }
-                    .width(slotWidth)
-                    .height(54.dp)
-                    .padding(horizontal = 2.5.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primary)
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxWidth()
+                    .padding(4.dp)
             ) {
-                for (idx in 0 until 7) {
-                    val dayNum = idx + 1
-                    val date = weekMondayDate.plusDays(idx.toLong())
-                    val isToday = isCurrentWeek && dayNum == todayDayOfWeek
-                    val isSelected = dayNum == selectedDayOfWeek
-                    val count = dayHasCourseMap[dayNum] ?: 0
+                val slotWidth = maxWidth / 7f
 
-                    val todayHintBg by animateColorAsState(
-                        targetValue = if (isToday && !isSelected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-                        } else {
-                            Color.Transparent
-                        },
-                        animationSpec = tween(180),
-                        label = "DayStripTodayHint_$dayNum"
-                    )
-                    val labelColor by animateColorAsState(
-                        targetValue = when {
-                            isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f)
-                            isToday -> MaterialTheme.colorScheme.primary
-                            else -> visuals.mutedTextColor
-                        },
-                        animationSpec = tween(160),
-                        label = "DayStripLabel_$dayNum"
-                    )
-                    val dateColor by animateColorAsState(
-                        targetValue = when {
-                            isSelected -> MaterialTheme.colorScheme.onPrimary
-                            isToday -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.onSurface
-                        },
-                        animationSpec = tween(160),
-                        label = "DayStripDate_$dayNum"
-                    )
-                    val dotColor by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.95f)
-                        } else {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
-                        },
-                        animationSpec = tween(160),
-                        label = "DayStripDot_$dayNum"
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(54.dp)
-                            .padding(horizontal = 2.5.dp)
-                            .pressScaleClickable(
-                                pressedScale = 0.92f,
-                                clipShape = RoundedCornerShape(12.dp),
-                                showRipple = false
-                            ) { onSelectDay(dayNum) }
-                            .background(todayHintBg)
-                            .padding(vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = DayShortLabels[idx],
-                            fontSize = 10.5.sp,
-                            fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
-                            color = labelColor
+                // 物理跟随滑动的日期选中 L3 Thumb（严格采用外沿挖空投影，严禁 Modifier.shadow）
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = (slotWidth.toPx() * animatedSelectedIdxState.value).roundToInt(),
+                                y = 0
+                            )
+                        }
+                        .width(slotWidth)
+                        .height(52.dp)
+                        .padding(horizontal = 1.5.dp)
+                        .liquidGlassElevationShadow(
+                            shape = thumbShape,
+                            palette = visuals.glassPalette,
+                            level = SurfaceLevel.L3_SUBTLE_FLOAT,
+                            glassBlendProvider = { glassBlendState.value },
+                            classicShadowAlpha = if (visuals.isDark) 0.18f else 0.06f,
+                            shadowTintColor = primaryColor
                         )
-                        Text(
-                            text = "%02d".format(date.dayOfMonth),
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = dateColor
-                        )
-                        Box(
-                            modifier = Modifier.height(5.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (count > 0) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(4.5.dp)
-                                        .clip(CircleShape)
-                                        .background(dotColor)
+                        .clip(thumbShape)
+                        .drawWithCache {
+                            val w = size.width
+                            val h = size.height
+                            val cornerPx = 12.dp.toPx()
+                            val rimWidthPx = 0.65.dp.toPx()
+                            val halfRim = rimWidthPx * 0.5f
+                            val topSheenBrush = Brush.verticalGradient(
+                                colors = listOf(
+                                    visuals.glassPalette.specularHighlightTint.copy(
+                                        alpha = if (visuals.isDark) 0.24f else 0.34f
+                                    ),
+                                    Color.Transparent
+                                ),
+                                startY = 0f,
+                                endY = (h * 0.48f).coerceAtLeast(1f)
+                            )
+                            val topRimBrush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.36f),
+                                    Color.White.copy(alpha = 0.05f)
+                                ),
+                                startY = 0f,
+                                endY = h.coerceAtLeast(1f)
+                            )
+                            val rimStroke = Stroke(width = rimWidthPx)
+                            val insetRadius = CornerRadius((cornerPx - halfRim).coerceAtLeast(0f))
+                            val insetSize = Size(
+                                (w - rimWidthPx).coerceAtLeast(0f),
+                                (h - rimWidthPx).coerceAtLeast(0f)
+                            )
+                            onDrawBehind {
+                                val blend = glassBlendState.value.coerceIn(0f, 1f)
+                                drawRect(color = primaryColor)
+                                drawRect(
+                                    brush = topSheenBrush,
+                                    size = Size(w, h * 0.48f),
+                                    alpha = 0.48f + 0.52f * blend
                                 )
+                                drawRoundRect(
+                                    brush = topRimBrush,
+                                    topLeft = Offset(halfRim, halfRim),
+                                    size = insetSize,
+                                    cornerRadius = insetRadius,
+                                    alpha = 0.66f + 0.34f * blend,
+                                    style = rimStroke
+                                )
+                            }
+                        }
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    for (idx in 0 until 7) {
+                        val dayNum = idx + 1
+                        val date = weekMondayDate.plusDays(idx.toLong())
+                        val isToday = isCurrentWeek && dayNum == todayDayOfWeek
+                        val isSelected = dayNum == selectedDayOfWeek
+                        val count = dayHasCourseMap[dayNum] ?: 0
+
+                        val todayHintBg by animateColorAsState(
+                            targetValue = if (isToday && !isSelected) {
+                                primaryColor.copy(alpha = if (visuals.isDark) 0.16f else 0.12f)
+                            } else {
+                                Color.Transparent
+                            },
+                            animationSpec = tween(180),
+                            label = "DayStripTodayHint_$dayNum"
+                        )
+                        val labelColor by animateColorAsState(
+                            targetValue = when {
+                                isSelected -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f)
+                                isToday -> primaryColor
+                                else -> visuals.mutedTextColor
+                            },
+                            animationSpec = tween(160),
+                            label = "DayStripLabel_$dayNum"
+                        )
+                        val dateColor by animateColorAsState(
+                            targetValue = when {
+                                isSelected -> MaterialTheme.colorScheme.onPrimary
+                                isToday -> primaryColor
+                                else -> MaterialTheme.colorScheme.onSurface
+                            },
+                            animationSpec = tween(160),
+                            label = "DayStripDate_$dayNum"
+                        )
+                        val dotColor by animateColorAsState(
+                            targetValue = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.95f)
+                            } else {
+                                primaryColor.copy(alpha = 0.72f)
+                            },
+                            animationSpec = tween(160),
+                            label = "DayStripDot_$dayNum"
+                        )
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp)
+                                .padding(horizontal = 1.5.dp)
+                                .pressScaleClickable(
+                                    pressedScale = 0.92f,
+                                    clipShape = thumbShape,
+                                    showRipple = false
+                                ) { onSelectDay(dayNum) }
+                                .background(todayHintBg)
+                                .padding(vertical = 5.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = DayShortLabels[idx],
+                                fontSize = 10.5.sp,
+                                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
+                                color = labelColor
+                            )
+                            Text(
+                                text = "%02d".format(date.dayOfMonth),
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = dateColor
+                            )
+                            Box(
+                                modifier = Modifier.height(5.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (count > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(4.5.dp)
+                                            .clip(CircleShape)
+                                            .background(dotColor)
+                                    )
+                                }
                             }
                         }
                     }
@@ -598,7 +693,7 @@ private fun DayWeekStripBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -622,21 +717,26 @@ private fun DayWeekStripBar(
                 ),
                 exit = fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.86f)
             ) {
-                Surface(
+                val pillShape = remember { RoundedCornerShape(999.dp) }
+                // 「回今天」升级为 L3_SUBTLE_FLOAT 轻量悬浮胶囊（clipShape=null 避免裁切外沿浮影）
+                ClassTrackFloatingSurface(
                     modifier = Modifier.pressScaleClickable(
                         pressedScale = 0.92f,
-                        clipShape = RoundedCornerShape(999.dp),
+                        clipShape = null,
+                        showRipple = false,
                         onClick = onReturnToToday
                     ),
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+                    level = SurfaceLevel.L3_SUBTLE_FLOAT,
+                    shape = pillShape,
+                    tintColor = primaryColor,
+                    accentRimOverride = true
                 ) {
                     Text(
                         text = "回今天",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        color = primaryColor,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.5.dp)
                     )
                 }
             }
@@ -662,13 +762,18 @@ private fun DayTimelinePage(
         label = "DayPageEmptyCrossfade"
     ) { isEmpty ->
         if (isEmpty) {
+            // 空课态降阶为无硬框 L1_RECESSED 宁静凹槽，保持呼吸感
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(24.dp),
                 contentAlignment = Alignment.Center
             ) {
-                ClassTrackCard(modifier = Modifier.fillMaxWidth()) {
+                ClassTrackSubSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(visuals.cardCornerRadius),
+                    recessed = true
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -704,7 +809,7 @@ private fun DayTimelinePage(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (isToday) {
@@ -779,158 +884,251 @@ private fun TodayStatusFocusCard(
     modifier: Modifier = Modifier
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val isTabActive = LocalIsTabActive.current
     val targetEntry = activeEntry ?: nextEntry
-    val focusModeKey = when {
-        activeEntry != null -> "ACTIVE_${activeEntry.course.id}"
-        nextEntry != null -> "NEXT_${nextEntry.course.id}"
-        else -> "DONE"
+
+    // 今日全部结束：自动降阶为无硬框 L1_RECESSED 宁静凹槽，让夜晚页面恢复呼吸感
+    if (targetEntry == null) {
+        ClassTrackSubSurface(
+            modifier = modifier
+                .fillMaxWidth()
+                .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 480f)),
+            shape = RoundedCornerShape(visuals.cardCornerRadius),
+            recessed = true
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(visuals.mutedTextColor.copy(alpha = 0.45f))
+                    )
+                    Text(
+                        text = "今日课程已全部结束",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
+                    )
+                }
+                Text(
+                    text = "COMPLETED",
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = visuals.mutedTextColor
+                )
+            }
+        }
+        return
+    }
+
+    // 进行中 / 下一节：升阶为 L2_HERO 绝对视觉焦点卡（主色/次色柔光漫射 + 双层外沿投影）
+    val focusAccent = if (activeEntry != null) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.secondary
+    }
+    val focusModeKey = if (activeEntry != null) {
+        "ACTIVE_${activeEntry.course.id}"
+    } else {
+        "NEXT_${targetEntry.course.id}"
     }
 
     ClassTrackCard(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 480f))
-            .let { mod ->
-                if (targetEntry != null) {
-                    mod.pressScaleClickable(pressedScale = 0.975f) { onClickEntry(targetEntry) }
-                } else {
-                    mod
-                }
-            }
+            .pressScaleClickable(
+                pressedScale = 0.975f,
+                clipShape = null,
+                showRipple = false
+            ) { onClickEntry(targetEntry) },
+        level = SurfaceLevel.L2_HERO,
+        tintColor = focusAccent
     ) {
         AnimatedContent(
             targetState = focusModeKey,
             transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
             label = "TodayFocusStateSwitch"
-        ) {
+        ) { _ ->
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                when {
-                    activeEntry != null -> {
-                        val animatedProgress by animateFloatAsState(
-                            targetValue = activeEntry.progressFraction.coerceIn(0f, 1f),
-                            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
-                            label = "ActiveCourseProgress"
-                        )
+                if (activeEntry != null) {
+                    val primaryColor = MaterialTheme.colorScheme.primary
+                    val animatedProgressState = animateFloatAsState(
+                        targetValue = activeEntry.progressFraction.coerceIn(0f, 1f),
+                        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                        label = "ActiveCourseProgress"
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                PulsingStatusDot(
-                                    color = MaterialTheme.colorScheme.primary,
-                                    active = true,
-                                    dotSize = 6.5.dp
-                                )
-                                Text(
-                                    text = "正在上课",
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                            PulsingStatusDot(
+                                color = primaryColor,
+                                active = isTabActive,
+                                dotSize = 6.5.dp
+                            )
                             Text(
-                                text = "距下课 ${activeEntry.minutesUntilStartOrEnd} 分钟",
+                                text = "正在上课",
                                 fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = visuals.mutedTextColor
+                                fontWeight = FontWeight.Bold,
+                                color = primaryColor
                             )
                         }
-
-                        Text(
-                            text = activeEntry.course.name,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        Text(
-                            text = "${activeEntry.startTime}–${activeEntry.endTime} · ${activeEntry.course.room.ifBlank { "地点待定" }}",
-                            fontSize = 12.sp,
-                            color = visuals.mutedTextColor
-                        )
-
-                        LinearProgressIndicator(
-                            progress = { animatedProgress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(RoundedCornerShape(999.dp)),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = primaryColor.copy(alpha = if (visuals.isDark) 0.18f else 0.13f)
+                        ) {
+                            Text(
+                                text = "距下课 ${activeEntry.minutesUntilStartOrEnd} 分钟",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                color = primaryColor,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp)
+                            )
+                        }
                     }
 
-                    nextEntry != null -> {
-                        val waitText = if (nextEntry.minutesUntilStartOrEnd >= 60) {
-                            val h = nextEntry.minutesUntilStartOrEnd / 60
-                            val m = nextEntry.minutesUntilStartOrEnd % 60
-                            if (m > 0) "${h} 小时 ${m} 分钟后上课" else "${h} 小时后上课"
-                        } else {
-                            "${nextEntry.minutesUntilStartOrEnd} 分钟后上课"
-                        }
+                    Text(
+                        text = activeEntry.course.name,
+                        fontSize = 16.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Text(
+                        text = "${activeEntry.startTime}–${activeEntry.endTime} · ${activeEntry.course.room.ifBlank { "地点待定" }}",
+                        fontSize = 12.sp,
+                        color = visuals.mutedTextColor
+                    )
+
+                    // 6.dp 圆角音轨进度条 + 末端柔和微光圆点（drawWithCache 缓存常量，零逐帧分配）
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .drawWithCache {
+                                val w = size.width
+                                val h = size.height
+                                val trackH = 6.dp.toPx()
+                                val trackTop = (h - trackH) * 0.5f
+                                val trackRadius = CornerRadius(trackH * 0.5f, trackH * 0.5f)
+                                val trackBgColor = primaryColor.copy(alpha = if (visuals.isDark) 0.20f else 0.15f)
+                                val progressBrush = Brush.horizontalGradient(
+                                    colors = listOf(primaryColor.copy(alpha = 0.84f), primaryColor),
+                                    startX = 0f,
+                                    endX = w.coerceAtLeast(1f)
+                                )
+                                val haloColor = primaryColor.copy(alpha = if (visuals.isDark) 0.42f else 0.28f)
+                                val haloRadius = 5.dp.toPx()
+                                val coreRadius = 2.2.dp.toPx()
+                                onDrawBehind {
+                                    drawRoundRect(
+                                        color = trackBgColor,
+                                        topLeft = Offset(0f, trackTop),
+                                        size = Size(w, trackH),
+                                        cornerRadius = trackRadius
+                                    )
+                                    val progress = animatedProgressState.value.coerceIn(0f, 1f)
+                                    if (progress > 0.005f && w > trackH) {
+                                        val fillW = (w * progress).coerceIn(trackH, w)
+                                        drawRoundRect(
+                                            brush = progressBrush,
+                                            topLeft = Offset(0f, trackTop),
+                                            size = Size(fillW, trackH),
+                                            cornerRadius = trackRadius
+                                        )
+                                        val dotX = (fillW - trackH * 0.5f).coerceIn(trackH * 0.5f, w - trackH * 0.5f)
+                                        val dotCenter = Offset(dotX, h * 0.5f)
+                                        drawCircle(color = haloColor, radius = haloRadius, center = dotCenter)
+                                        drawCircle(
+                                            color = Color.White.copy(alpha = 0.90f),
+                                            radius = coreRadius,
+                                            center = dotCenter
+                                        )
+                                    }
+                                }
+                            }
+                    )
+                } else if (nextEntry != null) {
+                    val secondaryColor = MaterialTheme.colorScheme.secondary
+                    val waitText = if (nextEntry.minutesUntilStartOrEnd >= 60) {
+                        val h = nextEntry.minutesUntilStartOrEnd / 60
+                        val m = nextEntry.minutesUntilStartOrEnd % 60
+                        if (m > 0) "${h} 小时 ${m} 分钟后上课" else "${h} 小时后上课"
+                    } else {
+                        "${nextEntry.minutesUntilStartOrEnd} 分钟后上课"
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(secondaryColor)
+                            )
                             Text(
                                 text = "下一节课",
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.secondary
-                            )
-                            Text(
-                                text = waitText,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.secondary
+                                color = secondaryColor
                             )
                         }
-                        Text(
-                            text = nextEntry.course.name,
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${nextEntry.startTime}–${nextEntry.endTime} · ${nextEntry.course.room.ifBlank { "地点待定" }}",
-                            fontSize = 12.sp,
-                            color = visuals.mutedTextColor
-                        )
-                    }
-
-                    else -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = secondaryColor.copy(alpha = if (visuals.isDark) 0.18f else 0.12f)
                         ) {
                             Text(
-                                text = "今日课程已全部结束",
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "COMPLETED",
-                                fontSize = 10.sp,
+                                text = waitText,
+                                fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Bold,
-                                color = visuals.mutedTextColor
+                                color = secondaryColor,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp)
                             )
                         }
                     }
+                    Text(
+                        text = nextEntry.course.name,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${nextEntry.startTime}–${nextEntry.endTime} · ${nextEntry.course.room.ifBlank { "地点待定" }}",
+                        fontSize = 12.sp,
+                        color = visuals.mutedTextColor
+                    )
                 }
             }
         }
@@ -940,12 +1138,34 @@ private fun TodayStatusFocusCard(
 @Composable
 private fun GapDividerRow(gapMinutes: Int) {
     val visuals = LocalClassTrackVisuals.current
-    val lineColor = visuals.mutedTextColor.copy(alpha = 0.28f)
+    val verticalDashColor = visuals.cardBorderColor.copy(alpha = if (visuals.isDark) 0.44f else 0.48f)
+    val horizontalDashColor = visuals.mutedTextColor.copy(alpha = if (visuals.isDark) 0.28f else 0.24f)
 
+    // 在 x = 60.dp（时间列 50.dp + 圆点列中心 10.dp）绘制无缝衔接上下课程的纵向虚线，消除空档断线
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 66.dp, end = 6.dp),
+            .drawBehind {
+                val trackCenterX = TimelineTimeColumnWidth.roundToPx().toFloat() +
+                    TimelineNodeColumnWidth.roundToPx() / 2f
+                val overlapPx = TimelineConnectorOverlap.toPx()
+                val dashPx = 3.5.dp.toPx()
+                val gapPx = 3.5.dp.toPx()
+                drawLine(
+                    color = verticalDashColor,
+                    start = Offset(trackCenterX, -overlapPx),
+                    end = Offset(trackCenterX, size.height + overlapPx),
+                    strokeWidth = 1.3.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashPx, gapPx))
+                )
+                drawCircle(
+                    color = visuals.mutedTextColor.copy(alpha = 0.42f),
+                    radius = 2.dp.toPx(),
+                    center = Offset(trackCenterX, size.height / 2f)
+                )
+            }
+            .padding(start = TimelineTimeColumnWidth + TimelineNodeColumnWidth, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -955,29 +1175,37 @@ private fun GapDividerRow(gapMinutes: Int) {
                 .height(1.dp)
         ) {
             drawLine(
-                color = lineColor,
+                color = horizontalDashColor,
                 start = Offset(0f, 0f),
                 end = Offset(size.width, 0f),
-                strokeWidth = 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))
+                strokeWidth = 0.8.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
             )
         }
-        Text(
-            text = DayScheduleHelper.formatGapDuration(gapMinutes),
-            fontSize = 10.5.sp,
-            color = visuals.mutedTextColor.copy(alpha = 0.78f)
-        )
+        // 课间空档文字放入极轻无硬框 L1 胶囊，视觉更通透克制
+        ClassTrackSubSurface(
+            shape = RoundedCornerShape(999.dp),
+            recessed = true
+        ) {
+            Text(
+                text = DayScheduleHelper.formatGapDuration(gapMinutes),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = visuals.mutedTextColor.copy(alpha = 0.86f),
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.5.dp)
+            )
+        }
         Canvas(
             modifier = Modifier
                 .weight(1f)
                 .height(1.dp)
         ) {
             drawLine(
-                color = lineColor,
+                color = horizontalDashColor,
                 start = Offset(0f, 0f),
                 end = Offset(size.width, 0f),
-                strokeWidth = 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f))
+                strokeWidth = 0.8.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
             )
         }
     }
@@ -992,14 +1220,16 @@ private fun DayTimelineRow(
     onClick: () -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
+    val isTabActive = LocalIsTabActive.current
     val accent = visuals.trackAccent(entry.course.trackColorIndex)
     val bgTint = visuals.trackBackground(entry.course.trackColorIndex)
     val isLive = entry.playState == TrackPlayState.NOW_PLAYING
     val isDone = isToday && entry.playState == TrackPlayState.COMPLETED
 
-    val nodeColor by animateColorAsState(
+    val nodeColorState = animateColorAsState(
         targetValue = when {
-            isLive -> MaterialTheme.colorScheme.primary
+            isLive -> colorScheme.primary
             isDone -> visuals.mutedTextColor.copy(alpha = 0.45f)
             else -> accent
         },
@@ -1011,9 +1241,10 @@ private fun DayTimelineRow(
         animationSpec = tween(220),
         label = "TimelineDoneAlpha"
     )
-    val liveHaloPhase = if (isLive) {
+    // 保留 State<Float>? 引用仅在 Canvas 绘制阶段读取，避免进行中行触发 120Hz 全行重组
+    val liveHaloPhaseState: State<Float>? = if (isLive && isTabActive) {
         val infinite = rememberInfiniteTransition(label = "LiveNodeHalo")
-        val value by infinite.animateFloat(
+        infinite.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -1022,18 +1253,56 @@ private fun DayTimelineRow(
             ),
             label = "LiveNodeHaloPhase"
         )
-        value
     } else {
-        0f
+        null
     }
 
+    val trackLineColor = visuals.cardBorderColor.copy(
+        alpha = when {
+            isDone -> if (visuals.isDark) 0.32f else 0.36f
+            else -> if (visuals.isDark) 0.48f else 0.52f
+        }
+    )
+
+    // 严禁 IntrinsicSize.Min（R7）：在最外层 Row.drawBehind 中于中心轨道位置绘制连续竖线，
+    // 上下延伸覆盖 spacedBy(10.dp) 彻底消除断线，并与中间圆点列像素级对齐。
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .drawBehind {
+                val trackCenterX = TimelineTimeColumnWidth.roundToPx().toFloat() +
+                    TimelineNodeColumnWidth.roundToPx() / 2f
+                val centerY = size.height / 2f
+                val dotGapPx = 6.dp.toPx()
+                val overlapPx = TimelineConnectorOverlap.toPx()
+                val strokePx = 1.4.dp.toPx()
+
+                if (!isFirst) {
+                    val topEndY = (centerY - dotGapPx).coerceAtLeast(-overlapPx)
+                    drawLine(
+                        color = trackLineColor,
+                        start = Offset(trackCenterX, -overlapPx),
+                        end = Offset(trackCenterX, topEndY),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
+                }
+                if (!isLast) {
+                    val bottomStartY = (centerY + dotGapPx).coerceAtMost(size.height + overlapPx)
+                    drawLine(
+                        color = trackLineColor,
+                        start = Offset(trackCenterX, bottomStartY),
+                        end = Offset(trackCenterX, size.height + overlapPx),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
+                }
+            },
         verticalAlignment = Alignment.CenterVertically
     ) {
         // 左侧时间时刻栏
         Column(
-            modifier = Modifier.width(50.dp),
+            modifier = Modifier.width(TimelineTimeColumnWidth),
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
@@ -1042,174 +1311,282 @@ private fun DayTimelineRow(
                 fontSize = 13.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha)
+                color = colorScheme.onSurface.copy(alpha = contentAlpha)
             )
             Text(
                 text = entry.endTime,
                 fontSize = 11.sp,
                 fontFamily = FontFamily.Monospace,
-                color = visuals.mutedTextColor.copy(alpha = 0.75f)
+                color = visuals.mutedTextColor.copy(alpha = if (isDone) 0.58f else 0.78f)
             )
             Text(
                 text = "${entry.course.startSection}-${entry.course.endSection}节",
                 fontSize = 9.5.sp,
-                color = visuals.mutedTextColor.copy(alpha = 0.65f)
+                color = visuals.mutedTextColor.copy(alpha = if (isDone) 0.52f else 0.68f)
             )
         }
 
-        // 中央垂直轨道连线 + 动态节拍节点
+        // 中央节拍节点（仅绘制圆点与进行中脉冲环，纵向连线由外层 Row.drawBehind 连续渲染）
         Box(
             modifier = Modifier
-                .width(20.dp)
-                .height(78.dp),
+                .width(TimelineNodeColumnWidth)
+                .height(24.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val cx = size.width / 2f
                 val cy = size.height / 2f
-                val trackLineColor = visuals.cardBorderColor.copy(alpha = 0.45f)
-                if (!isFirst) {
-                    drawLine(
-                        color = trackLineColor,
-                        start = Offset(cx, 0f),
-                        end = Offset(cx, cy - 6.dp.toPx()),
-                        strokeWidth = 1.4.dp.toPx()
-                    )
-                }
-                if (!isLast) {
-                    drawLine(
-                        color = trackLineColor,
-                        start = Offset(cx, cy + 6.dp.toPx()),
-                        end = Offset(cx, size.height),
-                        strokeWidth = 1.4.dp.toPx()
-                    )
-                }
-                if (isLive) {
-                    val pulseRadius = (4.5f + 5.2f * liveHaloPhase).dp.toPx()
+                val currentNodeColor = nodeColorState.value
+                val phase = liveHaloPhaseState?.value
+                if (phase != null) {
+                    val pulseRadius = (4.5f + 5.2f * phase).dp.toPx()
                     drawCircle(
-                        color = nodeColor.copy(alpha = (1f - liveHaloPhase) * 0.40f),
+                        color = currentNodeColor.copy(alpha = (1f - phase) * 0.40f),
                         radius = pulseRadius,
                         center = Offset(cx, cy)
                     )
                 }
                 drawCircle(
-                    color = nodeColor,
+                    color = currentNodeColor,
                     radius = 3.8.dp.toPx(),
                     center = Offset(cx, cy)
                 )
             }
         }
 
-        // 右侧课程详情卡片（带按压缩放反馈与状态徽标过渡）
+        // 右侧课程详情卡片（建立清晰三态空间景深：NOW_PLAYING L2_HERO > UPCOMING 轻染 L2_CARD > COMPLETED 无框 L1_RECESSED）
         val cardShape = RoundedCornerShape(visuals.cardCornerRadius)
-        ClassTrackSubSurface(
-            modifier = Modifier
-                .weight(1f)
-                .pressScaleClickable(
-                    pressedScale = 0.97f,
-                    clipShape = cardShape,
-                    onClick = onClick
-                ),
-            shape = cardShape,
-            classicColor = if (visuals.isDark) {
-                bgTint.copy(alpha = if (isDone) 0.58f else 0.92f)
-            } else {
-                bgTint.copy(alpha = if (isDone) 0.60f else 1f)
-            },
-            glassTintColor = bgTint,
-            isHighlighted = isLive
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
+        when {
+            isLive -> {
+                ClassTrackCard(
                     modifier = Modifier
-                        .width(3.5.dp)
-                        .height(44.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(accent.copy(alpha = if (isDone) 0.45f else 1f))
-                )
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                        .weight(1f)
+                        .pressScaleClickable(
+                            pressedScale = 0.97f,
+                            clipShape = null,
+                            showRipple = false,
+                            onClick = onClick
+                        ),
+                    shape = cardShape,
+                    level = SurfaceLevel.L2_HERO,
+                    tintColor = accent
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = entry.course.name,
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        if (isToday) {
-                            val badgeColor by animateColorAsState(
-                                targetValue = when (entry.playState) {
-                                    TrackPlayState.NOW_PLAYING -> MaterialTheme.colorScheme.primary
-                                    TrackPlayState.UPCOMING -> accent
-                                    TrackPlayState.COMPLETED -> visuals.mutedTextColor
-                                },
-                                animationSpec = tween(200),
-                                label = "DayBadgeColor"
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = badgeColor.copy(alpha = 0.14f)
-                            ) {
-                                AnimatedContent(
-                                    targetState = entry.playState,
-                                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
-                                    label = "DayBadgeText"
-                                ) { state ->
-                                    val badgeText = when (state) {
-                                        TrackPlayState.NOW_PLAYING -> "进行中"
-                                        TrackPlayState.UPCOMING -> "待上"
-                                        TrackPlayState.COMPLETED -> "已结束"
-                                    }
-                                    Text(
-                                        text = badgeText,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = badgeColor,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    val metaParts = buildList {
-                        if (entry.course.room.isNotBlank()) add(entry.course.room)
-                        if (entry.course.teacher.isNotBlank()) add(entry.course.teacher)
-                        val weekSpan = "${entry.course.startWeek}-${entry.course.endWeek}周"
-                        val paritySuffix = when (entry.course.weekParity) {
-                            WeekParity.ALL -> ""
-                            WeekParity.ODD -> "·单周"
-                            WeekParity.EVEN -> "·双周"
-                        }
-                        add(weekSpan + paritySuffix)
-                    }.joinToString(" · ")
-
-                    Text(
-                        text = metaParts,
-                        fontSize = 11.5.sp,
-                        color = visuals.mutedTextColor.copy(alpha = if (isDone) 0.65f else 0.92f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    DayTimelineCardBody(
+                        entry = entry,
+                        accent = accent,
+                        isToday = isToday,
+                        isLive = true,
+                        isDone = false,
+                        contentAlpha = contentAlpha
                     )
                 }
             }
+
+            isDone -> {
+                // 已结束课程退入无硬框 L1_RECESSED 微凹槽，自然降权收尾
+                ClassTrackSubSurface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .pressScaleClickable(
+                            pressedScale = 0.97f,
+                            clipShape = cardShape,
+                            onClick = onClick
+                        ),
+                    shape = cardShape,
+                    recessed = true,
+                    isHighlighted = false
+                ) {
+                    DayTimelineCardBody(
+                        entry = entry,
+                        accent = accent,
+                        isToday = isToday,
+                        isLive = false,
+                        isDone = true,
+                        contentAlpha = contentAlpha
+                    )
+                }
+            }
+
+            else -> {
+                // 待上课程采用轻染 L2_CARD（浅色 lerp 30% / 深色 lerp 40%），避免浓饱和色块压过顶部焦点卡
+                val glassBlendState = animateFloatAsState(
+                    targetValue = if (visuals.isGlass) 1f else 0f,
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                    label = "TimelineUpcomingGlassBlend"
+                )
+                val upcomingClassicBg = lerp(
+                    colorScheme.surface,
+                    bgTint,
+                    if (visuals.isDark) 0.40f else 0.30f
+                )
+                val upcomingBorderColor = visuals.cardBorderColor.copy(
+                    alpha = if (visuals.isDark) 0.48f else 0.55f
+                )
+                val upcomingBorderWidth = if (visuals.isDark) 0.75.dp else 0.6.dp
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .pressScaleClickable(
+                            pressedScale = 0.97f,
+                            clipShape = null,
+                            showRipple = false,
+                            onClick = onClick
+                        )
+                        .liquidGlassElevationShadow(
+                            shape = cardShape,
+                            palette = visuals.glassPalette,
+                            level = SurfaceLevel.L2_CARD,
+                            glassBlendProvider = { glassBlendState.value },
+                            classicShadowAlpha = LiquidGlassDefaults.classicShadowAlpha(
+                                SurfaceLevel.L2_CARD,
+                                visuals.isDark
+                            )
+                        )
+                        .clip(cardShape)
+                        .liquidGlassBlendSurface(
+                            palette = visuals.glassPalette,
+                            level = SurfaceLevel.L2_CARD,
+                            shape = cardShape,
+                            accentColor = accent,
+                            classicBackgroundColor = upcomingClassicBg,
+                            classicBorderColor = upcomingBorderColor,
+                            classicBorderWidth = upcomingBorderWidth,
+                            tintColor = bgTint,
+                            glassBlendProvider = { glassBlendState.value },
+                            classicTopSheen = visuals.isDark
+                        )
+                ) {
+                    CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
+                        DayTimelineCardBody(
+                            entry = entry,
+                            accent = accent,
+                            isToday = isToday,
+                            isLive = false,
+                            isDone = false,
+                            contentAlpha = contentAlpha
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DayTimelineCardBody(
+    entry: DayCourseEntry,
+    accent: Color,
+    isToday: Boolean,
+    isLive: Boolean,
+    isDone: Boolean,
+    contentAlpha: Float
+) {
+    val visuals = LocalClassTrackVisuals.current
+    val barWidth = when {
+        isLive -> 4.dp
+        isDone -> 2.5.dp
+        else -> 3.5.dp
+    }
+    val barHeight = when {
+        isLive -> 46.dp
+        isDone -> 40.dp
+        else -> 44.dp
+    }
+    val barColor = if (isDone) {
+        visuals.mutedTextColor.copy(alpha = 0.36f)
+    } else {
+        accent
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .width(barWidth)
+                .height(barHeight)
+                .clip(RoundedCornerShape(999.dp))
+                .background(barColor)
+        )
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = entry.course.name,
+                    fontSize = 14.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                if (isToday) {
+                    val badgeColor by animateColorAsState(
+                        targetValue = when (entry.playState) {
+                            TrackPlayState.NOW_PLAYING -> MaterialTheme.colorScheme.primary
+                            TrackPlayState.UPCOMING -> accent
+                            TrackPlayState.COMPLETED -> visuals.mutedTextColor
+                        },
+                        animationSpec = tween(200),
+                        label = "DayBadgeColor"
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = badgeColor.copy(alpha = if (isLive) 0.18f else 0.13f)
+                    ) {
+                        AnimatedContent(
+                            targetState = entry.playState,
+                            transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(100)) },
+                            label = "DayBadgeText"
+                        ) { state ->
+                            val badgeText = when (state) {
+                                TrackPlayState.NOW_PLAYING -> "进行中"
+                                TrackPlayState.UPCOMING -> "待上"
+                                TrackPlayState.COMPLETED -> "已结束"
+                            }
+                            Text(
+                                text = badgeText,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = badgeColor,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            val metaParts = buildList {
+                if (entry.course.room.isNotBlank()) add(entry.course.room)
+                if (entry.course.teacher.isNotBlank()) add(entry.course.teacher)
+                val weekSpan = "${entry.course.startWeek}-${entry.course.endWeek}周"
+                val paritySuffix = when (entry.course.weekParity) {
+                    WeekParity.ALL -> ""
+                    WeekParity.ODD -> "·单周"
+                    WeekParity.EVEN -> "·双周"
+                }
+                add(weekSpan + paritySuffix)
+            }.joinToString(" · ")
+
+            Text(
+                text = metaParts,
+                fontSize = 11.5.sp,
+                color = visuals.mutedTextColor.copy(alpha = if (isDone) 0.65f else 0.92f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

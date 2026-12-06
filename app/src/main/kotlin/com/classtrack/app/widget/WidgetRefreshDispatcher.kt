@@ -8,6 +8,12 @@ import com.classtrack.app.data.DataRepository
 import com.classtrack.app.system.CourseAlarmWatchdogJobService
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * 桌面小组件统一刷新调度中心：
@@ -17,6 +23,12 @@ object WidgetRefreshDispatcher {
 
     const val ACTION_REFRESH_ALL_WIDGETS = "com.classtrack.app.ACTION_REFRESH_ALL_WIDGETS"
     private const val TAG = "ClassTrackWidget"
+
+    private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val asyncScheduleLock = Any()
+
+    @Volatile
+    private var pendingRefreshJob: Job? = null
 
     private val providerClasses: List<Class<*>> = listOf(
         ClassTrackWidgetProvider::class.java,
@@ -32,6 +44,29 @@ object WidgetRefreshDispatcher {
             runCatching {
                 manager.getAppWidgetIds(ComponentName(appContext, clazz)).isNotEmpty()
             }.getOrDefault(false)
+        }
+    }
+
+    /**
+     * 后台 IO 异步防抖刷新全部桌面小组件：
+     * 连续快速切换多张唱片主题时自动取消前序未执行任务并合并为单次后台刷新，
+     * 避免主线程执行跨进程 Binder IPC 与 RemoteViews 全量重建造成卡顿。
+     */
+    fun refreshAllWidgetsAsync(context: Context, debounceMs: Long = 220L) {
+        val appContext = context.applicationContext
+        val safeDebounceMs = debounceMs.coerceAtLeast(0L)
+        synchronized(asyncScheduleLock) {
+            pendingRefreshJob?.cancel()
+            pendingRefreshJob = refreshScope.launch {
+                if (safeDebounceMs > 0L) {
+                    delay(safeDebounceMs)
+                }
+                runCatching {
+                    refreshAllWidgets(appContext)
+                }.onFailure { e ->
+                    Log.e(TAG, "后台异步刷新桌面小组件失败: ${e.message}", e)
+                }
+            }
         }
     }
 

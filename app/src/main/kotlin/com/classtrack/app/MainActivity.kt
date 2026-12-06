@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
             context = this,
             isSilentUpdate = true
         )
-        WidgetRefreshDispatcher.refreshAllWidgets(this)
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(this, debounceMs = 0L)
     }
 
     override fun onUserLeaveHint() {
@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
         lastBackgroundDispatchMs = nowMs
         ColorOsFluidCloudHelper.triggerAutoBackgroundFluidCloud(this)
         CourseAlarmScheduler.rescheduleAll(this)
-        WidgetRefreshDispatcher.refreshAllWidgets(this)
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(this, debounceMs = 0L)
     }
 
     private fun requestNotificationPermissionIfNeeded() {

@@ -25,7 +25,6 @@ import com.classtrack.app.system.ColorOsFluidCloudHelper
 import com.classtrack.app.system.CourseAlarmScheduler
 import com.classtrack.app.system.CourseAlarmWatchdogJobService
 import com.classtrack.app.system.LiveCapsuleOsFamily
-import com.classtrack.app.widget.ClassTrackWidgetProvider
 import com.classtrack.app.widget.WidgetRefreshDispatcher
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -43,12 +42,6 @@ enum class MainTab(val title: String) {
     THEME_STUDIO("主题"),
     SETTINGS("设置")
 }
-
-data class UiStyleTransitionEvent(
-    val fromStyle: UiStyle,
-    val toStyle: UiStyle,
-    val timestamp: Long
-)
 
 class MainScreenViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -80,9 +73,6 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     val scheduleViewMode: StateFlow<ScheduleViewMode> = repository.scheduleViewMode
     val nextReminderInfo: StateFlow<String> = CourseAlarmScheduler.nextReminderInfo
 
-    private val _uiStyleTransitionTrigger = MutableStateFlow<UiStyleTransitionEvent?>(null)
-    val uiStyleTransitionTrigger: StateFlow<UiStyleTransitionEvent?> = _uiStyleTransitionTrigger.asStateFlow()
-
     fun setScheduleViewMode(mode: ScheduleViewMode) {
         if (scheduleViewMode.value == mode) return
         repository.setScheduleViewMode(mode)
@@ -100,19 +90,8 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setUiStyle(newStyle: UiStyle) {
         if (uiStyle.value == newStyle) return
-        val old = uiStyle.value
         repository.setUiStyle(newStyle)
-        _uiStyleTransitionTrigger.value = UiStyleTransitionEvent(
-            fromStyle = old,
-            toStyle = newStyle,
-            timestamp = System.currentTimeMillis()
-        )
-        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
         showMessage("已切换为${newStyle.displayName}风格", BannerMessageType.SUCCESS)
-    }
-
-    fun clearUiStyleTransition() {
-        _uiStyleTransitionTrigger.value = null
     }
 
     private val _activeTab = MutableStateFlow(MainTab.WEEKLY_GRID)
@@ -306,8 +285,9 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun setArtistTheme(theme: ArtistTheme) {
+        if (artistTheme.value == theme) return
         repository.setArtistTheme(theme)
-        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
         val name = if (theme == ArtistTheme.CUSTOM_JSON) {
             customThemeConfig.value.themeName
         } else {
@@ -340,21 +320,22 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun selectCustomTheme(id: String) {
+        if (artistTheme.value == ArtistTheme.CUSTOM_JSON && customThemeConfig.value.id == id) return
         repository.selectCustomTheme(id)
-        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
         showMessage("已切换主题：${customThemeConfig.value.themeName}")
     }
 
     fun deleteCustomTheme(id: String) {
         val targetName = customThemes.value.firstOrNull { it.id == id }?.themeName ?: "自定义主题"
         repository.deleteCustomTheme(id)
-        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
         showMessage("已删除主题：$targetName")
     }
 
     fun updateCustomTheme(updated: CustomThemeConfig) {
         repository.updateCustomTheme(updated)
-        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
         showMessage("已保存主题修改：${updated.themeName}")
     }
 
@@ -371,7 +352,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         return parsed.fold(
             onSuccess = { cfg ->
                 val created = repository.addCustomTheme(cfg)
-                ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+                WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
                 showMessage("已启用主题：${created.themeName}")
                 true
             },
@@ -396,7 +377,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun nextLyricQuote() {
         repository.nextLyricQuote()
-        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
     }
 
     fun selectDayOfWeek(day: Int) {
@@ -426,7 +407,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         val coerced = week.coerceIn(1, totalWeeks.value)
         repository.setCurrentWeek(coerced)
         _viewingWeek.value = coerced
-        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
         showMessage("已将第 $coerced 周设为当前周")
     }
 
@@ -435,30 +416,30 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         if (_viewingWeek.value > repository.totalWeeks.value) {
             _viewingWeek.value = repository.totalWeeks.value
         }
-        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
     }
 
     fun setMaxSections(count: Int) {
         repository.setMaxSections(count)
-        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
         showMessage("每日课程总节数已设为 ${repository.maxSections.value} 节")
     }
 
     fun updateSingleTimeSlot(section: Int, startTime: String, endTime: String) {
         repository.updateSingleTimeSlot(section, startTime, endTime)
-        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
         showMessage("已更新第 $section 节时间：$startTime - $endTime")
     }
 
     fun updateTimeSlots(slots: List<TimeSlot>) {
         repository.updateAllTimeSlots(slots, maxSections.value)
-        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
         showMessage("已更新作息时间表")
     }
 
     fun resetTimeSlotsToDefault() {
         repository.resetTimeSlotsToDefault()
-        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
         showMessage("已恢复默认 12 节作息时间")
     }
 
@@ -504,14 +485,14 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             )
         )
         dismissCourseDialog()
-        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
         showMessage("已保存《${course.name}》")
     }
 
     fun deleteCourse(courseId: Long) {
         repository.deleteCourse(courseId)
         dismissCourseDialog()
-        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
         showMessage("已删除该课程")
     }
 
@@ -541,7 +522,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             val sanitized = CourseImporter.mergeAndSanitizeCourses(result.courses)
             repository.replaceCoursesFromImport(sanitized, result.backupMetadata)
             _viewingWeek.value = repository.currentWeek.value
-            ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+            WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
         }
         showMessage(
             result.message,
@@ -563,7 +544,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
             val sanitized = CourseImporter.mergeAndSanitizeCourses(result.courses)
             repository.replaceCoursesFromImport(sanitized, result.backupMetadata)
             _viewingWeek.value = repository.currentWeek.value
-            ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+            WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
         }
         showMessage(
             result.message,
@@ -573,7 +554,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
 
     fun clearAllCourses() {
         repository.clearAllCourses()
-        ClassTrackWidgetProvider.refreshAllWidgets(getApplication())
+        WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
         showMessage("已清空当前课表")
     }
 

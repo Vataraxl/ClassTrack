@@ -26,7 +26,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,10 +45,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -68,12 +65,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -90,7 +95,10 @@ import com.classtrack.app.system.CourseAlarmScheduler
 import com.classtrack.app.system.LiveCapsuleOsFamily
 import com.classtrack.app.ui.theme.AnimatedChevronIcon
 import com.classtrack.app.ui.theme.ClassTrackCard
+import com.classtrack.app.ui.theme.ClassTrackModalDialog
+import com.classtrack.app.ui.theme.ClassTrackSubSurface
 import com.classtrack.app.ui.theme.LocalClassTrackVisuals
+import com.classtrack.app.ui.theme.LocalIsTabActive
 import com.classtrack.app.ui.theme.PulsingStatusDot
 import com.classtrack.app.ui.theme.SlidingSegmentedPillBar
 import com.classtrack.app.ui.theme.pressScaleClickable
@@ -126,6 +134,7 @@ fun SettingsSection(
     onShowMessage: (String) -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val isTabActive = LocalIsTabActive.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scrollState = rememberScrollState()
@@ -312,77 +321,93 @@ fun SettingsSection(
                         modifier = Modifier.animateContentSize(
                             spring(dampingRatio = 0.85f, stiffness = 480f)
                         ),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        displayedSlots.forEachIndexed { index, slot ->
-                            val startMin = parseHhMmToMinutes(slot.startTime)
-                            val endMin = parseHhMmToMinutes(slot.endTime)
-                            val duration = if (startMin != null && endMin != null && endMin > startMin) {
-                                "${endMin - startMin}分"
-                            } else {
-                                null
-                            }
-
-                            Row(
+                        // L1 无硬框凹槽面板承载全部节次作息列表，与上方常规设置行拉开清晰空间层次
+                        ClassTrackSubSurface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            recessed = true
+                        ) {
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .pressScaleClickable(
-                                        pressedScale = 0.985f,
-                                        clipShape = RoundedCornerShape(10.dp),
-                                        onClick = { editingSlot = slot }
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Text(
-                                    text = "第 ${slot.section} 节",
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.width(64.dp)
-                                )
+                                displayedSlots.forEachIndexed { index, slot ->
+                                    val startMin = parseHhMmToMinutes(slot.startTime)
+                                    val endMin = parseHhMmToMinutes(slot.endTime)
+                                    val duration = if (startMin != null && endMin != null && endMin > startMin) {
+                                        "${endMin - startMin}分"
+                                    } else {
+                                        null
+                                    }
 
-                                Text(
-                                    text = "${slot.startTime} — ${slot.endTime}",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.weight(1f)
-                                )
-
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    if (duration != null) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .pressScaleClickable(
+                                                pressedScale = 0.985f,
+                                                clipShape = RoundedCornerShape(10.dp),
+                                                onClick = { editingSlot = slot }
+                                            )
+                                            .padding(horizontal = 8.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
                                         Text(
-                                            text = duration,
-                                            fontSize = 11.sp,
-                                            color = visuals.mutedTextColor
+                                            text = "第 ${slot.section} 节",
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.width(64.dp)
+                                        )
+
+                                        Text(
+                                            text = "${slot.startTime} — ${slot.endTime}",
+                                            fontSize = 13.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.weight(1f)
+                                        )
+
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            if (duration != null) {
+                                                Text(
+                                                    text = duration,
+                                                    fontSize = 11.sp,
+                                                    fontFamily = FontFamily.Monospace,
+                                                    color = visuals.mutedTextColor
+                                                )
+                                            }
+                                            Text(
+                                                text = "修改 ›",
+                                                fontSize = 11.5.sp,
+                                                color = visuals.mutedTextColor
+                                            )
+                                        }
+                                    }
+
+                                    if (index < displayedSlots.lastIndex) {
+                                        HorizontalDivider(
+                                            thickness = 0.4.dp,
+                                            color = visuals.cardBorderColor.copy(alpha = 0.28f),
+                                            modifier = Modifier.padding(horizontal = 8.dp)
                                         )
                                     }
-                                    Text(
-                                        text = "修改 ›",
-                                        fontSize = 11.5.sp,
-                                        color = visuals.mutedTextColor
-                                    )
                                 }
-                            }
-
-                            if (index < displayedSlots.lastIndex) {
-                                HorizontalDivider(
-                                    thickness = 0.4.dp,
-                                    color = visuals.cardBorderColor.copy(alpha = 0.28f),
-                                    modifier = Modifier.padding(horizontal = 8.dp)
-                                )
                             }
                         }
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 6.dp, start = 8.dp, end = 4.dp),
+                                .padding(start = 6.dp, end = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -469,9 +494,7 @@ fun SettingsSection(
                                 selectedIndex = selectedLeadIdx,
                                 labelProvider = { "${it}分钟" },
                                 onSelect = { _, mins -> onChangeLeadMinutes(mins) },
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
-                                    alpha = if (visuals.isDark) 0.42f else 0.72f
-                                ),
+                                containerColor = visuals.recessedSurfaceColor(MaterialTheme.colorScheme),
                                 indicatorColor = MaterialTheme.colorScheme.primary,
                                 selectedTextColor = MaterialTheme.colorScheme.onPrimary,
                                 unselectedTextColor = MaterialTheme.colorScheme.onSurface,
@@ -479,12 +502,13 @@ fun SettingsSection(
                                 height = 42.dp,
                                 cornerRadius = 12.dp,
                                 innerPadding = 4.dp,
-                                fontSize = 12.sp
+                                fontSize = 12.sp,
+                                useGlassStyle = visuals.isGlass
                             )
                         }
 
                         // 始终展示机型兼容协议与系统实况胶囊权限入口（顶部胶囊与下方卡片一体共存）
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -508,21 +532,43 @@ fun SettingsSection(
                                     .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                val protocolPillShape = RoundedCornerShape(999.dp)
                                 LiveCapsuleOsFamily.entries.forEach { family ->
-                                    FilterChip(
-                                        selected = selectedOsFamily == family,
-                                        onClick = { selectedOsFamily = family },
-                                        label = {
-                                            Text(
-                                                text = if (family == LiveCapsuleOsFamily.AUTO) {
-                                                    "自动识别"
-                                                } else {
-                                                    "${family.displayName} · ${family.featureName.substringBefore(" ")}"
-                                                },
-                                                fontSize = 11.sp
-                                            )
-                                        }
+                                    val isSelected = selectedOsFamily == family
+                                    val chipTextColor by animateColorAsState(
+                                        targetValue = if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
+                                        },
+                                        animationSpec = tween(180),
+                                        label = "ProtocolChipText"
                                     )
+                                    // L1 无硬框轻胶囊（未选态无粗描边，选中态自动主色轻填 + 细折射边）
+                                    ClassTrackSubSurface(
+                                        modifier = Modifier.pressScaleClickable(
+                                            pressedScale = 0.94f,
+                                            clipShape = protocolPillShape,
+                                            onClick = { selectedOsFamily = family }
+                                        ),
+                                        shape = protocolPillShape,
+                                        isHighlighted = isSelected,
+                                        recessed = true
+                                    ) {
+                                        Text(
+                                            text = if (family == LiveCapsuleOsFamily.AUTO) {
+                                                "自动识别"
+                                            } else {
+                                                "${family.displayName} · ${family.featureName.substringBefore(" ")}"
+                                            },
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = chipTextColor,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                        )
+                                    }
                                 }
                             }
                             Row(
@@ -600,7 +646,7 @@ fun SettingsSection(
                                         } else {
                                             visuals.mutedTextColor.copy(alpha = 0.65f)
                                         },
-                                        active = livePreviewState.isActive,
+                                        active = livePreviewState.isActive && isTabActive,
                                         dotSize = 6.dp
                                     )
                                     AnimatedContent(
@@ -644,6 +690,12 @@ fun SettingsSection(
                                             onTriggerFluidCloudPreview(selectedOsFamily)
                                         },
                                         shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(
+                                            width = 0.75.dp,
+                                            color = MaterialTheme.colorScheme.primary.copy(
+                                                alpha = if (visuals.isDark) 0.50f else 0.42f
+                                            )
+                                        ),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                         modifier = Modifier.height(30.dp)
                                     ) {
@@ -715,17 +767,18 @@ fun SettingsSection(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             val allReady = verifiedCheckCount == 3
+                            val warningTone = if (visuals.isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
                             val summaryBg by animateColorAsState(
                                 targetValue = if (allReady) {
                                     MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                                 } else {
-                                    Color(0xFFF59E0B).copy(alpha = 0.16f)
+                                    warningTone.copy(alpha = if (visuals.isDark) 0.18f else 0.13f)
                                 },
                                 animationSpec = tween(220),
                                 label = "ReadinessSummaryBg"
                             )
                             val summaryTextColor by animateColorAsState(
-                                targetValue = if (allReady) MaterialTheme.colorScheme.primary else Color(0xFFF59E0B),
+                                targetValue = if (allReady) MaterialTheme.colorScheme.primary else warningTone,
                                 animationSpec = tween(220),
                                 label = "ReadinessSummaryColor"
                             )
@@ -832,44 +885,76 @@ fun SettingsSection(
                             }
                         }
 
-                        BackgroundReadinessRow(
-                            title = "1. 精确闹钟权限",
-                            subtitle = "用于课前、上课与下课准点切换",
-                            badgeText = if (alarmReadiness.canScheduleExactAlarms) "已授权" else "未开启",
-                            isVerifiedOk = alarmReadiness.canScheduleExactAlarms,
-                            onClick = { CourseAlarmScheduler.openExactAlarmPermissionSettings(context) }
-                        )
+                        // L1 无硬框凹槽面板承载 4 项后台运行自检明细，以极细分割线梳理层次
+                        ClassTrackSubSurface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            recessed = true
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                BackgroundReadinessRow(
+                                    title = "1. 精确闹钟权限",
+                                    subtitle = "用于课前、上课与下课准点切换",
+                                    badgeText = if (alarmReadiness.canScheduleExactAlarms) "已授权" else "未开启",
+                                    isVerifiedOk = alarmReadiness.canScheduleExactAlarms,
+                                    onClick = { CourseAlarmScheduler.openExactAlarmPermissionSettings(context) }
+                                )
 
-                        BackgroundReadinessRow(
-                            title = "2. 电池优化白名单",
-                            subtitle = oemGuidance.batteryTip,
-                            badgeText = if (alarmReadiness.isIgnoringBatteryOptimizations) "已放行" else "去放行",
-                            isVerifiedOk = alarmReadiness.isIgnoringBatteryOptimizations,
-                            onClick = { CourseAlarmScheduler.requestIgnoreBatteryOptimizations(context) }
-                        )
+                                HorizontalDivider(
+                                    thickness = 0.4.dp,
+                                    color = visuals.cardBorderColor.copy(alpha = 0.26f),
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
 
-                        BackgroundReadinessRow(
-                            title = "3. 系统通知与实况胶囊权限",
-                            subtitle = "控制顶部流体云胶囊与通知栏进度卡同步展示",
-                            badgeText = if (notificationAndLiveOk) "已开启" else "去开启",
-                            isVerifiedOk = notificationAndLiveOk,
-                            onClick = { ColorOsFluidCloudHelper.openSystemFluidCloudSettings(context) }
-                        )
+                                BackgroundReadinessRow(
+                                    title = "2. 电池优化白名单",
+                                    subtitle = oemGuidance.batteryTip,
+                                    badgeText = if (alarmReadiness.isIgnoringBatteryOptimizations) "已放行" else "去放行",
+                                    isVerifiedOk = alarmReadiness.isIgnoringBatteryOptimizations,
+                                    onClick = { CourseAlarmScheduler.requestIgnoreBatteryOptimizations(context) }
+                                )
 
-                        // 第 4 项诚实提示：系统不向第三方 App 暴露自启动开关结果
-                        BackgroundReadinessRow(
-                            title = "4. 开机与跨天自启动",
-                            subtitle = "${oemGuidance.autoStartTip}（系统无法自动检测）",
-                            badgeText = "前往确认",
-                            isVerifiedOk = null,
-                            onClick = { CourseAlarmScheduler.openOemAutoStartSettings(context) }
-                        )
+                                HorizontalDivider(
+                                    thickness = 0.4.dp,
+                                    color = visuals.cardBorderColor.copy(alpha = 0.26f),
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+
+                                BackgroundReadinessRow(
+                                    title = "3. 系统通知与实况胶囊权限",
+                                    subtitle = "控制顶部流体云胶囊与通知栏进度卡同步展示",
+                                    badgeText = if (notificationAndLiveOk) "已开启" else "去开启",
+                                    isVerifiedOk = notificationAndLiveOk,
+                                    onClick = { ColorOsFluidCloudHelper.openSystemFluidCloudSettings(context) }
+                                )
+
+                                HorizontalDivider(
+                                    thickness = 0.4.dp,
+                                    color = visuals.cardBorderColor.copy(alpha = 0.26f),
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+
+                                // 第 4 项诚实提示：系统不向第三方 App 暴露自启动开关结果
+                                BackgroundReadinessRow(
+                                    title = "4. 开机与跨天自启动",
+                                    subtitle = "${oemGuidance.autoStartTip}（系统无法自动检测）",
+                                    badgeText = "前往确认",
+                                    isVerifiedOk = null,
+                                    onClick = { CourseAlarmScheduler.openOemAutoStartSettings(context) }
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
-        // 底部「关于课轨」二级页面入口卡片
+        // 底部「关于课轨」二级页面入口卡片（clipShape = null 避免在 ClassTrackCard 内部外沿投影前裁切阴影）
         val settingsIconBitmap = remember(context) { loadLauncherIconBitmap(context, 108) }
         ClassTrackCard(
             modifier = Modifier
@@ -877,7 +962,8 @@ fun SettingsSection(
                 .padding(bottom = 16.dp)
                 .pressScaleClickable(
                     pressedScale = 0.98f,
-                    clipShape = RoundedCornerShape(visuals.cardCornerRadius),
+                    clipShape = null,
+                    showRipple = false,
                     onClick = onOpenAboutPage
                 )
         ) {
@@ -944,25 +1030,26 @@ fun SettingsSection(
                         enter = scaleIn(spring(dampingRatio = 0.65f, stiffness = 520f)) + fadeIn(tween(180)),
                         exit = scaleOut(tween(120)) + fadeOut(tween(120))
                     ) {
+                        val updateTone = if (visuals.isDark) Color(0xFFFB923C) else Color(0xFFC2410C)
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = Color(0xFFF97316).copy(alpha = 0.16f)
+                            color = updateTone.copy(alpha = if (visuals.isDark) 0.18f else 0.13f)
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
                                 PulsingStatusDot(
-                                    color = Color(0xFFF97316),
-                                    active = true,
+                                    color = updateTone,
+                                    active = isTabActive,
                                     dotSize = 4.5.dp
                                 )
                                 Text(
                                     text = "有新版",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFF97316)
+                                    color = updateTone
                                 )
                             }
                         }
@@ -978,18 +1065,24 @@ fun SettingsSection(
         }
     }
 
-    // 恢复默认作息二次确认弹窗
+    // 恢复默认作息二次确认弹窗（升级为统一 L4 模态弹窗，24.dp 圆角 + 液态厚玻璃适配）
     if (showResetConfirmDialog) {
-        AlertDialog(
+        ClassTrackModalDialog(
             onDismissRequest = { showResetConfirmDialog = false },
             title = {
                 Text(
                     text = "恢复默认作息时间？",
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
-                Text("将把每日总节数还原为 12 节，并覆盖你手动修改过的所有上下课时间。已有课程不会受影响。")
+                Text(
+                    text = "将把每日总节数还原为 12 节，并覆盖你手动修改过的所有上下课时间。已有课程不会受影响。",
+                    fontSize = 13.sp,
+                    lineHeight = 19.sp,
+                    color = visuals.mutedTextColor
+                )
             },
             confirmButton = {
                 TextButton(
@@ -1092,9 +1185,13 @@ private fun SettingStepperRow(
             )
         }
 
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (visuals.isGlass) 0.55f else 0.85f)
+        // L1 凹槽步进胶囊，左右圆钮采用微抬升触控托底与高刚度按压反馈
+        val stepBtnBg = MaterialTheme.colorScheme.surface.copy(
+            alpha = if (visuals.isDark) 0.62f else 0.86f
+        )
+        ClassTrackSubSurface(
+            shape = RoundedCornerShape(999.dp),
+            recessed = true
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1109,7 +1206,8 @@ private fun SettingStepperRow(
                             pressedScale = 0.84f,
                             clipShape = CircleShape,
                             onClick = onDecrement
-                        ),
+                        )
+                        .background(stepBtnBg, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -1149,7 +1247,8 @@ private fun SettingStepperRow(
                             pressedScale = 0.84f,
                             clipShape = CircleShape,
                             onClick = onIncrement
-                        ),
+                        )
+                        .background(stepBtnBg, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -1176,11 +1275,12 @@ private fun BackgroundReadinessRow(
     onClick: () -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val warningTone = if (visuals.isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
     val badgeBg by animateColorAsState(
         targetValue = when (isVerifiedOk) {
             true -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-            false -> Color(0xFFF59E0B).copy(alpha = 0.16f)
-            null -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (visuals.isDark) 0.55f else 0.85f)
+            false -> warningTone.copy(alpha = if (visuals.isDark) 0.18f else 0.13f)
+            null -> MaterialTheme.colorScheme.surface.copy(alpha = if (visuals.isDark) 0.68f else 0.88f)
         },
         animationSpec = tween(220),
         label = "ReadinessRowBadgeBg"
@@ -1188,8 +1288,8 @@ private fun BackgroundReadinessRow(
     val badgeColor by animateColorAsState(
         targetValue = when (isVerifiedOk) {
             true -> MaterialTheme.colorScheme.primary
-            false -> Color(0xFFF59E0B)
-            null -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+            false -> warningTone
+            null -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.84f)
         },
         animationSpec = tween(220),
         label = "ReadinessRowBadgeColor"
@@ -1203,7 +1303,7 @@ private fun BackgroundReadinessRow(
                 clipShape = RoundedCornerShape(10.dp),
                 onClick = onClick
             )
-            .padding(vertical = 4.dp, horizontal = 4.dp),
+            .padding(vertical = 7.dp, horizontal = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1283,7 +1383,7 @@ private fun TimeSlotEditDialog(
         label = "TimeSlotDurationColor"
     )
 
-    AlertDialog(
+    ClassTrackModalDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(
@@ -1304,6 +1404,7 @@ private fun TimeSlotEditDialog(
                     Text(
                         text = text,
                         fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.SemiBold,
                         color = durationColor
                     )
@@ -1361,12 +1462,12 @@ private fun TimeSlotEditDialog(
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        val stepChipShape = RoundedCornerShape(8.dp)
+                        val stepChipShape = RoundedCornerShape(10.dp)
                         listOf(-60 to "-1时", -5 to "-5分", -1 to "-1分", 1 to "+1分", 5 to "+5分", 60 to "+1时")
                             .forEach { (delta, label) ->
-                                Surface(
+                                ClassTrackSubSurface(
                                     modifier = Modifier
                                         .weight(1f)
                                         .pressScaleClickable(
@@ -1375,14 +1476,19 @@ private fun TimeSlotEditDialog(
                                             onClick = { adjustMinutes(delta) }
                                         ),
                                     shape = stepChipShape,
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                    recessed = true
                                 ) {
                                     Text(
                                         text = label,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(vertical = 7.dp)
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp)
                                     )
                                 }
                             }
@@ -1398,31 +1504,18 @@ private fun TimeSlotEditDialog(
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        val presetShape = RoundedCornerShape(8.dp)
+                        val presetShape = RoundedCornerShape(10.dp)
                         listOf(40, 45, 50, 90).forEach { preset ->
                             val active = duration == preset
-                            val chipBg by animateColorAsState(
-                                targetValue = if (active) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                                },
-                                animationSpec = tween(180),
-                                label = "DurationPresetBg"
-                            )
-                            val chipBorder by animateColorAsState(
-                                targetValue = if (active) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                animationSpec = tween(180),
-                                label = "DurationPresetBorder"
-                            )
                             val chipTextColor by animateColorAsState(
                                 targetValue = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                 animationSpec = tween(180),
                                 label = "DurationPresetText"
                             )
-                            Surface(
+                            // 无硬框 L1 凹槽时长胶囊，仅选中项亮起主色微光与折射细边
+                            ClassTrackSubSurface(
                                 modifier = Modifier
                                     .weight(1f)
                                     .pressScaleClickable(
@@ -1433,8 +1526,8 @@ private fun TimeSlotEditDialog(
                                         }
                                     ),
                                 shape = presetShape,
-                                color = chipBg,
-                                border = BorderStroke(1.dp, chipBorder)
+                                isHighlighted = active,
+                                recessed = true
                             ) {
                                 Text(
                                     text = "${preset}分",
@@ -1442,7 +1535,11 @@ private fun TimeSlotEditDialog(
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     color = chipTextColor,
                                     textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(vertical = 6.dp)
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 7.dp)
                                 )
                             }
                         }
@@ -1462,31 +1559,46 @@ private fun TimeSlotEditDialog(
                 }
 
                 if (slot.section < maxSections) {
-                    Row(
+                    val cascadeShape = RoundedCornerShape(12.dp)
+                    ClassTrackSubSurface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { cascadeSubsequent = !cascadeSubsequent }
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .pressScaleClickable(
+                                pressedScale = 0.985f,
+                                clipShape = cascadeShape,
+                                onClick = { cascadeSubsequent = !cascadeSubsequent }
+                            ),
+                        shape = cascadeShape,
+                        recessed = true
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "同步顺延第 ${slot.section + 1}–$maxSections 节",
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "保持后续节次与课间间隔不变",
-                                fontSize = 10.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
+                            ) {
+                                Text(
+                                    text = "同步顺延第 ${slot.section + 1}–$maxSections 节",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = "保持后续节次与课间间隔不变",
+                                    fontSize = 10.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = cascadeSubsequent,
+                                onCheckedChange = { cascadeSubsequent = it }
                             )
                         }
-                        Switch(
-                            checked = cascadeSubsequent,
-                            onCheckedChange = { cascadeSubsequent = it }
-                        )
                     }
                 }
             }
@@ -1516,44 +1628,34 @@ private fun TimeFieldSelectorBox(
     onClick: () -> Unit
 ) {
     val boxShape = RoundedCornerShape(12.dp)
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-        },
-        animationSpec = tween(180),
-        label = "TimeFieldBoxBg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        animationSpec = tween(180),
-        label = "TimeFieldBoxBorder"
-    )
     val labelColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         animationSpec = tween(180),
         label = "TimeFieldLabelColor"
     )
 
-    Surface(
+    // L1 无硬框凹槽时段选择框，选中时平滑升阶并亮起主色折射边
+    ClassTrackSubSurface(
         modifier = modifier.pressScaleClickable(
             pressedScale = 0.96f,
             clipShape = boxShape,
             onClick = onClick
         ),
         shape = boxShape,
-        color = bgColor,
-        border = BorderStroke(1.2.dp, borderColor)
+        isHighlighted = selected,
+        recessed = true
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp, horizontal = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = label,
                 fontSize = 10.5.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = labelColor
             )
             AnimatedContent(
@@ -1564,6 +1666,7 @@ private fun TimeFieldSelectorBox(
                 Text(
                     text = text,
                     fontSize = 18.sp,
+                    fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -1582,6 +1685,7 @@ private fun NotificationIslandCarouselPreviewCard(
     onConfirmArrivalClick: (isLiveActive: Boolean) -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val isTabActive = LocalIsTabActive.current
     val livePreviewState by ColorOsFluidCloudHelper.islandPreviewState.collectAsStateWithLifecycle()
     var demoArrived by remember { mutableStateOf(false) }
 
@@ -1641,11 +1745,70 @@ private fun NotificationIslandCarouselPreviewCard(
         label = "CapsuleBadgeColor"
     )
 
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = if (visuals.isDark) Color(0xFF171B26) else Color(0xFF1F1D24),
-        border = BorderStroke(0.8.dp, previewAccent.copy(alpha = 0.24f)),
-        modifier = Modifier.fillMaxWidth()
+    // 精雕 OLED 深空展台凹槽（无冗余杂框，顶缘微光描边 + 嵌入式顶部状态栏环境光晕 + 内卡纯净分层）
+    val stageShape = RoundedCornerShape(18.dp)
+    val isDarkTheme = visuals.isDark
+    val stageBgTop = if (isDarkTheme) Color(0xFF0E121C) else Color(0xFF151823)
+    val stageBgBottom = if (isDarkTheme) Color(0xFF151B2A) else Color(0xFF1D202F)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(stageShape)
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val radiusPx = 18.dp.toPx()
+                val strokePx = 0.85.dp.toPx()
+                val halfStroke = strokePx * 0.5f
+
+                val bgBrush = Brush.verticalGradient(
+                    colors = listOf(stageBgTop, stageBgBottom),
+                    startY = 0f,
+                    endY = h.coerceAtLeast(1f)
+                )
+                // 顶部状态栏环境微光：模拟 OLED 展台顶部柔光漫射
+                val topGlowBrush = Brush.radialGradient(
+                    colors = listOf(
+                        previewAccent.copy(alpha = if (isActiveLive) 0.16f else 0.09f),
+                        Color.Transparent
+                    ),
+                    center = Offset(w * 0.5f, h * 0.06f),
+                    radius = (w * 0.68f).coerceAtLeast(32f)
+                )
+                // 顶部极细凹槽内沿阴翳，增强嵌入 L2 卡片的视窗纵深
+                val topRecessShadowBrush = Brush.verticalGradient(
+                    colors = listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent),
+                    startY = 0f,
+                    endY = 7.dp.toPx().coerceAtLeast(1f)
+                )
+                val rimPath = Path().apply {
+                    addRoundRect(
+                        RoundRect(
+                            left = halfStroke,
+                            top = halfStroke,
+                            right = (w - halfStroke).coerceAtLeast(halfStroke),
+                            bottom = (h - halfStroke).coerceAtLeast(halfStroke),
+                            cornerRadius = CornerRadius((radiusPx - halfStroke).coerceAtLeast(0f))
+                        )
+                    )
+                }
+                val rimBrush = Brush.verticalGradient(
+                    0.0f to lerp(Color.White, previewAccent, 0.35f).copy(alpha = if (isActiveLive) 0.30f else 0.18f),
+                    0.35f to previewAccent.copy(alpha = 0.10f),
+                    1.0f to Color.White.copy(alpha = 0.05f),
+                    startY = 0f,
+                    endY = h.coerceAtLeast(1f)
+                )
+                val rimStroke = Stroke(width = strokePx)
+
+                onDrawBehind {
+                    drawRect(brush = bgBrush)
+                    drawRect(brush = topGlowBrush)
+                    drawRect(brush = topRecessShadowBrush, size = Size(w, 7.dp.toPx()))
+                    drawPath(path = rimPath, brush = rimBrush, style = rimStroke)
+                }
+            }
     ) {
         Column(
             modifier = Modifier
@@ -1679,14 +1842,43 @@ private fun NotificationIslandCarouselPreviewCard(
                     )
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0xFF07090E),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                Box(
                     modifier = Modifier
                         .wrapContentWidth()
                         .height(36.dp)
                         .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 500f))
+                        .clip(CircleShape)
+                        .drawWithCache {
+                            val w = size.width
+                            val h = size.height
+                            val strokePx = 0.85.dp.toPx()
+                            val halfStroke = strokePx * 0.5f
+                            val pillRadius = (h * 0.5f - halfStroke).coerceAtLeast(0f)
+                            val pillPath = Path().apply {
+                                addRoundRect(
+                                    RoundRect(
+                                        left = halfStroke,
+                                        top = halfStroke,
+                                        right = (w - halfStroke).coerceAtLeast(halfStroke),
+                                        bottom = (h - halfStroke).coerceAtLeast(halfStroke),
+                                        cornerRadius = CornerRadius(pillRadius, pillRadius)
+                                    )
+                                )
+                            }
+                            val pillRimBrush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.22f),
+                                    Color.White.copy(alpha = 0.06f)
+                                ),
+                                startY = 0f,
+                                endY = h.coerceAtLeast(1f)
+                            )
+                            val pillStroke = Stroke(width = strokePx)
+                            onDrawBehind {
+                                drawRect(color = Color(0xFF05070B))
+                                drawPath(path = pillPath, brush = pillRimBrush, style = pillStroke)
+                            }
+                        }
                 ) {
                     Row(
                         modifier = Modifier
@@ -1697,7 +1889,7 @@ private fun NotificationIslandCarouselPreviewCard(
                     ) {
                         PulsingStatusDot(
                             color = capsuleGlowColor,
-                            active = isActiveLive,
+                            active = isActiveLive && isTabActive,
                             dotSize = 7.dp
                         )
 
@@ -1718,12 +1910,71 @@ private fun NotificationIslandCarouselPreviewCard(
                 }
             }
 
-            // 下方区域：下拉通知栏 / 锁屏同步展开的课程实况进度卡片
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = Color(0xFF0F172A),
-                border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.10f)),
-                modifier = Modifier.fillMaxWidth()
+            // 下方区域：下拉通知栏 / 锁屏同步展开的课程实况进度卡片（深空微梯度分层 + 顶部柔和反光描边 + 底部柔和接触影）
+            val innerCardShape = RoundedCornerShape(14.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawWithCache {
+                        val w = size.width
+                        val h = size.height
+                        val shadowBandPx = 6.dp.toPx()
+                        val contactShadowBrush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.34f),
+                                Color.Transparent
+                            ),
+                            startY = h - 2.dp.toPx(),
+                            endY = h + shadowBandPx
+                        )
+                        onDrawBehind {
+                            drawRoundRect(
+                                brush = contactShadowBrush,
+                                topLeft = Offset(6.dp.toPx(), h - 2.dp.toPx()),
+                                size = Size((w - 12.dp.toPx()).coerceAtLeast(0f), shadowBandPx + 2.dp.toPx()),
+                                cornerRadius = CornerRadius(12.dp.toPx())
+                            )
+                        }
+                    }
+                    .clip(innerCardShape)
+                    .drawWithCache {
+                        val w = size.width
+                        val h = size.height
+                        val cornerPx = 14.dp.toPx()
+                        val strokePx = 0.75.dp.toPx()
+                        val halfStroke = strokePx * 0.5f
+
+                        val cardBgBrush = Brush.verticalGradient(
+                            colors = listOf(Color(0xFF151E32), Color(0xFF0E1526)),
+                            startY = 0f,
+                            endY = h.coerceAtLeast(1f)
+                        )
+                        val cardRimPath = Path().apply {
+                            addRoundRect(
+                                RoundRect(
+                                    left = halfStroke,
+                                    top = halfStroke,
+                                    right = (w - halfStroke).coerceAtLeast(halfStroke),
+                                    bottom = (h - halfStroke).coerceAtLeast(halfStroke),
+                                    cornerRadius = CornerRadius((cornerPx - halfStroke).coerceAtLeast(0f))
+                                )
+                            )
+                        }
+                        val cardRimBrush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.16f),
+                                Color.White.copy(alpha = 0.03f)
+                            ),
+                            startY = 0f,
+                            endY = h.coerceAtLeast(1f)
+                        )
+                        val cardStroke = Stroke(width = strokePx)
+
+                        onDrawBehind {
+                            drawRect(brush = cardBgBrush)
+                            drawPath(path = cardRimPath, brush = cardRimBrush, style = cardStroke)
+                        }
+                    }
             ) {
                 Column(
                     modifier = Modifier
@@ -1772,27 +2023,27 @@ private fun NotificationIslandCarouselPreviewCard(
 
                         Spacer(modifier = Modifier.width(8.dp))
 
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF242A38),
-                            border = BorderStroke(0.6.dp, previewAccent.copy(alpha = 0.45f)),
-                            modifier = Modifier.size(26.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF1E2638))
+                                .border(0.6.dp, previewAccent.copy(alpha = 0.42f), RoundedCornerShape(8.dp)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF0E1526)),
+                                contentAlignment = Alignment.Center
+                            ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(16.dp)
+                                        .size(6.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF0F172A)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(previewAccent)
-                                    )
-                                }
+                                        .background(previewAccent)
+                                )
                             }
                         }
                     }
