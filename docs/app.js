@@ -1,13 +1,30 @@
 // ============================================================
-// 1. 精确取自 ClassTrack 源码的 7 套音乐人专辑主题与预置高校数据
+// 1. 精确取自 ClassTrack v2.0.0 源码的 16 套音乐人专辑主题（4 流派 × 各 4 套）与预置高校数据
 // ============================================================
+const FONT_PRESET_LABELS = {
+  sans: '无衬线',
+  grotesk: '几何黑体',
+  serif: '杂志衬线',
+  mono: '科技等宽'
+};
+
+const CARD_STYLE_LABELS = {
+  soft_tint: '柔色极简',
+  left_rail: '左侧彩条',
+  solid_album: '柔光实底',
+  editorial_outline: '细描线框'
+};
+
 const ARTIST_THEMES = [
   {
     id: 'ZTMY',
     displayName: '真夜霓虹',
     artistName: 'ずっと真夜中でいいのに。',
     badgeText: 'ZTMY · MIDNIGHT',
+    genre: 'JPOP',
     genreLabel: '日音',
+    fontPreset: 'grotesk',
+    cardStyle: 'left_rail',
     isDark: true,
     bg: '#0B0D14',
     surface: '#131722',
@@ -32,7 +49,10 @@ const ARTIST_THEMES = [
     displayName: '叶惠美·范特西',
     artistName: '周杰伦 (Jay Chou)',
     badgeText: 'JAY · FANTASY',
+    genre: 'MANDOPOP',
     genreLabel: '华语',
+    fontPreset: 'serif',
+    cardStyle: 'soft_tint',
     isDark: false,
     bg: '#FAF6EE',
     surface: '#FFFFFF',
@@ -48,8 +68,8 @@ const ARTIST_THEMES = [
     accents: ['#B45309', '#1E5643', '#B91C1C', '#2A4E82', '#6B3FA0', '#7C4D25'],
     spectrum: ['#B45309', '#235347', '#991B1B'],
     lyrics: [
-      { song: '晴天 · 校园晴空', line: '故事的小黄花，从出生那年就飘着，童年的荡秋千，随记忆一直晃到现在。' },
-      { song: '七里香 · 夏日诗篇', line: '窗外的麻雀在电线杆上多嘴，你说这一句很有夏天的感觉。' }
+      { song: '晴天 · 叶惠美', line: '故事的小黄花，从出生那年就飘着，童年的荡秋千，随记忆一直晃到现在。' },
+      { song: '七里香 · 2004', line: '窗外的麻雀在电线杆上多嘴，你说这一句很有夏天的感觉。' }
     ]
   },
   {
@@ -57,7 +77,10 @@ const ARTIST_THEMES = [
     displayName: '黑色柳丁',
     artistName: '陶喆 (David Tao)',
     badgeText: 'TAO · SOUL R&B',
+    genre: 'MANDOPOP',
     genreLabel: '华语',
+    fontPreset: 'grotesk',
+    cardStyle: 'left_rail',
     isDark: true,
     bg: '#0C0D12',
     surface: '#151720',
@@ -73,8 +96,64 @@ const ARTIST_THEMES = [
     accents: ['#FF7A2E', '#FBBF24', '#38BDF8', '#A78BFA', '#34D399', '#FB7185'],
     spectrum: ['#FF6B1A', '#F59E0B', '#38BDF8'],
     lyrics: [
-      { song: '黑色柳丁 · 摇滚觉醒', line: '今天我心情有一点怪怪的，可是说不出到底为什么，好像有一些悲伤的征兆。' },
-      { song: '普通朋友 · Acoustic R&B', line: '等待，我随时随地在等待，做你感情上的依赖，我没有任何的疑问，这是爱。' }
+      { song: '黑色柳丁 · 2002', line: '今天我心情有一点怪怪的，可是说不出到底为什么，好像有一些悲伤的征兆。' },
+      { song: '普通朋友 · I\'m OK', line: '等待，我随时随地在等待，做你感情上的依赖，我没有任何的疑问，这是爱。' }
+    ]
+  },
+  {
+    id: 'FAYE_WONG',
+    displayName: '菲林夜色',
+    artistName: '王菲 (Faye Wong)',
+    badgeText: 'FAYE · FILM NOIR',
+    genre: 'MANDOPOP',
+    genreLabel: '华语',
+    fontPreset: 'serif',
+    cardStyle: 'editorial_outline',
+    isDark: true,
+    bg: '#091113',
+    surface: '#111B1E',
+    surfaceVariant: '#19272B',
+    primary: '#2DD4BF',
+    secondary: '#FB7185',
+    tertiary: '#FBBF24',
+    text: '#F2F8F8',
+    border: '#22363B',
+    glassBg: 'rgba(17, 27, 30, 0.26)',
+    glassBorder: 'rgba(255, 255, 255, 0.22)',
+    tracks: ['#0F2D2E', '#331823', '#2E2614', '#132638', '#241C36', '#1A2A28'],
+    accents: ['#2DD4BF', '#FB7185', '#FBBF24', '#38BDF8', '#A78BFA', '#34D399'],
+    spectrum: ['#2DD4BF', '#FB7185', '#FBBF24'],
+    lyrics: [
+      { song: '红豆 · 唱游', line: '有时候有时候，我会相信一切有尽头，相聚离开，都有时候。' },
+      { song: '浮躁 · 1996', line: '九月天高人浮躁，一切都还好，只是心情有一点浮躁。' }
+    ]
+  },
+  {
+    id: 'EASON_CHAN',
+    displayName: '唱片留声',
+    artistName: '陈奕迅 (Eason Chan)',
+    badgeText: 'EASON · U87',
+    genre: 'MANDOPOP',
+    genreLabel: '华语',
+    fontPreset: 'serif',
+    cardStyle: 'left_rail',
+    isDark: false,
+    bg: '#F8F5F2',
+    surface: '#FFFFFF',
+    surfaceVariant: '#EFEAE4',
+    primary: '#9F1239',
+    secondary: '#1E4E68',
+    tertiary: '#B45309',
+    text: '#1D1719',
+    border: '#E5DDD6',
+    glassBg: 'rgba(255, 253, 250, 0.40)',
+    glassBorder: 'rgba(255, 255, 255, 0.92)',
+    tracks: ['#FCECEF', '#EAF1F5', '#FBF2E3', '#EBF4EE', '#F2EEF7', '#F4EFEA'],
+    accents: ['#9F1239', '#1E4E68', '#B45309', '#1E5F47', '#6D28D9', '#78432A'],
+    spectrum: ['#9F1239', '#1E4E68', '#B45309'],
+    lyrics: [
+      { song: '浮夸 · U87', line: '你当我是浮夸吧，夸张只因我很怕，似木头似石头的话，得到注意吗。' },
+      { song: '好久不见 · 认了吧', line: '你会不会忽然的出现，在街角的咖啡店，我会带着笑脸挥手寒暄。' }
     ]
   },
   {
@@ -82,7 +161,10 @@ const ARTIST_THEMES = [
     displayName: '午夜星辰',
     artistName: 'Taylor Swift',
     badgeText: 'SWIFT · MIDNIGHTS',
+    genre: 'ENGLISH',
     genreLabel: '欧美',
+    fontPreset: 'serif',
+    cardStyle: 'solid_album',
     isDark: true,
     bg: '#0D1226',
     surface: '#151C38',
@@ -103,11 +185,98 @@ const ARTIST_THEMES = [
     ]
   },
   {
+    id: 'THE_WEEKND',
+    displayName: '余晖幻夜',
+    artistName: 'The Weeknd',
+    badgeText: 'XO · AFTER HOURS',
+    genre: 'ENGLISH',
+    genreLabel: '欧美',
+    fontPreset: 'grotesk',
+    cardStyle: 'solid_album',
+    isDark: true,
+    bg: '#0D090C',
+    surface: '#171015',
+    surfaceVariant: '#231820',
+    primary: '#F43F5E',
+    secondary: '#FB923C',
+    tertiary: '#A855F7',
+    text: '#FAF4F6',
+    border: '#35232E',
+    glassBg: 'rgba(23, 16, 21, 0.26)',
+    glassBorder: 'rgba(255, 255, 255, 0.20)',
+    tracks: ['#381321', '#341E12', '#27173A', '#132638', '#112C24', '#2E1A22'],
+    accents: ['#FB7185', '#FB923C', '#C084FC', '#38BDF8', '#34D399', '#FBBF24'],
+    spectrum: ['#F43F5E', '#FB923C', '#A855F7'],
+    lyrics: [
+      { song: 'Blinding Lights · After Hours', line: 'I said, ooh, I\'m blinded by the lights, no, I can\'t sleep until I feel your touch.' },
+      { song: 'Save Your Tears · 2020', line: 'Take me back \'cause I wanna stay, save your tears for another day.' }
+    ]
+  },
+  {
+    id: 'FRANK_OCEAN',
+    displayName: '白昼画册',
+    artistName: 'Frank Ocean',
+    badgeText: 'BLONDE · EDITORIAL',
+    genre: 'ENGLISH',
+    genreLabel: '欧美',
+    fontPreset: 'grotesk',
+    cardStyle: 'editorial_outline',
+    isDark: false,
+    bg: '#F7F6F2',
+    surface: '#FFFFFF',
+    surfaceVariant: '#ECEBE4',
+    primary: '#15803D',
+    secondary: '#D9480F',
+    tertiary: '#0369A1',
+    text: '#161816',
+    border: '#DFDDD4',
+    glassBg: 'rgba(255, 255, 250, 0.42)',
+    glassBorder: 'rgba(255, 255, 255, 0.94)',
+    tracks: ['#E7F4EC', '#FCEEE8', '#E9F3FA', '#FAF4E4', '#F1EEF7', '#EDF1EC'],
+    accents: ['#15803D', '#C2410C', '#0369A1', '#A16207', '#6D28D9', '#2E5A44'],
+    spectrum: ['#15803D', '#D9480F', '#0369A1'],
+    lyrics: [
+      { song: 'Pink + White · Blonde', line: 'That\'s the way everyday goes, every time we have no control.' },
+      { song: 'Ivy · Blonde', line: 'I thought that I was dreaming when you said you loved me.' }
+    ]
+  },
+  {
+    id: 'LANA_DEL_REY',
+    displayName: '海滨胶片',
+    artistName: 'Lana Del Rey',
+    badgeText: 'LANA · WEST COAST',
+    genre: 'ENGLISH',
+    genreLabel: '欧美',
+    fontPreset: 'serif',
+    cardStyle: 'soft_tint',
+    isDark: false,
+    bg: '#F5F7FA',
+    surface: '#FFFFFF',
+    surfaceVariant: '#EAEFF5',
+    primary: '#0E7490',
+    secondary: '#BE123C',
+    tertiary: '#B45309',
+    text: '#131C24',
+    border: '#DCE4EC',
+    glassBg: 'rgba(255, 255, 255, 0.40)',
+    glassBorder: 'rgba(255, 255, 255, 0.94)',
+    tracks: ['#E6F4F7', '#FCECEF', '#FAF3E4', '#EEF1F9', '#E8F4EF', '#F3EFF6'],
+    accents: ['#0E7490', '#BE123C', '#B45309', '#1D4ED8', '#0F766E', '#6B21A8'],
+    spectrum: ['#0E7490', '#BE123C', '#B45309'],
+    lyrics: [
+      { song: 'Young and Beautiful · 2013', line: 'Will you still love me when I\'m no longer young and beautiful?' },
+      { song: 'Say Yes to Heaven · Honeymoon', line: 'If you dance, I\'ll dance, and if you don\'t, I\'ll dance anyway.' }
+    ]
+  },
+  {
     id: 'AESPA',
     displayName: '超新星金属',
     artistName: 'aespa (에스파)',
     badgeText: 'AESPA · SUPERNOVA',
+    genre: 'KPOP',
     genreLabel: 'K-Pop',
+    fontPreset: 'mono',
+    cardStyle: 'solid_album',
     isDark: true,
     bg: '#090B10',
     surface: '#121521',
@@ -128,11 +297,98 @@ const ARTIST_THEMES = [
     ]
   },
   {
+    id: 'NEWJEANS',
+    displayName: '夏日牛仔',
+    artistName: 'NewJeans (뉴진스)',
+    badgeText: 'NJZ · BUNNIES',
+    genre: 'KPOP',
+    genreLabel: 'K-Pop',
+    fontPreset: 'sans',
+    cardStyle: 'soft_tint',
+    isDark: false,
+    bg: '#F4F8FE',
+    surface: '#FFFFFF',
+    surfaceVariant: '#E8F0FC',
+    primary: '#2563EB',
+    secondary: '#DB2777',
+    tertiary: '#0D9488',
+    text: '#10192B',
+    border: '#D9E4F5',
+    glassBg: 'rgba(255, 255, 255, 0.42)',
+    glassBorder: 'rgba(255, 255, 255, 0.94)',
+    tracks: ['#EAF1FE', '#FDECF5', '#E6F7F4', '#FEF6E4', '#EFEFFD', '#E9F6FA'],
+    accents: ['#1D4ED8', '#BE185D', '#0F766E', '#B45309', '#4F46E5', '#0284C7'],
+    spectrum: ['#2563EB', '#DB2777', '#0D9488'],
+    lyrics: [
+      { song: 'Ditto · OMG', line: 'Stay in the middle, like you a little, don\'t want no riddle, 말해줘 say it back.' },
+      { song: 'Hype Boy · Get Up', line: '\'Cause I know what you like boy, you\'re my chemical hype boy.' }
+    ]
+  },
+  {
+    id: 'IU',
+    displayName: '丁香花语',
+    artistName: 'IU (아이유)',
+    badgeText: 'IU · LILAC',
+    genre: 'KPOP',
+    genreLabel: 'K-Pop',
+    fontPreset: 'serif',
+    cardStyle: 'editorial_outline',
+    isDark: false,
+    bg: '#FAF7FC',
+    surface: '#FFFFFF',
+    surfaceVariant: '#F1EBF7',
+    primary: '#7E22CE',
+    secondary: '#BE185D',
+    tertiary: '#2563EB',
+    text: '#1C1524',
+    border: '#E5DCF0',
+    glassBg: 'rgba(255, 252, 255, 0.42)',
+    glassBorder: 'rgba(255, 255, 255, 0.94)',
+    tracks: ['#F3ECFC', '#FDECF3', '#ECF2FE', '#E7F5EF', '#FCF3E6', '#F2EFF6'],
+    accents: ['#7E22CE', '#BE185D', '#1D4ED8', '#0F766E', '#B45309', '#4338CA'],
+    spectrum: ['#7E22CE', '#BE185D', '#2563EB'],
+    lyrics: [
+      { song: 'LILAC (라일락)', line: '오 라일락 꽃이 지는 날 goodbye, 이런 결말이 어울려 안녕 꽃잎 같은 안녕.' },
+      { song: '밤편지 · Through the Night', line: '이 밤 그날의 반딧불을 당신의 창 가까이 보낼게요.' }
+    ]
+  },
+  {
+    id: 'BLACKPINK',
+    displayName: '粉墨黑胶',
+    artistName: 'BLACKPINK (블랙핑크)',
+    badgeText: 'BP · IN YOUR AREA',
+    genre: 'KPOP',
+    genreLabel: 'K-Pop',
+    fontPreset: 'grotesk',
+    cardStyle: 'left_rail',
+    isDark: true,
+    bg: '#0B090D',
+    surface: '#151119',
+    surfaceVariant: '#211A27',
+    primary: '#FF4794',
+    secondary: '#F9A8D4',
+    tertiary: '#38BDF8',
+    text: '#FAF5F8',
+    border: '#33273A',
+    glassBg: 'rgba(21, 17, 25, 0.26)',
+    glassBorder: 'rgba(255, 255, 255, 0.22)',
+    tracks: ['#361428', '#251836', '#12273B', '#2E2216', '#112C26', '#2B1C28'],
+    accents: ['#FF66A8', '#C084FC', '#38BDF8', '#FBBF24', '#34D399', '#F472B6'],
+    spectrum: ['#FF4794', '#F9A8D4', '#38BDF8'],
+    lyrics: [
+      { song: 'Pink Venom · BORN PINK', line: 'Kick in the door, waving the coco, 팝콘이나 챙겨 껴들 생각 말고.' },
+      { song: 'Shut Down · BORN PINK', line: 'Keep watching me shut it down, BLACKPINK in your area.' }
+    ]
+  },
+  {
     id: 'YORUSHIKA',
     displayName: '盗作之夏',
     artistName: 'ヨルシカ (Yorushika)',
     badgeText: 'YORUSHIKA · SUMMER',
+    genre: 'JPOP',
     genreLabel: '日音',
+    fontPreset: 'serif',
+    cardStyle: 'editorial_outline',
     isDark: false,
     bg: '#F5F7FA',
     surface: '#FFFFFF',
@@ -157,12 +413,15 @@ const ARTIST_THEMES = [
     displayName: '落日微风',
     artistName: '藤井 風 (Fujii Kaze)',
     badgeText: 'KAZE · GROOVE',
+    genre: 'JPOP',
     genreLabel: '日音',
+    fontPreset: 'sans',
+    cardStyle: 'soft_tint',
     isDark: false,
     bg: '#F9F6F0',
     surface: '#FFFFFF',
     surfaceVariant: '#F1ECE1',
-    primary: '#D95338',
+    primary: '#C54025',
     secondary: '#2B6E4E',
     tertiary: '#C88A4B',
     text: '#1F1A16',
@@ -171,10 +430,38 @@ const ARTIST_THEMES = [
     glassBorder: 'rgba(255, 255, 255, 0.94)',
     tracks: ['#FCEEE9', '#E7F3EC', '#FBF3E0', '#F2ECF8', '#E8F2F5', '#F5ECE4'],
     accents: ['#C84328', '#1E5E3F', '#9E6B14', '#5E3F7A', '#1F6378', '#7D4829'],
-    spectrum: ['#D95338', '#2B6E4E', '#C88A4B'],
+    spectrum: ['#C54025', '#2B6E4E', '#C88A4B'],
     lyrics: [
       { song: '満ちてゆく · Overflowing', line: '手を放す、軽くなる、満ちてゆく。' },
       { song: 'きらり · Kirari Groove', line: '新しい日々も拙い過去も、全部がきらり。' }
+    ]
+  },
+  {
+    id: 'YOASOBI',
+    displayName: '群青夜游',
+    artistName: 'YOASOBI',
+    badgeText: 'YOASOBI · ULTRAMARINE',
+    genre: 'JPOP',
+    genreLabel: '日音',
+    fontPreset: 'mono',
+    cardStyle: 'solid_album',
+    isDark: true,
+    bg: '#090F21',
+    surface: '#121A33',
+    surfaceVariant: '#1B2648',
+    primary: '#38BDF8',
+    secondary: '#F43F5E',
+    tertiary: '#FACC15',
+    text: '#F2F6FC',
+    border: '#283763',
+    glassBg: 'rgba(18, 26, 51, 0.26)',
+    glassBorder: 'rgba(255, 255, 255, 0.22)',
+    tracks: ['#13284A', '#341529', '#2B2714', '#211A42', '#102E29', '#1A2540'],
+    accents: ['#38BDF8', '#FB7185', '#FACC15', '#A78BFA', '#34D399', '#60A5FA'],
+    spectrum: ['#38BDF8', '#F43F5E', '#FACC15'],
+    lyrics: [
+      { song: '群青 · THE BOOK', line: '知らず知らず隠してた、本当の声を響かせてよ、ほら。' },
+      { song: '夜に駆ける · 夜驱', line: '騒がしい日々に笑えない君に、思いつく限り眩しい明日を。' }
     ]
   }
 ];
@@ -1375,7 +1662,555 @@ const darkField = new WebGLParticleField(document.getElementById('dark-canvas'),
   canRun: canRunMotion
 });
 
-const allFields = [heroField, morphLeftField, morphRightField, darkField];
+// ============================================================
+// 2C. WebGL GLSL 1:1 复刻 AboutOrbit3DHero.kt 光学玻璃轨道雕塑
+// ============================================================
+const ABOUT_ORBIT_VERT = `
+attribute vec2 aPos;
+void main() {
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}
+`;
+
+const ABOUT_ORBIT_FRAG = `
+precision highp float;
+uniform vec2 uResolution;
+uniform vec4 uViewParams;
+uniform vec4 uParallaxRipple;
+uniform vec2 uRippleOrigin;
+
+const vec3 U_SPACE_TOP = vec3(0.0863, 0.0706, 0.2196);
+const vec3 U_SPACE_MID = vec3(0.1608, 0.1216, 0.3882);
+const vec3 U_SPACE_DEEP = vec3(0.0471, 0.0431, 0.1333);
+const vec3 U_WARM_CORE = vec3(1.0000, 0.4196, 0.1686);
+const vec3 U_WARM_GLOW = vec3(1.0000, 0.6078, 0.2392);
+const vec3 U_VIOLET_CORE = vec3(0.6588, 0.3333, 0.9686);
+const vec3 U_LAVENDER_RIM = vec3(0.7686, 0.7098, 0.9922);
+
+float safePow(float x, float p) { return x > 1e-4 ? pow(x, p) : 0.0; }
+float ignNoise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+vec2 rot2(vec2 p, float c, float s) { return vec2(p.x * c - p.y * s, p.x * s + p.y * c); }
+vec3 safeNorm3(vec3 v) { return v / max(length(v), 1e-4); }
+
+vec3 safeRefract(vec3 inc, vec3 n, float eta) {
+  float cosi = clamp(-dot(n, inc), 0.0, 1.0);
+  float k = 1.0 - eta * eta * (1.0 - cosi * cosi);
+  return k > 0.0 ? safeNorm3(eta * inc + (eta * cosi - sqrt(k)) * n) : safeNorm3(reflect(inc, n));
+}
+
+vec3 sampleBackdrop(vec3 dir, float timeSec) {
+  vec2 skyUv = clamp(vec2(dir.x * 0.88 + 0.5, -dir.y * 0.88 + 0.5), vec2(0.0), vec2(1.0));
+  vec2 warp = vec2(sin(skyUv.y * 3.1 + timeSec * 0.19) * 0.042, cos(skyUv.x * 2.6 - timeSec * 0.16) * 0.036);
+  vec2 wuv = skyUv + warp;
+  vec3 baseCol = wuv.y < 0.48
+    ? mix(U_SPACE_TOP, U_SPACE_MID, smoothstep(0.0, 0.48, wuv.y))
+    : mix(U_SPACE_MID, U_SPACE_DEEP, smoothstep(0.48, 1.0, wuv.y));
+  float dTopGlow = length((wuv - vec2(0.56, 0.22)) * vec2(0.84, 1.28));
+  float topGlow = clamp(1.0 - dTopGlow, 0.0, 1.0);
+  baseCol = mix(baseCol, mix(U_SPACE_MID, U_LAVENDER_RIM, 0.24), topGlow * topGlow * 0.36);
+  float dBokehV = length((wuv - vec2(0.86, 0.20)) * vec2(1.08, 0.90));
+  float bV = clamp(1.0 - dBokehV / 0.88, 0.0, 1.0);
+  baseCol += U_VIOLET_CORE * (bV * bV * 0.18);
+  float dBokehW = length((wuv - vec2(0.20, 0.86)) * vec2(0.90, 1.12));
+  float bW = clamp(1.0 - dBokehW / 0.72, 0.0, 1.0);
+  baseCol += U_WARM_CORE * (bW * bW * 0.26);
+  float diagLine = wuv.y - (0.43 + wuv.x * 0.36);
+  float darkSweep = smoothstep(-0.015, 0.055, diagLine) * (1.0 - smoothstep(0.32, 0.88, wuv.x));
+  baseCol = mix(baseCol, U_SPACE_DEEP * 0.62, darkSweep * 0.86);
+  return clamp(baseCol, vec3(0.0), vec3(1.0));
+}
+
+vec4 intersectEllipsoid(vec3 ro, vec3 rd, vec3 center, vec3 invScale, float cRoll, float sRoll, float cTilt, float sTilt, float dofWidth) {
+  vec3 roL = ro - center;
+  vec3 rdL = rd;
+  vec2 roXY = rot2(roL.xy, cRoll, -sRoll); roL = vec3(roXY, roL.z);
+  vec2 rdXY = rot2(rdL.xy, cRoll, -sRoll); rdL = vec3(rdXY, rdL.z);
+  vec2 roYZ = rot2(roL.yz, cTilt, -sTilt); roL = vec3(roL.x, roYZ);
+  vec2 rdYZ = rot2(rdL.yz, cTilt, -sTilt); rdL = vec3(rdL.x, rdYZ);
+  vec3 oc = roL * invScale;
+  vec3 rds = rdL * invScale;
+  float a = max(dot(rds, rds), 1e-4);
+  float b = dot(oc, rds);
+  float disc = b * b - a * (dot(oc, oc) - 1.0);
+  float hitFlag = disc > 0.0 ? 1.0 : 0.0;
+  float safeRoot = sqrt(max(disc, 0.0));
+  return vec4((-b - safeRoot) / a, (-b + safeRoot) / a, smoothstep(0.0, max(dofWidth, 1e-3), disc), hitFlag);
+}
+
+vec3 ellipsoidNormal(vec3 ro, vec3 rd, float tHit, vec3 center, vec3 invScale, float cRoll, float sRoll, float cTilt, float sTilt) {
+  vec3 pL = ro + rd * tHit - center;
+  vec2 pXY = rot2(pL.xy, cRoll, -sRoll); pL = vec3(pXY, pL.z);
+  vec2 pYZ = rot2(pL.yz, cTilt, -sTilt); pL = vec3(pL.x, pYZ);
+  vec3 nL = safeNorm3(pL * invScale * invScale);
+  vec2 nYZ = rot2(nL.yz, cTilt, sTilt); nL = vec3(nL.x, nYZ);
+  vec2 nXY = rot2(nL.xy, cRoll, sRoll); nL = vec3(nXY, nL.z);
+  vec3 nW = safeNorm3(nL);
+  return dot(rd, nW) > 0.0 ? -nW : nW;
+}
+
+vec4 evalOrbitRing(vec3 ro, vec3 rd, vec3 center, vec3 uAxis, vec3 vAxis, vec3 normal, float radius, float coreWidth, float haloDecay) {
+  float denom = dot(rd, normal);
+  float validPlane = abs(denom) > 1e-4 ? 1.0 : 0.0;
+  float tPlane = dot(center - ro, normal) / (abs(denom) > 1e-4 ? denom : 1.0);
+  float frontValid = validPlane * (tPlane > 0.12 ? 1.0 : 0.0);
+  vec3 rel = ro + rd * max(tPlane, 0.0) - center;
+  float u = dot(rel, uAxis);
+  float v = dot(rel, vAxis);
+  float dr = abs(length(vec2(u, v)) - radius);
+  float coreLin = clamp(1.0 - dr / max(coreWidth, 1e-4), 0.0, 1.0);
+  float ang = (abs(u) + abs(v)) > 1e-4 ? atan(v, u) : 0.0;
+  return vec4(tPlane, (coreLin * coreLin * coreLin + exp(-dr * haloDecay) * 0.42) * frontValid, ang, frontValid);
+}
+
+float schlickFresnel(float ndv) {
+  float f1 = clamp(1.0 - ndv, 0.0, 1.0);
+  float f2 = f1 * f1;
+  return 0.04 + 0.96 * (f2 * f2 * f1);
+}
+
+float spec16(vec3 n, vec3 lDir, vec3 viewDir) {
+  float ndh = clamp(dot(n, safeNorm3(lDir + viewDir)), 0.0, 1.0);
+  float s2 = ndh * ndh; float s4 = s2 * s2; float s8 = s4 * s4;
+  return s8 * s8;
+}
+
+void main() {
+  vec2 res = max(uResolution, vec2(1.0));
+  vec2 fragCoord = vec2(gl_FragCoord.x, res.y - gl_FragCoord.y);
+  float minDim = max(min(res.x, res.y), 1.0);
+  float aspect = res.x / res.y;
+  vec2 uv = fragCoord / res;
+  vec2 p = (fragCoord - res * 0.5) / minDim;
+  p.y = -p.y;
+
+  float timeSec = uViewParams.x;
+  float dragYaw = uViewParams.y;
+  float dragPitch = uViewParams.z;
+  float breath01 = clamp(uViewParams.w, 0.0, 1.0);
+  float px = clamp(uParallaxRipple.x, -1.0, 1.0);
+  float py = clamp(uParallaxRipple.y, -1.0, 1.0);
+  float rippleP = clamp(uParallaxRipple.z, 0.0, 1.0);
+  float rippleS = clamp(uParallaxRipple.w, 0.0, 1.0);
+
+  vec2 ripDelta = (uv - uRippleOrigin) * vec2(aspect, 1.0);
+  float ripDist = length(ripDelta);
+  float ripArg = (ripDist - rippleP * 1.18) * 13.5;
+  float ripFade = 1.0 - rippleP;
+  float rippleWave = exp(-min(ripArg * ripArg, 40.0)) * (ripFade * ripFade) * rippleS;
+  vec2 ripDir = ripDelta / max(ripDist, 1e-4);
+
+  float yaw = dragYaw + px * 0.28 + sin(timeSec * 0.42) * 0.09;
+  float pitch = dragPitch + py * 0.20 + cos(timeSec * 0.34) * 0.05;
+  float cy = cos(yaw), sy = sin(yaw), cp = cos(pitch), sp = sin(pitch);
+
+  vec3 pivot = vec3(0.0, 0.0, -0.14);
+  vec3 ro = vec3(0.0, 0.0, 3.20) - pivot;
+  vec3 rd = safeNorm3(vec3(p * 1.15 + ripDir * (rippleWave * 0.032), -1.0));
+  vec2 roXZ = rot2(ro.xz, cy, sy); ro = vec3(roXZ.x, ro.y, roXZ.y);
+  vec2 rdXZ = rot2(rd.xz, cy, sy); rd = vec3(rdXZ.x, rd.y, rdXZ.y);
+  vec2 roYZ = rot2(ro.yz, cp, sp); ro = vec3(ro.x, roYZ.x, roYZ.y);
+  vec2 rdYZ = rot2(rd.yz, cp, sp); rd = vec3(rd.x, rdYZ.x, rdYZ.y);
+  ro += pivot;
+
+  vec3 viewDir = -rd;
+  vec3 keyLight = safeNorm3(vec3(-0.56, 0.68, 0.48));
+  vec3 warmLight = safeNorm3(vec3(0.62, -0.58, 0.52));
+  vec2 glyphDelta = (uv - vec2(0.5, 0.45)) / vec2(0.36, 0.14);
+  float glyphClear = smoothstep(0.58, 1.38, length(glyphDelta));
+
+  vec3 col = sampleBackdrop(rd, timeSec);
+
+  vec3 cA = vec3(-0.34 + sin(timeSec * 0.36) * 0.032, -1.78 + breath01 * 0.038, -0.44);
+  vec3 invA = vec3(1.0 / 2.05, 1.0 / 1.32, 1.0 / 0.92);
+  float cRA = cos(0.22), sRA = sin(0.22), cTA = cos(-0.08), sTA = sin(-0.08);
+  vec4 hitA = intersectEllipsoid(ro, rd, cA, invA, cRA, sRA, cTA, sTA, 0.052);
+  vec3 transA = vec3(1.0);
+  if (hitA.z > 0.001) {
+    float tHitA = max(hitA.x, 0.0);
+    float thickA = max(hitA.y - tHitA, 0.0);
+    vec3 nA = ellipsoidNormal(ro, rd, tHitA, cA, invA, cRA, sRA, cTA, sTA);
+    float ndvA = clamp(dot(viewDir, nA), 0.0, 1.0);
+    float fresA = schlickFresnel(ndvA);
+    float f1A = clamp(1.0 - ndvA, 0.0, 1.0);
+    vec3 refrA = vec3(
+      sampleBackdrop(safeRefract(rd, nA, 1.0 / 1.46), timeSec).r,
+      sampleBackdrop(safeRefract(rd, nA, 1.0 / 1.485), timeSec).g,
+      sampleBackdrop(safeRefract(rd, nA, 1.0 / 1.515), timeSec).b
+    );
+    float attenA = exp(-thickA * 0.92);
+    transA = vec3(mix(0.96, 0.78, 1.0 - attenA), mix(0.72, 0.30, 1.0 - attenA), mix(0.56, 0.16, 1.0 - attenA));
+    float crestA = clamp(nA.y * 0.68 + 0.32, 0.0, 1.0);
+    vec3 deepTang = mix(U_WARM_CORE, vec3(0.95, 0.28, 0.08), 0.32);
+    vec3 amberBody = mix(deepTang, U_WARM_GLOW, clamp(crestA * crestA * 0.78 + f1A * 0.38, 0.0, 1.0));
+    vec3 glassA = mix(refrA * transA, amberBody, 0.88);
+    glassA += mix(U_WARM_GLOW, vec3(1.0, 0.90, 0.76), 0.52) * clamp(safePow(f1A, 1.85) * crestA * 0.64, 0.0, 0.48);
+    glassA += mix(U_WARM_GLOW, vec3(1.0, 0.95, 0.90), 0.42) * (fresA * 0.34 + spec16(nA, keyLight, viewDir) * 0.26);
+    glassA += U_WARM_GLOW * (rippleWave * 0.22);
+    col = mix(col, glassA, hitA.z * 0.98);
+  }
+
+  vec3 cB = vec3(0.52 + cos(timeSec * 0.30) * 0.028, 0.06 + breath01 * 0.032, -0.14);
+  vec3 invB = vec3(1.0 / 2.14, 1.0 / 1.18, 1.0 / 0.86);
+  float cRB = cos(0.38), sRB = sin(0.38), cTB = cos(0.10), sTB = sin(0.10);
+  vec4 hitB = intersectEllipsoid(ro, rd, cB, invB, cRB, sRB, cTB, sTB, 0.032);
+  vec3 transB = vec3(1.0);
+  if (hitB.z > 0.001) {
+    float tHitB = max(hitB.x, 0.0);
+    float thickB = max(hitB.y - tHitB, 0.0);
+    vec3 nB = ellipsoidNormal(ro, rd, tHitB, cB, invB, cRB, sRB, cTB, sTB);
+    vec3 hpB = ro + rd * tHitB;
+    float ndvB = clamp(dot(viewDir, nB), 0.0, 1.0);
+    float fresB = schlickFresnel(ndvB);
+    float f1B = clamp(1.0 - ndvB, 0.0, 1.0);
+    vec3 refrEnvB = vec3(
+      sampleBackdrop(safeRefract(rd, nB, 1.0 / 1.46), timeSec).r,
+      sampleBackdrop(safeRefract(rd, nB, 1.0 / 1.485), timeSec).g,
+      sampleBackdrop(safeRefract(rd, nB, 1.0 / 1.515), timeSec).b
+    );
+    vec3 behindMix = mix(refrEnvB, col, hitA.z > 0.01 ? 0.82 : 0.44);
+    float warmZone = clamp(-nB.y * 0.90 + 0.28 + hpB.x * 0.14, 0.0, 1.0);
+    float warmEdge = safePow(clamp(f1B * 1.08, 0.0, 1.0), 1.35) * warmZone;
+    float upperArc = clamp(nB.y * 0.78 + 0.22, 0.0, 1.0);
+    float attenB = exp(-thickB * 0.68);
+    transB = vec3(mix(0.92, 0.62, 1.0 - attenB), mix(0.72, 0.36, 1.0 - attenB), mix(0.94, 0.76, 1.0 - attenB));
+    vec3 violetTint = mix(mix(U_SPACE_MID, U_VIOLET_CORE, 0.46 + upperArc * 0.14), U_LAVENDER_RIM, upperArc * f1B * 0.46);
+    vec3 internalGlow = mix(violetTint, mix(U_VIOLET_CORE, U_WARM_CORE, 0.58), clamp(warmZone * (0.34 + f1B * 0.56), 0.0, 0.82));
+    internalGlow = mix(internalGlow, U_WARM_CORE, clamp(warmEdge * 1.05, 0.0, 0.94));
+    vec3 glassB = mix(behindMix * transB, internalGlow, clamp(0.30 + (1.0 - attenB) * 0.32 + f1B * 0.24, 0.0, 0.86) * 0.78);
+    glassB += mix(U_WARM_CORE, U_WARM_GLOW, clamp(warmEdge * 0.85, 0.0, 1.0)) * clamp(warmEdge * warmEdge * 0.66, 0.0, 0.52);
+    glassB += mix(U_LAVENDER_RIM, vec3(0.96, 0.95, 1.0), upperArc * 0.52) * clamp(safePow(f1B, 2.35) * (0.28 + upperArc * 0.42), 0.0, 0.42);
+    glassB += mix(U_LAVENDER_RIM, vec3(1.0), 0.45) * (fresB * 0.28);
+    glassB += vec3(0.94, 0.92, 1.0) * (spec16(nB, keyLight, viewDir) * 0.22);
+    glassB += U_WARM_GLOW * (spec16(nB, warmLight, viewDir) * 0.22);
+    glassB += mix(U_LAVENDER_RIM, U_WARM_GLOW, 0.42) * (rippleWave * 0.24);
+    float overlap = hitA.z * hitB.z * (1.0 - abs(f1B - 0.50) * 1.45);
+    glassB += mix(U_VIOLET_CORE, U_WARM_CORE, 0.44) * (clamp(overlap, 0.0, 1.0) * 0.22);
+    col = mix(col, glassB, hitB.z * 0.95);
+  }
+
+  float bScale = 1.0 + 0.020 * breath01;
+  vec3 cC = vec3(-0.06, 0.02, 0.30);
+  vec3 invC = vec3(1.0 / (1.42 * bScale), 1.0 / (1.10 * bScale), 1.0 / 0.72);
+  vec4 hitC = intersectEllipsoid(ro, rd, cC, invC, cos(-0.16), sin(-0.16), 1.0, 0.0, 0.068);
+  vec3 transC = vec3(0.95, 0.94, 0.98);
+  if (hitC.z > 0.001) {
+    float tHitC = max(hitC.x, 0.0);
+    float thickC = max(hitC.y - tHitC, 0.0);
+    vec3 nC = ellipsoidNormal(ro, rd, tHitC, cC, invC, cos(-0.16), sin(-0.16), 1.0, 0.0);
+    float ndvC = clamp(dot(viewDir, nC), 0.0, 1.0);
+    float fresC = schlickFresnel(ndvC);
+    float f1C = clamp(1.0 - ndvC, 0.0, 1.0);
+    vec3 refrC = vec3(
+      sampleBackdrop(safeRefract(rd, nC, 1.0 / 1.46), timeSec).r,
+      sampleBackdrop(safeRefract(rd, nC, 1.0 / 1.485), timeSec).g,
+      sampleBackdrop(safeRefract(rd, nC, 1.0 / 1.515), timeSec).b
+    );
+    float rimFadeC = 0.24 + 0.76 * glyphClear;
+    float dispBand = safePow(f1C, 2.8) * rimFadeC;
+    vec3 glassC = mix(col * transC, refrC, 0.08 + dispBand * 0.20);
+    glassC += vec3(U_WARM_GLOW.r * f1C * 0.72, U_LAVENDER_RIM.g * f1C * 0.68, U_VIOLET_CORE.b * f1C * 0.98) * (dispBand * 0.30);
+    glassC += mix(U_LAVENDER_RIM, vec3(0.98, 0.97, 1.0), 0.58) * ((fresC * 0.30 + safePow(f1C, 3.8) * 0.18) * rimFadeC);
+    glassC += vec3(0.96, 0.95, 1.0) * (spec16(nC, keyLight, viewDir) * 0.18 * rimFadeC);
+    glassC += U_WARM_GLOW * (spec16(nC, warmLight, viewDir) * 0.12 * rimFadeC);
+    glassC += U_LAVENDER_RIM * (rippleWave * 0.22 + exp(-thickC * 1.8) * 0.015);
+    col = mix(col, glassC, hitC.z * (0.14 + f1C * 0.36 * rimFadeC));
+  }
+
+  float ringGlyphMask = 0.08 + 0.92 * glyphClear;
+  vec4 ring1 = evalOrbitRing(ro, rd, vec3(0.0, 0.04, -0.06), vec3(0.9135, -0.4067, 0.0), vec3(0.1474, 0.3310, 0.9320), safeNorm3(vec3(-0.3791, -0.8514, 0.3624)), 1.68, 0.018, 11.5);
+  if (ring1.y > 0.002) {
+    float w1 = 0.5 + 0.5 * sin(ring1.z - timeSec * 1.10);
+    float w1_2 = w1 * w1;
+    float comet1 = w1_2 * w1_2 * w1_2 * w1_2;
+    vec3 r1Col = mix(mix(U_LAVENDER_RIM, U_WARM_GLOW, (0.5 + 0.5 * sin(ring1.z + 0.65)) * 0.72), vec3(1.0, 0.97, 0.92), comet1 * 0.68);
+    vec3 occl1 = vec3(1.0);
+    if (hitA.w > 0.5 && ring1.x > max(hitA.x, 0.0)) occl1 *= mix(vec3(1.0), transA * 0.45, hitA.z);
+    if (hitB.w > 0.5 && ring1.x > max(hitB.x, 0.0)) occl1 *= mix(vec3(1.0), transB * 0.56, hitB.z);
+    if (hitC.w > 0.5 && ring1.x > max(hitC.x, 0.0)) occl1 *= mix(vec3(1.0), transC * 0.88, hitC.z);
+    col += r1Col * occl1 * clamp(ring1.y * (0.28 + comet1 * 0.52) * (1.0 + rippleWave * 1.25) * ringGlyphMask, 0.0, 0.64);
+  }
+
+  vec4 ring2 = evalOrbitRing(ro, rd, vec3(-0.02, 0.06, -0.06), vec3(0.8678, 0.4969, 0.0), vec3(-0.2342, 0.4090, 0.8820), safeNorm3(vec3(0.4383, -0.7654, 0.4713)), 1.44, 0.013, 14.5);
+  if (ring2.y > 0.002) {
+    float w2 = 0.5 + 0.5 * sin(-ring2.z - timeSec * 0.85 + 2.1);
+    float w2_2 = w2 * w2;
+    float comet2 = w2_2 * w2_2 * w2_2 * w2_2;
+    vec3 r2Col = mix(mix(U_LAVENDER_RIM, vec3(0.96, 0.95, 1.0), 0.46 + comet2 * 0.42), U_WARM_GLOW, comet2 * 0.22);
+    vec3 occl2 = vec3(1.0);
+    if (hitA.w > 0.5 && ring2.x > max(hitA.x, 0.0)) occl2 *= mix(vec3(1.0), transA * 0.42, hitA.z);
+    if (hitB.w > 0.5 && ring2.x > max(hitB.x, 0.0)) occl2 *= mix(vec3(1.0), transB * 0.54, hitB.z);
+    if (hitC.w > 0.5 && ring2.x > max(hitC.x, 0.0)) occl2 *= mix(vec3(1.0), transC * 0.90, hitC.z);
+    col += r2Col * occl2 * clamp(ring2.y * (0.20 + comet2 * 0.40) * (1.0 + rippleWave * 1.15) * ringGlyphMask, 0.0, 0.48);
+  }
+
+  float dText = length((uv - vec2(0.5, 0.45)) * vec2(1.10, 1.95));
+  float textShield = clamp(1.0 - dText / 0.56, 0.0, 1.0);
+  col = mix(col, col * 0.88 + U_SPACE_TOP * 0.10, textShield * textShield * 0.28);
+  col += mix(U_LAVENDER_RIM, U_WARM_GLOW, 0.45) * (rippleWave * 0.18);
+  vec3 overCol = max(col - vec3(0.76), vec3(0.0));
+  col = min(col, vec3(0.76)) + overCol / (overCol + vec3(0.24)) * vec3(0.24);
+  vec2 edgeDist = abs(uv - vec2(0.5)) * 2.0;
+  col *= 1.0 - clamp(edgeDist.x * edgeDist.x * 0.08 + edgeDist.y * edgeDist.y * 0.10, 0.0, 0.16);
+  col += U_LAVENDER_RIM * (exp(-max(fragCoord.y, 0.0) / 3.0) * 0.11);
+  col += vec3((ignNoise(fragCoord) - 0.5) * (1.8 / 255.0));
+  gl_FragColor = vec4(clamp(col, vec3(0.0), vec3(1.0)), 1.0);
+}
+`;
+
+class AboutOrbit3DField {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.gl = null;
+    this.ctx2d = null;
+    this.program = null;
+    this.rafId = 0;
+    this.running = false;
+    this.isVisible = false;
+    this.timeSec = 1.6;
+    this.lastTs = 0;
+    this.dragYaw = 0;
+    this.dragPitch = 0;
+    this.targetYaw = 0;
+    this.targetPitch = 0;
+    this.dragging = false;
+    this.parallaxX = 0;
+    this.parallaxY = 0;
+    this.targetPx = 0;
+    this.targetPy = 0;
+    this.rippleProgress = 1;
+    this.rippleStrength = 0;
+    this.rippleOriginX = 0.5;
+    this.rippleOriginY = 0.5;
+    this.init();
+    this.resize();
+    this.draw();
+    window.addEventListener('resize', () => { this.resize(); this.draw(); }, { passive: true });
+  }
+
+  init() {
+    if (!this.canvas) return;
+    const gl = this.canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, preserveDrawingBuffer: false });
+    if (gl) {
+      const compile = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+          gl.deleteShader(s);
+          return null;
+        }
+        return s;
+      };
+      const vs = compile(gl.VERTEX_SHADER, ABOUT_ORBIT_VERT);
+      const fs = compile(gl.FRAGMENT_SHADER, ABOUT_ORBIT_FRAG);
+      if (vs && fs) {
+        const prog = gl.createProgram();
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        if (gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          this.gl = gl;
+          this.program = prog;
+          gl.useProgram(prog);
+          const buf = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+          const loc = gl.getAttribLocation(prog, 'aPos');
+          gl.enableVertexAttribArray(loc);
+          gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+          this.uRes = gl.getUniformLocation(prog, 'uResolution');
+          this.uView = gl.getUniformLocation(prog, 'uViewParams');
+          this.uPR = gl.getUniformLocation(prog, 'uParallaxRipple');
+          this.uOrig = gl.getUniformLocation(prog, 'uRippleOrigin');
+          return;
+        }
+      }
+    }
+    this.ctx2d = this.canvas.getContext('2d');
+  }
+
+  resize() {
+    if (!this.canvas) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const w = Math.max(1, Math.round((rect.width || 320) * dpr));
+    const h = Math.max(1, Math.round((rect.height || 308) * dpr));
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    if (this.gl) {
+      this.gl.viewport(0, 0, w, h);
+    }
+  }
+
+  triggerRipple(normX = 0.5, normY = 0.5) {
+    this.rippleOriginX = Math.max(0, Math.min(1, normX));
+    this.rippleOriginY = Math.max(0, Math.min(1, normY));
+    this.rippleProgress = 0;
+    this.rippleStrength = 1;
+    this.draw();
+    this.syncRunning();
+  }
+
+  setVisible(isVisible) {
+    this.isVisible = !!isVisible;
+    this.syncRunning();
+  }
+
+  start() {
+    this.syncRunning();
+  }
+
+  stop() {
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+    this.running = false;
+    this.lastTs = 0;
+    this.draw();
+  }
+
+  syncRunning() {
+    const shouldRun = this.isVisible && !document.hidden && !isMotionPaused();
+    if (shouldRun && !this.running) {
+      this.running = true;
+      this.lastTs = 0;
+      this.rafId = requestAnimationFrame((ts) => this.tick(ts));
+    } else if (!shouldRun && this.running) {
+      this.stop();
+    }
+  }
+
+  tick(ts) {
+    if (!this.running) return;
+    const dt = this.lastTs ? Math.min(0.05, Math.max(0, (ts - this.lastTs) / 1000)) : 0.016;
+    this.lastTs = ts;
+    this.timeSec += dt;
+    const k = 1 - Math.exp(-dt * 8.5);
+    this.parallaxX += (this.targetPx - this.parallaxX) * k;
+    this.parallaxY += (this.targetPy - this.parallaxY) * k;
+    if (!this.dragging) {
+      const springK = 1 - Math.exp(-dt * 6.5);
+      this.dragYaw += (0 - this.dragYaw) * springK;
+      this.dragPitch += (0 - this.dragPitch) * springK;
+    } else {
+      this.dragYaw += (this.targetYaw - this.dragYaw) * k;
+      this.dragPitch += (this.targetPitch - this.dragPitch) * k;
+    }
+    if (this.rippleStrength > 0.005) {
+      this.rippleProgress += dt / 0.95;
+      if (this.rippleProgress >= 1) {
+        this.rippleProgress = 1;
+        this.rippleStrength = 0;
+      }
+    }
+    this.draw();
+    this.rafId = requestAnimationFrame((nextTs) => this.tick(nextTs));
+  }
+
+  draw() {
+    if (this.gl && this.program) {
+      const gl = this.gl;
+      gl.useProgram(this.program);
+      gl.uniform2f(this.uRes, this.canvas.width, this.canvas.height);
+      const breath01 = 0.5 + 0.5 * Math.sin(this.timeSec * 0.9);
+      gl.uniform4f(this.uView, this.timeSec, this.dragYaw, this.dragPitch, breath01);
+      gl.uniform4f(this.uPR, this.parallaxX, this.parallaxY, this.rippleProgress, this.rippleStrength);
+      gl.uniform2f(this.uOrig, this.rippleOriginX, this.rippleOriginY);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      return;
+    }
+    if (this.ctx2d) {
+      const ctx = this.ctx2d;
+      const w = this.canvas.width;
+      const h = this.canvas.height;
+      const bg = ctx.createLinearGradient(0, 0, w, h);
+      bg.addColorStop(0, '#161238');
+      bg.addColorStop(0.55, '#291f63');
+      bg.addColorStop(1, '#0c0b22');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+      const orb1 = ctx.createRadialGradient(w * 0.3, h * 0.88, w * 0.05, w * 0.3, h * 0.88, w * 0.55);
+      orb1.addColorStop(0, 'rgba(255, 155, 61, 0.92)');
+      orb1.addColorStop(0.65, 'rgba(255, 107, 43, 0.72)');
+      orb1.addColorStop(1, 'rgba(255, 107, 43, 0)');
+      ctx.fillStyle = orb1;
+      ctx.fillRect(0, 0, w, h);
+      const orb2 = ctx.createRadialGradient(w * 0.62, h * 0.48, w * 0.08, w * 0.62, h * 0.48, w * 0.52);
+      orb2.addColorStop(0, 'rgba(196, 181, 253, 0.55)');
+      orb2.addColorStop(0.6, 'rgba(168, 85, 247, 0.46)');
+      orb2.addColorStop(1, 'rgba(41, 31, 99, 0)');
+      ctx.fillStyle = orb2;
+      ctx.fillRect(0, 0, w, h);
+    }
+  }
+}
+
+const aboutOrbitField = new AboutOrbit3DField(document.getElementById('about3d-canvas'));
+const about3dCardEl = document.getElementById('about3d-hero-card');
+if (about3dCardEl) {
+  let startX = 0;
+  let startY = 0;
+  let moved = false;
+  about3dCardEl.addEventListener('pointermove', (e) => {
+    const rect = about3dCardEl.getBoundingClientRect();
+    const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
+    const ny = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1;
+    aboutOrbitField.targetPx = Math.max(-1, Math.min(1, nx * 0.65));
+    aboutOrbitField.targetPy = Math.max(-1, Math.min(1, -ny * 0.65));
+    if (aboutOrbitField.dragging) {
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.hypot(dx, dy) > 6) moved = true;
+      aboutOrbitField.targetYaw = Math.max(-0.85, Math.min(0.85, dx * 0.006));
+      aboutOrbitField.targetPitch = Math.max(-0.35, Math.min(0.35, dy * 0.0025));
+    }
+  }, { passive: true });
+  about3dCardEl.addEventListener('pointerdown', (e) => {
+    if (e.target instanceof Element && e.target.closest('#about3d-ota-pill')) return;
+    aboutOrbitField.dragging = true;
+    startX = e.clientX;
+    startY = e.clientY;
+    moved = false;
+  }, { passive: true });
+  const endDrag = (e) => {
+    if (!aboutOrbitField.dragging) return;
+    aboutOrbitField.dragging = false;
+    aboutOrbitField.targetYaw = 0;
+    aboutOrbitField.targetPitch = 0;
+    if (!moved && e && e.type === 'pointerup') {
+      const rect = about3dCardEl.getBoundingClientRect();
+      aboutOrbitField.triggerRipple(
+        (e.clientX - rect.left) / Math.max(rect.width, 1),
+        (e.clientY - rect.top) / Math.max(rect.height, 1)
+      );
+    }
+  };
+  window.addEventListener('pointerup', endDrag, { passive: true });
+  window.addEventListener('pointercancel', endDrag, { passive: true });
+  about3dCardEl.addEventListener('pointerleave', () => {
+    aboutOrbitField.targetPx = 0;
+    aboutOrbitField.targetPy = 0;
+  }, { passive: true });
+}
+
+const aboutOtaPillBtn = document.getElementById('about3d-ota-pill');
+let aboutOtaTimer = 0;
+aboutOtaPillBtn?.addEventListener('click', () => {
+  clearTimeout(aboutOtaTimer);
+  aboutOtaPillBtn.textContent = '正在检查…';
+  aboutOrbitField.triggerRipple(0.5, 0.84);
+  aboutOtaTimer = setTimeout(() => {
+    aboutOtaPillBtn.textContent = '已是最新版本 v2.0.0';
+    aboutOtaTimer = setTimeout(() => {
+      aboutOtaPillBtn.textContent = '已是最新版本';
+    }, 1800);
+  }, 650);
+});
+
+const allFields = [heroField, morphLeftField, morphRightField, darkField, aboutOrbitField];
 const lightFields = [heroField];
 
 // 初始根据首屏实际位置设定可见态，避免离屏 WebGL 在首个 IO 回调前无谓调度 rAF
@@ -2006,9 +2841,9 @@ window.addEventListener('resize', () => {
 
     allFields.forEach((f) => {
       f.resize();
-      f.seedPoints();
-      if (f.stepSimulation) f.stepSimulation(f.time);
-      else f.step(0.016);
+      if (typeof f.seedPoints === 'function') f.seedPoints();
+      if (typeof f.stepSimulation === 'function') f.stepSimulation(f.time);
+      else if (typeof f.step === 'function') f.step(0.016);
       f.draw();
     });
     measureBouncerOffsets();
@@ -2443,6 +3278,32 @@ dayTodayBtn?.addEventListener('click', () => {
   renderDaySchedule(dir);
 });
 
+let currentCardStyle = 'left_rail';
+let currentFontPreset = 'grotesk';
+
+function syncCardStyleUi() {
+  phoneShell?.setAttribute('data-card-style', currentCardStyle);
+  phoneShell?.setAttribute('data-font-preset', currentFontPreset);
+  document.querySelectorAll('.style-chip-btn').forEach((btn) => {
+    const active = btn.getAttribute('data-card-style') === currentCardStyle;
+    btn.classList.toggle('is-active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  const chip = document.getElementById('preview-theme-chip');
+  if (chip) {
+    chip.textContent = `${currentTheme.displayName} · ${currentTheme.genreLabel} · ${FONT_PRESET_LABELS[currentFontPreset] || '无衬线'}`;
+  }
+}
+
+document.querySelectorAll('.style-chip-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const style = btn.getAttribute('data-card-style');
+    if (!style) return;
+    currentCardStyle = style;
+    syncCardStyleUi();
+  });
+});
+
 let previewThemeDotsBuilt = false;
 function syncPreviewThemeDots() {
   if (!previewThemeBar) return;
@@ -2453,6 +3314,7 @@ function syncPreviewThemeDots() {
       btn.type = 'button';
       btn.className = 'theme-dot-btn';
       btn.setAttribute('data-theme-id', theme.id);
+      btn.setAttribute('title', `${theme.displayName}（${theme.genreLabel}）`);
       btn.setAttribute('aria-label', `切换到 ${theme.displayName}`);
       btn.innerHTML = `
         <span class="theme-dot-swatch" style="background: ${theme.primary};"></span>
@@ -2500,8 +3362,11 @@ function applyTheme(themeId, syncParticles = false) {
   const themeChanged = hasInitialThemeApplied && currentTheme.id !== found.id;
   hasInitialThemeApplied = true;
   currentTheme = found;
+  currentCardStyle = found.cardStyle || 'left_rail';
+  currentFontPreset = found.fontPreset || 'sans';
   currentLyricIndex = 0;
   widgetLyricIndex = 0;
+  syncCardStyleUi();
 
   theaterFrame.setAttribute('data-preview-tone', found.isDark ? 'dark' : 'light');
   theaterFrame.style.setProperty('--preview-primary', found.primary);
@@ -2728,15 +3593,55 @@ const WIDGET_PALETTES = {
     primary: '#FF6B1A', secondary: '#F59E0B', onSurface: '#F6F7FB', muted: '#989EB4',
     completed: '#666D84', activeRowBg: '#2B1D16', pillBg: '#362115', pillText: '#FF8847'
   },
+  FAYE_WONG: {
+    surface: '#10191C', elevated: '#19272B', border: '#22363B', divider: '#1E2F34',
+    primary: '#2DD4BF', secondary: '#FB7185', onSurface: '#ECF4F4', muted: '#9EB4B8',
+    completed: '#667C80', activeRowBg: '#11292A', pillBg: '#143536', pillText: '#5EEAD4'
+  },
+  EASON_CHAN: {
+    surface: '#FFFFFF', elevated: '#EFEAE4', border: '#E5DDD6', divider: '#ECE5DE',
+    primary: '#9F1239', secondary: '#1E4E68', onSurface: '#241C1F', muted: '#6A5E62',
+    completed: '#A1969A', activeRowBg: '#FCECEF', pillBg: '#F9DDE4', pillText: '#881337'
+  },
   TAYLOR_SWIFT: {
     surface: '#131933', elevated: '#1D264A', border: '#2D396B', divider: '#26315C',
     primary: '#F472B6', secondary: '#A78BFA', onSurface: '#F5F3FF', muted: '#A2AAD0',
     completed: '#6E769E', activeRowBg: '#2B1C3D', pillBg: '#381E46', pillText: '#F9A8D4'
   },
+  THE_WEEKND: {
+    surface: '#150F14', elevated: '#231820', border: '#35232E', divider: '#2C1D26',
+    primary: '#F43F5E', secondary: '#FB923C', onSurface: '#F4ECEF', muted: '#B29CA6',
+    completed: '#78626C', activeRowBg: '#331420', pillBg: '#401626', pillText: '#FB7185'
+  },
+  FRANK_OCEAN: {
+    surface: '#FFFFFF', elevated: '#ECEBE4', border: '#DFDDD4', divider: '#E8E6DF',
+    primary: '#15803D', secondary: '#D9480F', onSurface: '#1D221E', muted: '#5D675F',
+    completed: '#97A199', activeRowBg: '#E7F4EC', pillBg: '#D8EEDF', pillText: '#166534'
+  },
+  LANA_DEL_REY: {
+    surface: '#FFFFFF', elevated: '#EAEFF5', border: '#DCE4EC', divider: '#E5ECF3',
+    primary: '#0E7490', secondary: '#BE123C', onSurface: '#19242E', muted: '#586776',
+    completed: '#93A1AF', activeRowBg: '#E6F4F7', pillBg: '#D7ECF1', pillText: '#155E75'
+  },
   AESPA: {
     surface: '#10131F', elevated: '#191E30', border: '#2A324D', divider: '#22283F',
     primary: '#C084FC', secondary: '#22D3EE', onSurface: '#F2F5FA', muted: '#939DB8',
     completed: '#616B86', activeRowBg: '#241A3B', pillBg: '#2B1D46', pillText: '#D8B4FE'
+  },
+  NEWJEANS: {
+    surface: '#FFFFFF', elevated: '#E8F0FC', border: '#D9E4F5', divider: '#E3ECFA',
+    primary: '#2563EB', secondary: '#DB2777', onSurface: '#172136', muted: '#5A6883',
+    completed: '#94A1BA', activeRowBg: '#EAF1FE', pillBg: '#DBE7FD', pillText: '#1D4ED8'
+  },
+  IU: {
+    surface: '#FFFFFF', elevated: '#F1EBF7', border: '#E5DCF0', divider: '#EDE6F5',
+    primary: '#7E22CE', secondary: '#BE185D', onSurface: '#231A2D', muted: '#675A75',
+    completed: '#9D91AA', activeRowBg: '#F3ECFC', pillBg: '#E9DDF9', pillText: '#6B21A8'
+  },
+  BLACKPINK: {
+    surface: '#141018', elevated: '#211A27', border: '#33273A', divider: '#2A2031',
+    primary: '#FF4794', secondary: '#F9A8D4', onSurface: '#F3ECF1', muted: '#AE9CA9',
+    completed: '#766471', activeRowBg: '#301525', pillBg: '#3D182F', pillText: '#FF80B5'
   },
   YORUSHIKA: {
     surface: '#FCFDFF', elevated: '#F1F5FB', border: '#DCE5F1', divider: '#E6ECF5',
@@ -2747,6 +3652,11 @@ const WIDGET_PALETTES = {
     surface: '#FDFBF7', elevated: '#F4EFE5', border: '#E6DEC8', divider: '#ECE5D8',
     primary: '#D95338', secondary: '#2B6E4E', onSurface: '#1F1A16', muted: '#786E65',
     completed: '#A3988D', activeRowBg: '#FBECE6', pillBg: '#F9E5DD', pillText: '#C24127'
+  },
+  YOASOBI: {
+    surface: '#111930', elevated: '#1B2648', border: '#283763', divider: '#222F56',
+    primary: '#38BDF8', secondary: '#F43F5E', onSurface: '#ECF2FB', muted: '#9BAAC6',
+    completed: '#637390', activeRowBg: '#142748', pillBg: '#163259', pillText: '#7DD3FC'
   }
 };
 
@@ -2763,13 +3673,45 @@ const WIDGET_BILINGUAL_LYRICS = {
     { orig: '「今天我心情有一点怪怪的」— 黑色柳丁', cn: '在暗夜与鼓点里，保持清醒与锋芒。' },
     { orig: '「等待，我随时随地在等待」— 普通朋友', cn: '做你节奏里的陪伴，每节课都准时赴约。' }
   ],
+  FAYE_WONG: [
+    { orig: '「有时候有时候，我会相信一切有尽头」— 红豆', cn: '相聚离开，都有时候。' },
+    { orig: '「九月天高人浮躁」— 浮躁', cn: '一切都还好，只是心情有一点浮躁。' }
+  ],
+  EASON_CHAN: [
+    { orig: '「你当我是浮夸吧，夸张只因我很怕」— 浮夸', cn: '收录于专辑《U87》· 2005。' },
+    { orig: '「你会不会忽然的出现」— 好久不见', cn: '在街角的咖啡店，挥手寒暄。' }
+  ],
   TAYLOR_SWIFT: [
     { orig: '“Meet me at midnight, staring at the ceiling.” — Midnights', cn: '午夜相见，在薰衣草薄雾里数着星光。' },
     { orig: '“Can I go where you go?” — Lover', cn: '能否与你同行，把这一季时光永远珍藏。' }
   ],
+  THE_WEEKND: [
+    { orig: '“I\'m blinded by the lights.” — Blinding Lights', cn: '穿过夜色霓虹的合成波节拍。' },
+    { orig: '“Save your tears for another day.” — After Hours', cn: '在余晖幻夜里保持前行。' }
+  ],
+  FRANK_OCEAN: [
+    { orig: '“That\'s the way everyday goes.” — Pink + White', cn: '夏日午后的粉白天空与松林斜阳。' },
+    { orig: '“I thought that I was dreaming.” — Ivy', cn: '收录于专辑《Blonde》· 2016。' }
+  ],
+  LANA_DEL_REY: [
+    { orig: '“Will you still love me?” — Young and Beautiful', cn: '复古胶片弦乐与加州金色晚风。' },
+    { orig: '“If you dance, I\'ll dance.” — Say Yes to Heaven', cn: '温柔松弛的海湾暮色民谣。' }
+  ],
   AESPA: [
     { orig: '“Event horizon, 사건의 지평선 너머로.” — Supernova', cn: '跨越事件视界，像超新星一样点亮节奏。' },
     { orig: '“Beat drop with a big flash, 집중해.” — Whiplash', cn: '鼓点落下瞬间，保持专注全力加速。' }
+  ],
+  NEWJEANS: [
+    { orig: '“Stay in the middle, like you a little.” — Ditto', cn: '像冬日清晨便携摄像机拍下的校园回忆。' },
+    { orig: '“You\'re my chemical hype boy.” — Hype Boy', cn: 'Y2K 晴蓝牛仔与轻快 Synth 贝斯律动。' }
+  ],
+  IU: [
+    { orig: '「오 라일락 꽃이 지는 날 goodbye」— LILAC', cn: '在丁香花飘落的春日轻柔启程。' },
+    { orig: '「이 밤 그날의 반딧불을 보낼게요」— 밤편지', cn: '今夜会把那一天的萤火虫送到窗边。' }
+  ],
+  BLACKPINK: [
+    { orig: '“Kick in the door, waving the coco.” — Pink Venom', cn: '黑胶底色上锋利绽放的玫粉电光。' },
+    { orig: '“Keep watching me shut it down.” — Shut Down', cn: '小提琴与硬核重低音的丝绒碰撞。' }
   ],
   YORUSHIKA: [
     { orig: '「晴れに晴れ、花よ咲け」— 晴る', cn: '放晴吧放晴吧，花朵绽放皆因春风。' },
@@ -2778,6 +3720,10 @@ const WIDGET_BILINGUAL_LYRICS = {
   FUJII_KAZE: [
     { orig: '「手を放す、軽くなる、満ちてゆく」— 満ちてゆく', cn: '松开双手、变得轻盈、内心渐渐丰盈。' },
     { orig: '「新しい日々も拙い過去も、全部がきらり」— きらり', cn: '全新的每一天与笨拙的过去，全都闪闪发光。' }
+  ],
+  YOASOBI: [
+    { orig: '「本当の声を響かせてよ、ほら」— 群青', cn: '深夜群青星海里的真挚回响。' },
+    { orig: '「思いつく限り眩しい明日を」— 夜に駆ける', cn: '致在喧嚣日常里启程的你。' }
   ]
 };
 
@@ -3275,15 +4221,21 @@ function syncActiveAlbumCard(themeId) {
   });
 }
 
-function buildVinylGallery() {
+let activeAlbumGenre = 'ALL';
+
+function buildVinylGallery(genreFilter = activeAlbumGenre) {
+  activeAlbumGenre = genreFilter;
+  const visibleThemes = genreFilter === 'ALL'
+    ? ARTIST_THEMES
+    : ARTIST_THEMES.filter((t) => t.genre === genreFilter);
   track.innerHTML = '';
-  ARTIST_THEMES.forEach((theme, i) => {
+  visibleThemes.forEach((theme, i) => {
     const slide = document.createElement('article');
     slide.className = 'vinyl-slide';
     slide.setAttribute('data-theme-id', theme.id);
     slide.setAttribute('role', 'group');
     slide.setAttribute('aria-roledescription', 'slide');
-    slide.setAttribute('aria-label', `第 ${i + 1} 张，共 ${ARTIST_THEMES.length} 张`);
+    slide.setAttribute('aria-label', `第 ${i + 1} 张，共 ${visibleThemes.length} 张`);
 
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -3304,6 +4256,11 @@ function buildVinylGallery() {
       <div>
         <div class="vinyl-title">${theme.displayName}</div>
         <div class="vinyl-sub">${theme.artistName} · ${theme.genreLabel}</div>
+        <div class="vinyl-meta-chips">
+          <span class="vinyl-meta-chip">${theme.isDark ? '深色' : '浅色'}</span>
+          <span class="vinyl-meta-chip">${FONT_PRESET_LABELS[theme.fontPreset] || '无衬线'}</span>
+          <span class="vinyl-meta-chip">${CARD_STYLE_LABELS[theme.cardStyle] || '彩条'}</span>
+        </div>
       </div>
     `;
     btn.addEventListener('click', () => {
@@ -3317,9 +4274,23 @@ function buildVinylGallery() {
     track.appendChild(slide);
   });
 
+  track.scrollLeft = 0;
+  pendingIndex = null;
   syncActiveAlbumCard(currentTheme.id);
   renderCarouselMarkers();
 }
+
+document.querySelectorAll('#album-genre-filter .genre-filter-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const genre = btn.getAttribute('data-genre') || 'ALL';
+    document.querySelectorAll('#album-genre-filter .genre-filter-btn').forEach((b) => {
+      const active = b === btn;
+      b.classList.toggle('is-active', active);
+      b.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    buildVinylGallery(genre);
+  });
+});
 
 function nearestStopIndex() {
   if (!carouselStops.length) return 0;
@@ -3413,7 +4384,7 @@ buildVinylGallery();
 const ANNOUNCEMENT_STORAGE_KEY = 'classtrack-dismissed-announcement';
 const announcementBar = document.getElementById('announcement-bar');
 const announcementCloseBtn = document.getElementById('announcement-close');
-const announcementId = announcementBar?.getAttribute('data-announcement-id') || 'v1.2.0';
+const announcementId = announcementBar?.getAttribute('data-announcement-id') || 'v2.0.0';
 
 try {
   if (localStorage.getItem(ANNOUNCEMENT_STORAGE_KEY) === announcementId && announcementBar) {

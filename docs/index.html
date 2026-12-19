@@ -6,9 +6,9 @@
   <meta name="color-scheme" id="color-scheme-meta" content="light dark">
   <meta name="theme-color" id="theme-color-meta" content="#ffffff">
   <title>课轨 · ClassTrack — 纯本地高颜值的高校课表 Android 应用</title>
-  <meta name="description" content="纯本地运行、无广告的 Android 大学课表应用，支持教务导课、4 款桌面小组件、状态栏实况提醒与双材质音乐人主题。">
-  <meta property="og:title" content="课轨 · ClassTrack">
-  <meta property="og:description" content="纯本地运行、无广告的 Android 大学课表应用，支持教务导课、4 款桌面小组件、状态栏实况提醒与双材质音乐人主题。">
+  <meta name="description" content="纯本地运行、无广告的 Android 大学课表应用，v2.0.0 全新带来 16 套四大流派音乐人主题、字体与课卡样式库，以及零增量原生 GPU 3D 光学玻璃关于页。">
+  <meta property="og:title" content="课轨 · ClassTrack v2.0.0">
+  <meta property="og:description" content="纯本地运行、无广告的 Android 大学课表应用，v2.0.0 全新带来 16 套四大流派音乐人主题、字体与课卡样式库，以及零增量原生 GPU 3D 光学玻璃关于页。">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://vataraxl.github.io/ClassTrack/">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
@@ -36,7 +36,7 @@
         reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       } catch (e) {}
       root.setAttribute('data-motion', reducedMotion ? 'paused' : 'running');
-      var annId = 'v1.2.0';
+      var annId = 'v2.0.0';
       try {
         if (localStorage.getItem('classtrack-dismissed-announcement') === annId) {
           root.setAttribute('data-announcement-dismissed', 'true');
@@ -124,10 +124,10 @@
     </div>
   </dialog>
 
-  <div class="announcement-strip" id="announcement-bar" data-announcement-id="v1.2.0" role="region" aria-label="开源版本公告">
+  <div class="announcement-strip" id="announcement-bar" data-announcement-id="v2.0.0" role="region" aria-label="开源版本公告">
     <span class="announcement-badge">NEW</span>
-    <span class="announcement-text">课轨 ClassTrack v1.2.0 正式发布 · 焕新液态玻璃五层质感与极速丝滑切主题体验</span>
-    <a class="announcement-link" href="https://github.com/Vataraxl/ClassTrack/releases" target="_blank" rel="noopener noreferrer">下载 v1.2.0 →</a>
+    <span class="announcement-text">课轨 ClassTrack v2.0.0 重磅发布 · 16 套四流派主题、字体与课卡样式库及 AGSL 3D 光学玻璃关于页</span>
+    <a class="announcement-link" href="https://github.com/Vataraxl/ClassTrack/releases" target="_blank" rel="noopener noreferrer">下载 v2.0.0 →</a>
     <button type="button" class="announcement-close" id="announcement-close" aria-label="关闭公告">✕</button>
   </div>
 
@@ -169,9 +169,19 @@
               <button type="button" class="seg-btn is-active" data-ui-mode="glass" aria-pressed="true">液态玻璃</button>
               <button type="button" class="seg-btn" data-ui-mode="classic" aria-pressed="false">经典纯净</button>
             </div>
+
+            <div class="card-style-control" role="group" aria-label="课卡样式切换">
+              <button type="button" class="style-chip-btn" data-card-style="soft_tint" aria-pressed="false">柔色</button>
+              <button type="button" class="style-chip-btn is-active" data-card-style="left_rail" aria-pressed="true">彩条</button>
+              <button type="button" class="style-chip-btn" data-card-style="solid_album" aria-pressed="false">实底</button>
+              <button type="button" class="style-chip-btn" data-card-style="editorial_outline" aria-pressed="false">描线</button>
+            </div>
           </div>
 
-          <div class="theme-dots-bar" id="preview-theme-bar" role="group" aria-label="切换音乐人专辑色板"></div>
+          <div class="theme-dots-wrap">
+            <div class="theme-dots-bar" id="preview-theme-bar" role="group" aria-label="切换 16 套音乐人专辑色板"></div>
+            <span class="theme-active-chip" id="preview-theme-chip" aria-live="polite">真夜霓虹 · 日音</span>
+          </div>
         </div>
 
         <div class="theater-stage">
@@ -188,8 +198,7 @@
 
             <div class="phone-app-bar">
               <div class="phone-week-meta">
-                <strong>第 14 周</strong>
-                <span class="phone-week-pill">本周</span>
+                <strong>第 16 周 <span class="phone-week-chevron" aria-hidden="true">▾</span></strong>
               </div>
               <div class="phone-view-switch" role="group" aria-label="手机预览内周日视图切换">
                 <button type="button" class="phone-view-btn is-active" data-schedule-view="week" aria-pressed="true">周</button>
@@ -392,8 +401,8 @@
 
       <article class="feature-row reveal-on-scroll">
         <div class="feature-copy">
-          <h3>双材质界面与个性主题</h3>
-          <p>在「主题」页统一切换「经典纯净」与「液态玻璃」材质，搭配 7 套音乐人色板与两步式定制主题，支持应用内微调与口令分享。</p>
+          <h3>双材质、字体库与四类课卡</h3>
+          <p>在「主题」页自由切换「经典纯净」与「液态玻璃」，搭配 16 套四大流派音乐人色板、4 套内置字体与 4 种课程卡样式（柔色 / 彩条 / 实底 / 描线），支持一键混搭与口令分享。</p>
         </div>
         <div class="feature-media media-optical-light">
           <div class="glass-stack">
@@ -432,10 +441,63 @@
         </div>
       </article>
 
+      <article class="feature-row reveal-on-scroll" id="about-3d">
+        <div class="feature-copy">
+          <h3>原生 GPU 3D 光学<br>「关于课轨」</h3>
+          <p>独立于应用音乐主题与字体，仅随系统深浅色切换；API 33+ 采用零第三方依赖的 AGSL 单 Pass 闭式解析 3D 光学玻璃轨道雕塑（仅增 32 KB），支持陀螺仪视差、拖拽拨转阻尼回弹与点击光波，下方配 7 色排课分布条与精确系统规格卡。</p>
+          <span class="feature-meta-pill">可拖拽拨转 3D 视角 · 点击体验光波脉动</span>
+        </div>
+        <div class="feature-media media-about-cosmos">
+          <div class="about3d-showcase" id="about3d-showcase">
+            <div class="about3d-hero-card" id="about3d-hero-card">
+              <canvas class="about3d-canvas" id="about3d-canvas" aria-hidden="true"></canvas>
+              <div class="about3d-overlay">
+                <div class="about3d-title-stack">
+                  <span class="about3d-brand">课轨 ClassTrack</span>
+                  <span class="about3d-ver">2.0.0</span>
+                </div>
+                <button type="button" class="about3d-ota-pill" id="about3d-ota-pill" aria-label="模拟检查应用更新">
+                  已是最新版本
+                </button>
+              </div>
+            </div>
+            <div class="about3d-dist-card">
+              <div class="about3d-dist-row">
+                <span>当前学期</span>
+                <strong>第 16 / 18 周</strong>
+              </div>
+              <div class="about3d-dist-divider" aria-hidden="true"></div>
+              <div class="about3d-dist-row about3d-dist-row--sub">
+                <span>本学期排课分布</span>
+                <span class="about3d-dist-count">17 门课程</span>
+              </div>
+              <div class="about3d-dist-bar" aria-label="周一至周日排课分布示例">
+                <span style="flex: 4; background: #3b6cf6;"></span>
+                <span style="flex: 3; background: #14a9f5;"></span>
+                <span style="flex: 3; background: #8b5cf6;"></span>
+                <span style="flex: 2; background: #c084fc;"></span>
+                <span style="flex: 2; background: #f97316;"></span>
+                <span style="flex: 2; background: #10b981;"></span>
+                <span style="flex: 1; background: #64748b;"></span>
+              </div>
+              <div class="about3d-dist-legend" aria-hidden="true">
+                <span><i style="background:#3b6cf6;"></i>一</span>
+                <span><i style="background:#14a9f5;"></i>二</span>
+                <span><i style="background:#8b5cf6;"></i>三</span>
+                <span><i style="background:#c084fc;"></i>四</span>
+                <span><i style="background:#f97316;"></i>五</span>
+                <span><i style="background:#10b981;"></i>六</span>
+                <span><i style="background:#64748b;"></i>日</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+
       <article class="feature-row reveal-on-scroll" id="widgets">
         <div class="feature-copy">
           <h3>实况提醒与 <span style="white-space: nowrap;">4 款</span>桌面小组件</h3>
-          <p>基于 AlarmManager 排定未来 14 天课前提醒与后台巡检，适配 Android 16 实况通知及四大国产系统顶栏胶囊；附带 4×3 清单、4×2 双栏、2×2 速览方卡与 4×2 音轨歌词桌面小组件，自动同步 7 套专辑主题。</p>
+          <p>基于 AlarmManager 排定未来 14 天课前提醒与后台巡检，适配 Android 16 实况通知及四大国产系统顶栏胶囊；附带 4×3 清单、4×2 双栏、2×2 速览方卡与 4×2 音轨歌词桌面小组件，自动同步 16 套专辑主题。</p>
         </div>
         <div class="feature-media media-orbital-halo media-widget-showcase">
           <div class="widget-showcase-shell" id="widget-showcase">
@@ -476,7 +538,16 @@
     <!-- Minimal Vinyl Gallery Carousel -->
     <section class="carousel-section reveal-on-scroll" id="albums" aria-roledescription="carousel" aria-label="内置音乐人专辑色板">
       <div class="carousel-head">
-        <h2>7 套音乐人专辑色板</h2>
+        <div class="carousel-head-left">
+          <h2>16 套音乐人专辑色板</h2>
+          <div class="genre-filter-bar" id="album-genre-filter" role="tablist" aria-label="按音乐流派筛选专辑色板">
+            <button type="button" class="genre-filter-btn is-active" role="tab" aria-selected="true" data-genre="ALL">全部 16</button>
+            <button type="button" class="genre-filter-btn" role="tab" aria-selected="false" data-genre="MANDOPOP">华语</button>
+            <button type="button" class="genre-filter-btn" role="tab" aria-selected="false" data-genre="ENGLISH">欧美</button>
+            <button type="button" class="genre-filter-btn" role="tab" aria-selected="false" data-genre="KPOP">K-Pop</button>
+            <button type="button" class="genre-filter-btn" role="tab" aria-selected="false" data-genre="JPOP">日音</button>
+          </div>
+        </div>
         <div class="carousel-head-actions">
           <button type="button" class="carousel-arrow-btn" id="carousel-prev" aria-label="上一张专辑">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
@@ -612,8 +683,8 @@
       </details>
 
       <details class="faq-item" name="classtrack-faq">
-        <summary>从 v1.1.1 或早期版本升级到 v1.2.0 会丢课表吗？</summary>
-        <p>不会。直接在设备覆盖安装新版 APK 即可，已有本地课表、作息和自定义主题会完整保留。</p>
+        <summary>从 v1.2.0 或早期版本升级到 v2.0.0 会丢课表吗？</summary>
+        <p>不会。直接在设备覆盖安装新版 APK（Build 200）即可，已有本地课表、作息和自定义主题会完整保留。</p>
       </details>
 
       <details class="faq-item" name="classtrack-faq">
