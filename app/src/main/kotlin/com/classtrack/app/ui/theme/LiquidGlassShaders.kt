@@ -62,20 +62,20 @@ half4 main(float2 fragCoord) {
     );
     float2 wuv = uv + warp;
 
-    // 3. 黄金三角非对称 3 极柔和弥散（校正纵横比避免椭圆拉伸与互补色泥灰）
+    // 3. 黄金三角非对称 3 极柔和弥散（更饱满丝绸延展，校正纵横比避免椭圆拉伸与互补色泥灰）
     float shiftX = (uFocusPhase - 0.5) * 0.14;
-    float2 p1 = float2(0.84 - shiftX, 0.11);
-    float2 p2 = float2(0.12 + shiftX * 0.8, 0.48);
-    float2 p3 = float2(0.76 - shiftX * 0.6, 0.87);
+    float2 p1 = float2(0.80 - shiftX, 0.13);
+    float2 p2 = float2(0.14 + shiftX * 0.8, 0.46);
+    float2 p3 = float2(0.75 - shiftX * 0.6, 0.85);
 
     float2 scale = float2(aspect, 1.0);
-    float d1 = length((wuv - p1) * scale) / 0.92;
-    float d2 = length((wuv - p2) * scale) / 0.86;
-    float d3 = length((wuv - p3) * scale) / 0.94;
+    float d1 = length((wuv - p1) * scale) / 1.04;
+    float d2 = length((wuv - p2) * scale) / 0.98;
+    float d3 = length((wuv - p3) * scale) / 1.06;
 
-    half w1 = half(safePow(clamp(1.0 - d1, 0.0, 1.0), 2.35) * uPoleAlphas.x);
-    half w2 = half(safePow(clamp(1.0 - d2, 0.0, 1.0), 2.45) * uPoleAlphas.y);
-    half w3 = half(safePow(clamp(1.0 - d3, 0.0, 1.0), 2.40) * uPoleAlphas.z);
+    half w1 = half(safePow(clamp(1.0 - d1, 0.0, 1.0), 2.05) * uPoleAlphas.x);
+    half w2 = half(safePow(clamp(1.0 - d2, 0.0, 1.0), 2.15) * uPoleAlphas.y);
+    half w3 = half(safePow(clamp(1.0 - d3, 0.0, 1.0), 2.10) * uPoleAlphas.z);
 
     half3 col = mix(baseCol, uPole1.rgb, w1);
     col = mix(col, uPole2.rgb, w2);
@@ -136,10 +136,10 @@ half4 main(float2 fragCoord) {
     // 1. 精确四角 SDF（用于内沿折射边距离，外缘裁剪交由 Compose clip 硬件 AA，消除双重衰减发虚）
     float d = sdRoundedBox4(p, halfSize, uCornerRadiiPx);
 
-    // 2. 主题色温校准 135° 纵深基底
+    // 2. 主题色温校准 135° 纵深基底（L4 核体允许放宽至 0.995 杜绝背景文字透底重影）
     float diag = clamp(uv.x * 0.42 + uv.y * 0.58, 0.0, 1.0);
     half coreAlpha = half(mix(uAlphaParams.x, uAlphaParams.y, diag));
-    coreAlpha = clamp(coreAlpha + half(uHighlight * (uIsDark > 0.5 ? 0.18 : 0.14)), half(0.0), half(0.99));
+    coreAlpha = clamp(coreAlpha + half(uHighlight * (uIsDark > 0.5 ? 0.12 : 0.10)), half(0.0), half(0.995));
 
     half3 bodyRgb = mix(uCoreTop.rgb, uCoreBottom.rgb, half(diag));
     if (uTintColor.a > 0.01) {
@@ -147,13 +147,13 @@ half4 main(float2 fragCoord) {
         bodyRgb = mix(bodyRgb, uTintColor.rgb, tintMix * half(0.35 + 0.65 * diag));
     }
 
-    // 3. 右上角柔和内部主色漫射（Subsurface Ambient Glow）
+    // 3. 右上角内部主色立体漫射高光（恢复液态玻璃内透色光，零发虚外晕）
     float2 glowCenter = float2(res.x * 0.88, res.y * 0.14);
     float glowRadius = max(res.x * 0.72, 28.0);
     float glowRaw = clamp(1.0 - length(fragCoord - glowCenter) / glowRadius, 0.0, 1.0);
-    float glowFalloff = safePow(glowRaw, 2.1);
-    half glowFactor = half(glowFalloff * (uAlphaParams.w + uHighlight * (uIsDark > 0.5 ? 0.12 : 0.08)));
-    bodyRgb = mix(bodyRgb, uAccentColor.rgb, clamp(glowFactor, half(0.0), half(0.35)));
+    float glowFalloff = safePow(glowRaw, 2.05);
+    half glowFactor = half(glowFalloff * (uAlphaParams.w + uHighlight * (uIsDark > 0.5 ? 0.10 : 0.07)));
+    bodyRgb = mix(bodyRgb, uAccentColor.rgb, clamp(glowFactor, half(0.0), half(0.28)));
 
     // 4. 顶部曲率弯月反光弧（纯 t*t 杜绝负数 pow NaN）
     if (uAlphaParams.z > 0.001) {
@@ -178,42 +178,41 @@ half4 main(float2 fragCoord) {
         bodyRgb *= half(1.0 - topRecess * uDepthParams.z * (1.0 - uHighlight * 0.75));
     }
 
-    // 6. 菲涅尔双角折射边（L1_RECESSED 非高亮态 uRimParams.x <= 0.001 且 uHighlight <= 0.001 时完全跳过，严格 0.dp 无外框）
-    float effRimPrimary = max(uRimParams.x, uHighlight * (uIsDark > 0.5 ? 0.80 : 0.85));
-    float effRimSecondary = max(uRimParams.y, uHighlight * (uIsDark > 0.5 ? 0.48 : 0.58));
-    float effRimMid = max(uRimParams.z, uHighlight * (uIsDark > 0.5 ? 0.28 : 0.36));
+    // 6. 菲涅尔双角折射边（精致立体玻璃棱边，零 2.5x 毛茸茸霓虹内发光晕；L1_RECESSED 非高亮态严格 0.dp 无外框）
+    float effRimPrimary = max(uRimParams.x, uHighlight * (uIsDark > 0.5 ? 0.64 : 0.72));
+    float effRimSecondary = max(uRimParams.y, uHighlight * (uIsDark > 0.5 ? 0.38 : 0.48));
+    float effRimMid = max(uRimParams.z, uHighlight * (uIsDark > 0.5 ? 0.20 : 0.28));
 
     if (effRimPrimary > 0.001 || effRimMid > 0.001 || uRimParams.w > 0.001) {
         float rimDist = max(-d, 0.0);
         float rimW = max(uRimWidthPx, 1.0);
         float rimCore = 1.0 - smoothstep(0.0, rimW, rimDist);
-        float rimInnerHalo = (1.0 - smoothstep(0.0, max(rimW * 2.5, 2.5), rimDist)) * 0.26;
 
         float2 np = p / max(halfSize, float2(1.0));
         float2 dir = np / max(length(np), 1e-4);
         float tlDot = clamp(dot(dir, float2(-0.75987, -0.65007)), 0.0, 1.0);
         float brDot = clamp(dot(dir, float2(0.75987, 0.65007)), 0.0, 1.0);
-        float topEdge = clamp(-dir.y, 0.0, 1.0) * 0.45;
+        float topEdge = clamp(-dir.y, 0.0, 1.0) * 0.42;
 
         float fresnelWeight = max(
             effRimMid,
             max(
-                safePow(tlDot, 1.35) * effRimPrimary + topEdge * effRimPrimary * 0.45,
-                safePow(brDot, 1.85) * effRimSecondary
+                safePow(tlDot, 1.35) * effRimPrimary + topEdge * effRimPrimary * 0.42,
+                safePow(brDot, 1.80) * effRimSecondary
             )
         );
         fresnelWeight = clamp(fresnelWeight, 0.0, 1.0);
 
-        float accentMix = clamp(max(uHighlight * 0.78, uAccentRimMix) + brDot * 0.14, 0.0, 0.88);
+        float accentMix = clamp(max(uHighlight * 0.68, uAccentRimMix) + brDot * 0.12, 0.0, 0.78);
         half3 rimRgb = mix(
             mix(uSpecularTint.rgb, uCausticTint.rgb, half(brDot * 0.55)),
             uAccentColor.rgb,
             half(accentMix)
         );
 
-        float rimStrength = clamp((rimCore + rimInnerHalo) * fresnelWeight, 0.0, 1.0);
+        float rimStrength = clamp(rimCore * fresnelWeight, 0.0, 1.0);
         bodyRgb = mix(bodyRgb, rimRgb, half(rimStrength));
-        coreAlpha = max(coreAlpha, half(rimCore * fresnelWeight * 0.92));
+        coreAlpha = max(coreAlpha, half(rimCore * fresnelWeight * 0.88));
 
         // 浅色主题最外沿 0..1.15px 微对比分离线（防止白玻璃边缘融进浅色背景）
         if (uRimParams.w > 0.001) {

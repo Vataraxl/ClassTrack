@@ -55,9 +55,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.classtrack.app.data.model.AppBannerMessage
 import com.classtrack.app.data.model.BannerMessageType
+import com.classtrack.app.ui.theme.ClassTrackTextStyles
 import com.classtrack.app.ui.theme.LiquidGlassDefaults
 import com.classtrack.app.ui.theme.LocalClassTrackVisuals
 import com.classtrack.app.ui.theme.SurfaceLevel
@@ -226,9 +226,9 @@ private fun FloatingToastCapsule(
     )
     val classicBorderColor by animateColorAsState(
         targetValue = if (forceDarkModeOverride != null) {
-            if (useDark) Color(0x28FFFFFF) else Color(0x24212226)
+            if (useDark) Color(0x22FFFFFF) else Color(0x1C212226)
         } else {
-            semanticAccent.copy(alpha = if (useDark) 0.46f else 0.28f)
+            semanticAccent.copy(alpha = if (useDark) 0.30f else 0.22f)
         },
         animationSpec = tween(200),
         label = "ToastClassicBorder"
@@ -300,7 +300,7 @@ private fun FloatingToastCapsule(
                 accentColor = semanticAccent,
                 classicBackgroundColor = classicBgColor,
                 classicBorderColor = classicBorderColor,
-                classicBorderWidth = 0.9.dp,
+                classicBorderWidth = 0.65.dp,
                 tintColor = Color.Unspecified,
                 glassBlendProvider = { glassBlendState.value },
                 accentRimOverride = true,
@@ -339,9 +339,7 @@ private fun CapsuleInnerRow(
         )
         Text(
             text = text,
-            fontSize = 12.5.sp,
-            lineHeight = 16.sp,
-            fontWeight = FontWeight.Medium,
+            style = ClassTrackTextStyles.bodySecondary.copy(fontWeight = FontWeight.Medium),
             color = textColor,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis

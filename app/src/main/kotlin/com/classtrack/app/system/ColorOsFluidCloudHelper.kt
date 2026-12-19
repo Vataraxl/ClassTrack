@@ -1111,6 +1111,15 @@ object ColorOsFluidCloudHelper {
             ArtistTheme.DAVID_TAO -> if (isDark) 0xFFFF7A33.toInt() else 0xFFEA580C.toInt()
             ArtistTheme.TAYLOR_SWIFT -> if (isDark) 0xFFF472B6.toInt() else 0xFFDB2777.toInt()
             ArtistTheme.AESPA -> if (isDark) 0xFFC084FC.toInt() else 0xFF7C3AED.toInt()
+            ArtistTheme.FAYE_WONG -> if (isDark) 0xFF2DD4BF.toInt() else 0xFF0F766E.toInt()
+            ArtistTheme.EASON_CHAN -> if (isDark) 0xFFFB7185.toInt() else 0xFF9F1239.toInt()
+            ArtistTheme.THE_WEEKND -> if (isDark) 0xFFFB7185.toInt() else 0xFFE11D48.toInt()
+            ArtistTheme.FRANK_OCEAN -> if (isDark) 0xFF4ADE80.toInt() else 0xFF15803D.toInt()
+            ArtistTheme.LANA_DEL_REY -> if (isDark) 0xFF38BDF8.toInt() else 0xFF0E7490.toInt()
+            ArtistTheme.NEWJEANS -> if (isDark) 0xFF60A5FA.toInt() else 0xFF2563EB.toInt()
+            ArtistTheme.IU -> if (isDark) 0xFFC084FC.toInt() else 0xFF7E22CE.toInt()
+            ArtistTheme.BLACKPINK -> if (isDark) 0xFFFF66A8.toInt() else 0xFFDB2777.toInt()
+            ArtistTheme.YOASOBI -> if (isDark) 0xFF38BDF8.toInt() else 0xFF0284C7.toInt()
             ArtistTheme.CUSTOM_JSON -> if (isDark) 0xFFFF6E5E.toInt() else 0xFFDC4C3E.toInt()
         }
 

@@ -145,6 +145,8 @@ object CourseImporter {
   "subtitle": "",
   "isDark": true,
   "fontStyle": "SANS",
+  "courseCardStyle": "SOFT_TINT",
+  "gridStyle": "HAIRLINE",
   "cardCornerDp": 14,
   "backgroundHex": "#0E1320",
   "primaryHex": "#38BDF8",
@@ -174,7 +176,7 @@ $style
 
 【输出格式要求】
 1. 严格只输出一个 ```json 代码块，不要在代码块外附带解释说明。
-2. 只需填写下面 11 个核心字段（App 会根据你给出的 4 个核心颜色自动推演卡片表面色与 6 套课程格子配色，无需手算其它颜色）。
+2. 只需填写下面核心字段（App 会根据你给出的 4 个核心颜色自动推演卡片表面色与 6 套课程格子配色，无需手算其它颜色）。
 3. 所有颜色必须是 "#RRGGBB" 格式的 6 位十六进制色值。
 
 【JSON 字段模板与说明】
@@ -185,6 +187,8 @@ $style
   "subtitle": "不超过20字的一句话氛围介绍",
   "isDark": true,
   "fontStyle": "SANS",
+  "courseCardStyle": "SOFT_TINT",
+  "gridStyle": "HAIRLINE",
   "cardCornerDp": 14,
   "backgroundHex": "#0E1320",
   "primaryHex": "#38BDF8",
@@ -212,8 +216,10 @@ $style
 
 【字段取值提醒】
 - isDark：深色夜景主题填 true，浅色明亮主题填 false（backgroundHex 的明暗必须与 isDark 一致）。
-- fontStyle：仅限 "SANS"（无衬线）、"SERIF"（衬线）、"MONO"（等宽）三选一。
-- cardCornerDp：推荐 8~20 之间的整数。
+- fontStyle：仅限 "SANS"（现代黑体）、"SERIF"（杂志衬线）、"GROTESK"（复古潮黑）、"MONO"（精密等宽）四选一，按主题风格自动选定。
+- courseCardStyle：仅限 "SOFT_TINT"（柔和色面）、"LEFT_RAIL"（侧边色轨）、"EDITORIAL_OUTLINE"（杂志线框）、"SOLID_ALBUM"（浓彩实色）四选一。
+- gridStyle：仅限 "HAIRLINE"（极简横线）、"DOT_MATRIX"（手帐点阵）、"DASHED_TRACK"（音轨虚线）三选一。
+- cardCornerDp：推荐 8~20 之间的整数（利落选 8~10、标准选 14~16、温润选 19~20）。
 - primaryHex、secondaryHex、tertiaryHex：主强调色与两个点缀色，须在 backgroundHex 上清晰醒目。
         """.trimIndent()
     }

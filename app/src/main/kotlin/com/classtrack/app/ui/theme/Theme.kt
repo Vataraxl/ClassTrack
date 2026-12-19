@@ -20,17 +20,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -51,13 +54,22 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
@@ -65,7 +77,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.classtrack.app.data.model.ArtistTheme
+import com.classtrack.app.data.model.CornerStyle
+import com.classtrack.app.data.model.CourseCardStyle
 import com.classtrack.app.data.model.CustomThemeConfig
+import com.classtrack.app.data.model.GridStyle
+import com.classtrack.app.data.model.ThemeFontPreset
+import com.classtrack.app.data.model.ThemeStyleOverride
 import com.classtrack.app.data.model.UiStyle
 
 fun parseHexColor(hex: String, fallback: Color): Color {
@@ -97,7 +114,11 @@ data class ClassTrackVisuals(
     val trackBackgroundPalette: List<Color>,
     val trackAccentPalette: List<Color>,
     val uiStyle: UiStyle = UiStyle.CLASSIC,
-    val glassPalette: GlassThemePalette = LiquidGlassDefaults.paletteFor(artistTheme, isDark)
+    val glassPalette: GlassThemePalette = LiquidGlassDefaults.paletteFor(artistTheme, isDark),
+    val fontPreset: ThemeFontPreset = ThemeFontPreset.SANS,
+    val courseCardStyle: CourseCardStyle = CourseCardStyle.SOFT_TINT,
+    val gridStyle: GridStyle = GridStyle.HAIRLINE,
+    val cellCornerRadius: Dp = 9.dp
 ) {
     val isGlass: Boolean get() = uiStyle == UiStyle.GLASS
 
@@ -123,22 +144,22 @@ data class ClassTrackVisuals(
         colorScheme.surface
     }
 
-    /** Classic 模式 L2 卡片精雕描边（深色顶亮底暗受光边，浅色克制细边） */
+    /** Classic 模式 L2 卡片精雕轻描边（深色顶微亮底柔暗，浅色克制发丝边） */
     val classicCardBorder: BorderStroke
         get() = if (isDark) {
             BorderStroke(
-                width = 0.75.dp,
+                width = 0.55.dp,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.12f),
-                        cardBorderColor.copy(alpha = 0.48f)
+                        Color.White.copy(alpha = 0.08f),
+                        cardBorderColor.copy(alpha = 0.28f)
                     )
                 )
             )
         } else {
             BorderStroke(
-                width = 0.6.dp,
-                color = cardBorderColor.copy(alpha = 0.55f)
+                width = 0.5.dp,
+                color = cardBorderColor.copy(alpha = 0.36f)
             )
         }
 
@@ -150,21 +171,21 @@ data class ClassTrackVisuals(
 
     val glassCardBorder: BorderStroke
         get() = BorderStroke(
-            width = 0.95.dp,
+            width = 0.75.dp,
             brush = Brush.linearGradient(
-                0.0f to glassPalette.specularHighlightTint.copy(alpha = if (isDark) 0.42f else 0.95f),
-                0.45f to glassPalette.specularHighlightTint.copy(alpha = if (isDark) 0.10f else 0.34f),
-                1.0f to glassPalette.secondaryCausticTint.copy(alpha = if (isDark) 0.22f else 0.66f)
+                0.0f to glassPalette.specularHighlightTint.copy(alpha = if (isDark) 0.28f else 0.85f),
+                0.45f to glassPalette.specularHighlightTint.copy(alpha = if (isDark) 0.07f else 0.28f),
+                1.0f to glassPalette.secondaryCausticTint.copy(alpha = if (isDark) 0.15f else 0.52f)
             )
         )
 
-    fun glassAccentBorder(accent: Color, width: Dp = 1.15.dp): BorderStroke =
+    fun glassAccentBorder(accent: Color, width: Dp = 0.95.dp): BorderStroke =
         BorderStroke(
             width = width,
             brush = Brush.linearGradient(
-                0.0f to accent.copy(alpha = if (isDark) 0.78f else 0.82f),
-                0.5f to glassPalette.specularHighlightTint.copy(alpha = if (isDark) 0.35f else 0.85f),
-                1.0f to accent.copy(alpha = if (isDark) 0.52f else 0.62f)
+                0.0f to accent.copy(alpha = if (isDark) 0.46f else 0.55f),
+                0.5f to glassPalette.specularHighlightTint.copy(alpha = if (isDark) 0.22f else 0.65f),
+                1.0f to accent.copy(alpha = if (isDark) 0.30f else 0.40f)
             )
         )
 }
@@ -172,17 +193,17 @@ data class ClassTrackVisuals(
 // 使用 compositionLocalOf 而非 staticCompositionLocalOf，配合全局主题色渐变时仅重组读取方
 val LocalClassTrackVisuals = compositionLocalOf {
     ClassTrackVisuals(
-        artistTheme = ArtistTheme.ZTMY,
-        themeDisplayName = ArtistTheme.ZTMY.displayName,
-        artistDisplayName = ArtistTheme.ZTMY.artistName,
-        isDark = true,
-        cardBorderColor = ZtmyBorder,
-        mutedTextColor = ZtmyMutedText,
+        artistTheme = ArtistTheme.JAY_CHOU,
+        themeDisplayName = ArtistTheme.JAY_CHOU.displayName,
+        artistDisplayName = ArtistTheme.JAY_CHOU.artistName,
+        isDark = false,
+        cardBorderColor = JayBorder,
+        mutedTextColor = JayMutedText,
         cardCornerRadius = 16.dp,
-        trackBackgroundPalette = ZtmyTrackPalette,
-        trackAccentPalette = ZtmyTrackAccentPalette,
+        trackBackgroundPalette = JayTrackPalette,
+        trackAccentPalette = JayTrackAccentPalette,
         uiStyle = UiStyle.CLASSIC,
-        glassPalette = LiquidGlassDefaults.ZtmyGlassPalette
+        glassPalette = LiquidGlassDefaults.JayChouGlassPalette
     )
 }
 
@@ -319,6 +340,177 @@ private val AespaColorScheme = darkColorScheme(
     outline = AespaBorder
 )
 
+private val FayeWongColorScheme = darkColorScheme(
+    primary = FayePrimary,
+    onPrimary = Color(0xFF042320),
+    primaryContainer = FayeSurfaceVariant,
+    onPrimaryContainer = FayePrimary,
+    secondary = FayeSecondary,
+    onSecondary = Color(0xFF330814),
+    secondaryContainer = Color(0xFF361A23),
+    onSecondaryContainer = Color(0xFFFFD6DF),
+    tertiary = FayeTertiary,
+    background = FayeBackground,
+    onBackground = FayeOnBackground,
+    surface = FayeSurface,
+    onSurface = FayeOnSurface,
+    surfaceVariant = FayeSurfaceVariant,
+    onSurfaceVariant = FayeMutedText,
+    outline = FayeBorder
+)
+
+private val EasonChanColorScheme = lightColorScheme(
+    primary = EasonPrimary,
+    onPrimary = Color.White,
+    primaryContainer = EasonSurfaceVariant,
+    onPrimaryContainer = EasonPrimary,
+    secondary = EasonSecondary,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFDCE8EE),
+    onSecondaryContainer = Color(0xFF133344),
+    tertiary = EasonTertiary,
+    background = EasonBackground,
+    onBackground = EasonOnBackground,
+    surface = EasonSurface,
+    onSurface = EasonOnSurface,
+    surfaceVariant = EasonSurfaceVariant,
+    onSurfaceVariant = EasonMutedText,
+    outline = EasonBorder
+)
+
+private val TheWeekndColorScheme = darkColorScheme(
+    primary = WeekndPrimary,
+    onPrimary = Color(0xFF330612),
+    primaryContainer = WeekndSurfaceVariant,
+    onPrimaryContainer = WeekndPrimary,
+    secondary = WeekndSecondary,
+    onSecondary = Color(0xFF2B1304),
+    secondaryContainer = Color(0xFF382012),
+    onSecondaryContainer = Color(0xFFFFDEC8),
+    tertiary = WeekndTertiary,
+    background = WeekndBackground,
+    onBackground = WeekndOnBackground,
+    surface = WeekndSurface,
+    onSurface = WeekndOnSurface,
+    surfaceVariant = WeekndSurfaceVariant,
+    onSurfaceVariant = WeekndMutedText,
+    outline = WeekndBorder
+)
+
+private val FrankOceanColorScheme = lightColorScheme(
+    primary = FrankPrimary,
+    onPrimary = Color.White,
+    primaryContainer = FrankSurfaceVariant,
+    onPrimaryContainer = FrankPrimary,
+    secondary = FrankSecondary,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFBE5DC),
+    onSecondaryContainer = Color(0xFF7C2808),
+    tertiary = FrankTertiary,
+    background = FrankBackground,
+    onBackground = FrankOnBackground,
+    surface = FrankSurface,
+    onSurface = FrankOnSurface,
+    surfaceVariant = FrankSurfaceVariant,
+    onSurfaceVariant = FrankMutedText,
+    outline = FrankBorder
+)
+
+private val LanaDelReyColorScheme = lightColorScheme(
+    primary = LanaPrimary,
+    onPrimary = Color.White,
+    primaryContainer = LanaSurfaceVariant,
+    onPrimaryContainer = LanaPrimary,
+    secondary = LanaSecondary,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFBE0E6),
+    onSecondaryContainer = Color(0xFF7A0D28),
+    tertiary = LanaTertiary,
+    background = LanaBackground,
+    onBackground = LanaOnBackground,
+    surface = LanaSurface,
+    onSurface = LanaOnSurface,
+    surfaceVariant = LanaSurfaceVariant,
+    onSurfaceVariant = LanaMutedText,
+    outline = LanaBorder
+)
+
+private val NewJeansColorScheme = lightColorScheme(
+    primary = NewJeansPrimary,
+    onPrimary = Color.White,
+    primaryContainer = NewJeansSurfaceVariant,
+    onPrimaryContainer = NewJeansPrimary,
+    secondary = NewJeansSecondary,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFCE2EE),
+    onSecondaryContainer = Color(0xFF831843),
+    tertiary = NewJeansTertiary,
+    background = NewJeansBackground,
+    onBackground = NewJeansOnBackground,
+    surface = NewJeansSurface,
+    onSurface = NewJeansOnSurface,
+    surfaceVariant = NewJeansSurfaceVariant,
+    onSurfaceVariant = NewJeansMutedText,
+    outline = NewJeansBorder
+)
+
+private val IuColorScheme = lightColorScheme(
+    primary = IuPrimary,
+    onPrimary = Color.White,
+    primaryContainer = IuSurfaceVariant,
+    onPrimaryContainer = IuPrimary,
+    secondary = IuSecondary,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFCE2EE),
+    onSecondaryContainer = Color(0xFF831843),
+    tertiary = IuTertiary,
+    background = IuBackground,
+    onBackground = IuOnBackground,
+    surface = IuSurface,
+    onSurface = IuOnSurface,
+    surfaceVariant = IuSurfaceVariant,
+    onSurfaceVariant = IuMutedText,
+    outline = IuBorder
+)
+
+private val BlackpinkColorScheme = darkColorScheme(
+    primary = BlackpinkPrimary,
+    onPrimary = Color(0xFF33061A),
+    primaryContainer = BlackpinkSurfaceVariant,
+    onPrimaryContainer = BlackpinkPrimary,
+    secondary = BlackpinkSecondary,
+    onSecondary = Color(0xFF2B0D1D),
+    secondaryContainer = Color(0xFF341827),
+    onSecondaryContainer = Color(0xFFFCE7F3),
+    tertiary = BlackpinkTertiary,
+    background = BlackpinkBackground,
+    onBackground = BlackpinkOnBackground,
+    surface = BlackpinkSurface,
+    onSurface = BlackpinkOnSurface,
+    surfaceVariant = BlackpinkSurfaceVariant,
+    onSurfaceVariant = BlackpinkMutedText,
+    outline = BlackpinkBorder
+)
+
+private val YoasobiColorScheme = darkColorScheme(
+    primary = YoasobiPrimary,
+    onPrimary = Color(0xFF042235),
+    primaryContainer = YoasobiSurfaceVariant,
+    onPrimaryContainer = YoasobiPrimary,
+    secondary = YoasobiSecondary,
+    onSecondary = Color(0xFF320612),
+    secondaryContainer = Color(0xFF361726),
+    onSecondaryContainer = Color(0xFFFFD6E0),
+    tertiary = YoasobiTertiary,
+    background = YoasobiBackground,
+    onBackground = YoasobiOnBackground,
+    surface = YoasobiSurface,
+    onSurface = YoasobiOnSurface,
+    surfaceVariant = YoasobiSurfaceVariant,
+    onSurfaceVariant = YoasobiMutedText,
+    outline = YoasobiBorder
+)
+
 fun themePreviewSwatches(
     theme: ArtistTheme,
     customThemeConfig: CustomThemeConfig = CustomThemeConfig()
@@ -330,6 +522,15 @@ fun themePreviewSwatches(
     ArtistTheme.DAVID_TAO -> listOf(TaoBackground, TaoPrimary, TaoSecondary, TaoTertiary)
     ArtistTheme.TAYLOR_SWIFT -> listOf(SwiftBackground, SwiftPrimary, SwiftSecondary, SwiftTertiary)
     ArtistTheme.AESPA -> listOf(AespaBackground, AespaPrimary, AespaSecondary, AespaTertiary)
+    ArtistTheme.FAYE_WONG -> listOf(FayeBackground, FayePrimary, FayeSecondary, FayeTertiary)
+    ArtistTheme.EASON_CHAN -> listOf(EasonBackground, EasonPrimary, EasonSecondary, EasonTertiary)
+    ArtistTheme.THE_WEEKND -> listOf(WeekndBackground, WeekndPrimary, WeekndSecondary, WeekndTertiary)
+    ArtistTheme.FRANK_OCEAN -> listOf(FrankBackground, FrankPrimary, FrankSecondary, FrankTertiary)
+    ArtistTheme.LANA_DEL_REY -> listOf(LanaBackground, LanaPrimary, LanaSecondary, LanaTertiary)
+    ArtistTheme.NEWJEANS -> listOf(NewJeansBackground, NewJeansPrimary, NewJeansSecondary, NewJeansTertiary)
+    ArtistTheme.IU -> listOf(IuBackground, IuPrimary, IuSecondary, IuTertiary)
+    ArtistTheme.BLACKPINK -> listOf(BlackpinkBackground, BlackpinkPrimary, BlackpinkSecondary, BlackpinkTertiary)
+    ArtistTheme.YOASOBI -> listOf(YoasobiBackground, YoasobiPrimary, YoasobiSecondary, YoasobiTertiary)
     ArtistTheme.CUSTOM_JSON -> listOf(
         parseHexColor(customThemeConfig.backgroundHex, ZtmyBackground),
         parseHexColor(customThemeConfig.primaryHex, ZtmyPrimary),
@@ -487,6 +688,7 @@ private fun lerpClassTrackVisuals(
         cardBorderColor = lerp(from.cardBorderColor, to.cardBorderColor, t),
         mutedTextColor = lerp(from.mutedTextColor, to.mutedTextColor, t),
         cardCornerRadius = lerp(from.cardCornerRadius, to.cardCornerRadius, t),
+        cellCornerRadius = lerp(from.cellCornerRadius, to.cellCornerRadius, t),
         trackBackgroundPalette = interpolatedTrackBgs,
         trackAccentPalette = interpolatedTrackAccents,
         glassPalette = interpolatedGlassPalette
@@ -495,11 +697,47 @@ private fun lerpClassTrackVisuals(
 
 @Composable
 fun ClassTrackTheme(
-    artistTheme: ArtistTheme = ArtistTheme.ZTMY,
+    artistTheme: ArtistTheme = ArtistTheme.JAY_CHOU,
     customThemeConfig: CustomThemeConfig = CustomThemeConfig(),
     uiStyle: UiStyle = UiStyle.CLASSIC,
+    styleOverride: ThemeStyleOverride = ThemeStyleOverride(),
     content: @Composable () -> Unit
 ) {
+    val resolvedFontPreset = remember(artistTheme, customThemeConfig.fontStyle, styleOverride.fontPreset) {
+        styleOverride.fontPreset ?: if (artistTheme == ArtistTheme.CUSTOM_JSON) {
+            ThemeFontPreset.fromCode(customThemeConfig.fontStyle)
+        } else {
+            artistTheme.defaultStyleSpec.fontPreset
+        }
+    }
+    val resolvedCardStyle = remember(artistTheme, customThemeConfig.courseCardStyle, styleOverride.courseCardStyle) {
+        styleOverride.courseCardStyle ?: if (artistTheme == ArtistTheme.CUSTOM_JSON) {
+            CourseCardStyle.fromCode(customThemeConfig.courseCardStyle)
+        } else {
+            artistTheme.defaultStyleSpec.courseCardStyle
+        }
+    }
+    val resolvedGridStyle = remember(artistTheme, customThemeConfig.gridStyle, styleOverride.gridStyle) {
+        styleOverride.gridStyle ?: if (artistTheme == ArtistTheme.CUSTOM_JSON) {
+            GridStyle.fromCode(customThemeConfig.gridStyle)
+        } else {
+            artistTheme.defaultStyleSpec.gridStyle
+        }
+    }
+    val resolvedContainerCorner = remember(artistTheme, customThemeConfig.cardCornerDp, uiStyle, styleOverride.cornerStyle) {
+        when {
+            styleOverride.cornerStyle != null -> styleOverride.cornerStyle.containerDp.dp
+            artistTheme == ArtistTheme.CUSTOM_JSON -> customThemeConfig.cardCornerDp.coerceIn(8, 24).dp
+            else -> artistTheme.defaultStyleSpec.cornerStyle.containerDp.dp
+        }
+    }
+    val resolvedCellCorner = remember(artistTheme, customThemeConfig.cardCornerDp, styleOverride.cornerStyle) {
+        when {
+            styleOverride.cornerStyle != null -> styleOverride.cornerStyle.cellDp.dp
+            artistTheme == ArtistTheme.CUSTOM_JSON -> CornerStyle.fromDp(customThemeConfig.cardCornerDp).cellDp.dp
+            else -> artistTheme.defaultStyleSpec.cornerStyle.cellDp.dp
+        }
+    }
     // 缓存目标色板与视觉配置，避免动画帧或重组期重复 parseHexColor 与构造对象
     val targetColorScheme = remember(artistTheme, customThemeConfig, uiStyle) {
         when (artistTheme) {
@@ -510,6 +748,15 @@ fun ClassTrackTheme(
             ArtistTheme.DAVID_TAO -> DavidTaoColorScheme
             ArtistTheme.TAYLOR_SWIFT -> TaylorSwiftColorScheme
             ArtistTheme.AESPA -> AespaColorScheme
+            ArtistTheme.FAYE_WONG -> FayeWongColorScheme
+            ArtistTheme.EASON_CHAN -> EasonChanColorScheme
+            ArtistTheme.THE_WEEKND -> TheWeekndColorScheme
+            ArtistTheme.FRANK_OCEAN -> FrankOceanColorScheme
+            ArtistTheme.LANA_DEL_REY -> LanaDelReyColorScheme
+            ArtistTheme.NEWJEANS -> NewJeansColorScheme
+            ArtistTheme.IU -> IuColorScheme
+            ArtistTheme.BLACKPINK -> BlackpinkColorScheme
+            ArtistTheme.YOASOBI -> YoasobiColorScheme
             ArtistTheme.CUSTOM_JSON -> buildCustomColorScheme(customThemeConfig)
         }
     }
@@ -521,7 +768,16 @@ fun ClassTrackTheme(
         }
     }
 
-    val targetVisuals = remember(artistTheme, customThemeConfig, uiStyle) {
+    val targetVisuals = remember(
+        artistTheme,
+        customThemeConfig,
+        uiStyle,
+        resolvedFontPreset,
+        resolvedCardStyle,
+        resolvedGridStyle,
+        resolvedContainerCorner,
+        resolvedCellCorner
+    ) {
         when (artistTheme) {
             ArtistTheme.ZTMY -> ClassTrackVisuals(
                 artistTheme = ArtistTheme.ZTMY,
@@ -530,11 +786,15 @@ fun ClassTrackTheme(
                 isDark = true,
                 cardBorderColor = ZtmyBorder,
                 mutedTextColor = ZtmyMutedText,
-                cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
+                cardCornerRadius = resolvedContainerCorner,
                 trackBackgroundPalette = ZtmyTrackPalette,
                 trackAccentPalette = ZtmyTrackAccentPalette,
                 uiStyle = uiStyle,
-                glassPalette = targetGlassPalette
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
             )
             ArtistTheme.YORUSHIKA -> ClassTrackVisuals(
                 artistTheme = ArtistTheme.YORUSHIKA,
@@ -543,11 +803,15 @@ fun ClassTrackTheme(
                 isDark = false,
                 cardBorderColor = YoruBorder,
                 mutedTextColor = YoruMutedText,
-                cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
+                cardCornerRadius = resolvedContainerCorner,
                 trackBackgroundPalette = YoruTrackPalette,
                 trackAccentPalette = YoruTrackAccentPalette,
                 uiStyle = uiStyle,
-                glassPalette = targetGlassPalette
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
             )
             ArtistTheme.FUJII_KAZE -> ClassTrackVisuals(
                 artistTheme = ArtistTheme.FUJII_KAZE,
@@ -556,11 +820,15 @@ fun ClassTrackTheme(
                 isDark = false,
                 cardBorderColor = KazeBorder,
                 mutedTextColor = KazeMutedText,
-                cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
+                cardCornerRadius = resolvedContainerCorner,
                 trackBackgroundPalette = KazeTrackPalette,
                 trackAccentPalette = KazeTrackAccentPalette,
                 uiStyle = uiStyle,
-                glassPalette = targetGlassPalette
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
             )
             ArtistTheme.JAY_CHOU -> ClassTrackVisuals(
                 artistTheme = ArtistTheme.JAY_CHOU,
@@ -569,11 +837,15 @@ fun ClassTrackTheme(
                 isDark = false,
                 cardBorderColor = JayBorder,
                 mutedTextColor = JayMutedText,
-                cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
+                cardCornerRadius = resolvedContainerCorner,
                 trackBackgroundPalette = JayTrackPalette,
                 trackAccentPalette = JayTrackAccentPalette,
                 uiStyle = uiStyle,
-                glassPalette = targetGlassPalette
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
             )
             ArtistTheme.DAVID_TAO -> ClassTrackVisuals(
                 artistTheme = ArtistTheme.DAVID_TAO,
@@ -582,11 +854,15 @@ fun ClassTrackTheme(
                 isDark = true,
                 cardBorderColor = TaoBorder,
                 mutedTextColor = TaoMutedText,
-                cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
+                cardCornerRadius = resolvedContainerCorner,
                 trackBackgroundPalette = TaoTrackPalette,
                 trackAccentPalette = TaoTrackAccentPalette,
                 uiStyle = uiStyle,
-                glassPalette = targetGlassPalette
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
             )
             ArtistTheme.TAYLOR_SWIFT -> ClassTrackVisuals(
                 artistTheme = ArtistTheme.TAYLOR_SWIFT,
@@ -595,11 +871,15 @@ fun ClassTrackTheme(
                 isDark = true,
                 cardBorderColor = SwiftBorder,
                 mutedTextColor = SwiftMutedText,
-                cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
+                cardCornerRadius = resolvedContainerCorner,
                 trackBackgroundPalette = SwiftTrackPalette,
                 trackAccentPalette = SwiftTrackAccentPalette,
                 uiStyle = uiStyle,
-                glassPalette = targetGlassPalette
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
             )
             ArtistTheme.AESPA -> ClassTrackVisuals(
                 artistTheme = ArtistTheme.AESPA,
@@ -608,11 +888,168 @@ fun ClassTrackTheme(
                 isDark = true,
                 cardBorderColor = AespaBorder,
                 mutedTextColor = AespaMutedText,
-                cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else 16.dp,
+                cardCornerRadius = resolvedContainerCorner,
                 trackBackgroundPalette = AespaTrackPalette,
                 trackAccentPalette = AespaTrackAccentPalette,
                 uiStyle = uiStyle,
-                glassPalette = targetGlassPalette
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
+            )
+            ArtistTheme.FAYE_WONG -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.FAYE_WONG,
+                themeDisplayName = ArtistTheme.FAYE_WONG.displayName,
+                artistDisplayName = ArtistTheme.FAYE_WONG.artistName,
+                isDark = true,
+                cardBorderColor = FayeBorder,
+                mutedTextColor = FayeMutedText,
+                cardCornerRadius = resolvedContainerCorner,
+                trackBackgroundPalette = FayeTrackPalette,
+                trackAccentPalette = FayeTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
+            )
+            ArtistTheme.EASON_CHAN -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.EASON_CHAN,
+                themeDisplayName = ArtistTheme.EASON_CHAN.displayName,
+                artistDisplayName = ArtistTheme.EASON_CHAN.artistName,
+                isDark = false,
+                cardBorderColor = EasonBorder,
+                mutedTextColor = EasonMutedText,
+                cardCornerRadius = resolvedContainerCorner,
+                trackBackgroundPalette = EasonTrackPalette,
+                trackAccentPalette = EasonTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
+            )
+            ArtistTheme.THE_WEEKND -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.THE_WEEKND,
+                themeDisplayName = ArtistTheme.THE_WEEKND.displayName,
+                artistDisplayName = ArtistTheme.THE_WEEKND.artistName,
+                isDark = true,
+                cardBorderColor = WeekndBorder,
+                mutedTextColor = WeekndMutedText,
+                cardCornerRadius = resolvedContainerCorner,
+                trackBackgroundPalette = WeekndTrackPalette,
+                trackAccentPalette = WeekndTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
+            )
+            ArtistTheme.FRANK_OCEAN -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.FRANK_OCEAN,
+                themeDisplayName = ArtistTheme.FRANK_OCEAN.displayName,
+                artistDisplayName = ArtistTheme.FRANK_OCEAN.artistName,
+                isDark = false,
+                cardBorderColor = FrankBorder,
+                mutedTextColor = FrankMutedText,
+                cardCornerRadius = resolvedContainerCorner,
+                trackBackgroundPalette = FrankTrackPalette,
+                trackAccentPalette = FrankTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
+            )
+            ArtistTheme.LANA_DEL_REY -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.LANA_DEL_REY,
+                themeDisplayName = ArtistTheme.LANA_DEL_REY.displayName,
+                artistDisplayName = ArtistTheme.LANA_DEL_REY.artistName,
+                isDark = false,
+                cardBorderColor = LanaBorder,
+                mutedTextColor = LanaMutedText,
+                cardCornerRadius = resolvedContainerCorner,
+                trackBackgroundPalette = LanaTrackPalette,
+                trackAccentPalette = LanaTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
+            )
+            ArtistTheme.NEWJEANS -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.NEWJEANS,
+                themeDisplayName = ArtistTheme.NEWJEANS.displayName,
+                artistDisplayName = ArtistTheme.NEWJEANS.artistName,
+                isDark = false,
+                cardBorderColor = NewJeansBorder,
+                mutedTextColor = NewJeansMutedText,
+                cardCornerRadius = resolvedContainerCorner,
+                trackBackgroundPalette = NewJeansTrackPalette,
+                trackAccentPalette = NewJeansTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
+            )
+            ArtistTheme.IU -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.IU,
+                themeDisplayName = ArtistTheme.IU.displayName,
+                artistDisplayName = ArtistTheme.IU.artistName,
+                isDark = false,
+                cardBorderColor = IuBorder,
+                mutedTextColor = IuMutedText,
+                cardCornerRadius = resolvedContainerCorner,
+                trackBackgroundPalette = IuTrackPalette,
+                trackAccentPalette = IuTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
+            )
+            ArtistTheme.BLACKPINK -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.BLACKPINK,
+                themeDisplayName = ArtistTheme.BLACKPINK.displayName,
+                artistDisplayName = ArtistTheme.BLACKPINK.artistName,
+                isDark = true,
+                cardBorderColor = BlackpinkBorder,
+                mutedTextColor = BlackpinkMutedText,
+                cardCornerRadius = resolvedContainerCorner,
+                trackBackgroundPalette = BlackpinkTrackPalette,
+                trackAccentPalette = BlackpinkTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
+            )
+            ArtistTheme.YOASOBI -> ClassTrackVisuals(
+                artistTheme = ArtistTheme.YOASOBI,
+                themeDisplayName = ArtistTheme.YOASOBI.displayName,
+                artistDisplayName = ArtistTheme.YOASOBI.artistName,
+                isDark = true,
+                cardBorderColor = YoasobiBorder,
+                mutedTextColor = YoasobiMutedText,
+                cardCornerRadius = resolvedContainerCorner,
+                trackBackgroundPalette = YoasobiTrackPalette,
+                trackAccentPalette = YoasobiTrackAccentPalette,
+                uiStyle = uiStyle,
+                glassPalette = targetGlassPalette,
+                fontPreset = resolvedFontPreset,
+                courseCardStyle = resolvedCardStyle,
+                gridStyle = resolvedGridStyle,
+                cellCornerRadius = resolvedCellCorner
             )
             ArtistTheme.CUSTOM_JSON -> {
                 val trackBgs = customThemeConfig.trackBackgroundHexList
@@ -629,18 +1066,22 @@ fun ClassTrackTheme(
                     isDark = customThemeConfig.isDark,
                     cardBorderColor = parseHexColor(customThemeConfig.borderHex, ZtmyBorder),
                     mutedTextColor = parseHexColor(customThemeConfig.mutedTextHex, ZtmyMutedText),
-                    cardCornerRadius = if (uiStyle == UiStyle.GLASS) 20.dp else customThemeConfig.cardCornerDp.coerceIn(8, 24).dp,
+                    cardCornerRadius = resolvedContainerCorner,
                     trackBackgroundPalette = trackBgs,
                     trackAccentPalette = trackAccents,
                     uiStyle = uiStyle,
-                    glassPalette = targetGlassPalette
+                    glassPalette = targetGlassPalette,
+                    fontPreset = resolvedFontPreset,
+                    courseCardStyle = resolvedCardStyle,
+                    gridStyle = resolvedGridStyle,
+                    cellCornerRadius = resolvedCellCorner
                 )
             }
         }
     }
 
-    val typography = remember(artistTheme, customThemeConfig.fontStyle) {
-        buildArtistTypography(artistTheme, customThemeConfig)
+    val typography = remember(artistTheme, customThemeConfig.fontStyle, resolvedFontPreset) {
+        buildArtistTypography(artistTheme, customThemeConfig, resolvedFontPreset)
     }
 
     // 单一 Animatable(1f) 驱动全部主题色、色板与圆角过渡，替代原有 47 路并发动画协程
@@ -650,7 +1091,7 @@ fun ClassTrackTheme(
     var activeTargetColorScheme by remember { mutableStateOf(targetColorScheme) }
     var activeTargetVisuals by remember { mutableStateOf(targetVisuals) }
 
-    LaunchedEffect(artistTheme, customThemeConfig, uiStyle) {
+    LaunchedEffect(artistTheme, customThemeConfig, uiStyle, styleOverride) {
         if (targetColorScheme == activeTargetColorScheme && targetVisuals == activeTargetVisuals) {
             return@LaunchedEffect
         }
@@ -758,14 +1199,14 @@ fun ClassTrackCard(
 
     val classicBorderColor = when {
         border != null -> Color.Transparent
-        level == SurfaceLevel.L2_HERO -> effectiveAccent.copy(alpha = if (visuals.isDark) 0.55f else 0.45f)
-        else -> visuals.cardBorderColor.copy(alpha = if (visuals.isDark) 0.48f else 0.55f)
+        level == SurfaceLevel.L2_HERO -> effectiveAccent.copy(alpha = if (visuals.isDark) 0.30f else 0.28f)
+        else -> visuals.cardBorderColor.copy(alpha = if (visuals.isDark) 0.28f else 0.34f)
     }
     val classicBorderWidth = when {
         border != null -> 0.dp
-        level == SurfaceLevel.L2_HERO -> 1.1.dp
-        visuals.isDark -> 0.75.dp
-        else -> 0.6.dp
+        level == SurfaceLevel.L2_HERO -> 0.8.dp
+        visuals.isDark -> 0.55.dp
+        else -> 0.5.dp
     }
     val classicShadowAlpha = if (shadowEnabled) {
         LiquidGlassDefaults.classicShadowAlpha(level, visuals.isDark)
@@ -928,11 +1369,11 @@ fun ClassTrackFloatingSurface(
         baseClassicBg
     }
     val classicBorderColor = if (accentRimOverride && tintColor != Color.Unspecified) {
-        tintColor.copy(alpha = if (visuals.isDark) 0.42f else 0.28f)
+        tintColor.copy(alpha = if (visuals.isDark) 0.30f else 0.24f)
     } else {
-        visuals.cardBorderColor.copy(alpha = if (visuals.isDark) 0.55f else 0.50f)
+        visuals.cardBorderColor.copy(alpha = if (visuals.isDark) 0.36f else 0.34f)
     }
-    val classicBorderWidth = if (accentRimOverride) 0.8.dp else 0.6.dp
+    val classicBorderWidth = if (accentRimOverride) 0.65.dp else 0.5.dp
     val classicShadowAlpha = if (shadowEnabled) {
         LiquidGlassDefaults.classicShadowAlpha(level, visuals.isDark)
     } else {
@@ -1056,11 +1497,11 @@ fun ClassTrackModalDialog(
                         accentColor = colorScheme.primary,
                         classicBackgroundColor = visuals.modalSurfaceColor(colorScheme),
                         classicBorderColor = if (visuals.isDark) {
-                            Color.White.copy(alpha = 0.18f)
+                            Color.White.copy(alpha = 0.12f)
                         } else {
-                            visuals.cardBorderColor.copy(alpha = 0.55f)
+                            visuals.cardBorderColor.copy(alpha = 0.38f)
                         },
-                        classicBorderWidth = 1.dp,
+                        classicBorderWidth = 0.6.dp,
                         glassBlendProvider = { glassBlendState.value },
                         classicTopSheen = visuals.isDark
                     )
@@ -1149,11 +1590,11 @@ fun ClassTrackModalSheetSurface(
                 accentColor = colorScheme.primary,
                 classicBackgroundColor = visuals.modalSurfaceColor(colorScheme),
                 classicBorderColor = if (visuals.isDark) {
-                    Color.White.copy(alpha = 0.20f)
+                    Color.White.copy(alpha = 0.12f)
                 } else {
-                    visuals.cardBorderColor.copy(alpha = 0.50f)
+                    visuals.cardBorderColor.copy(alpha = 0.36f)
                 },
-                classicBorderWidth = 1.dp,
+                classicBorderWidth = 0.6.dp,
                 glassBlendProvider = { glassBlendState.value },
                 classicTopSheen = visuals.isDark
             )
@@ -1318,6 +1759,332 @@ fun LiquidGlassBackdrop(
     )
 }
 
+/**
+ * 沉稳克制的主操作按钮（12.dp 紧凑圆角、48.dp 标准触控热区、杜绝刺眼荧光外发光）：
+ * - 深色模式自动微降纯度融合表层色温，保持高对比度可读性而不刺眼；
+ * - 统一采用弹性按压缩放反馈与 `labelLarge SemiBold` 光学排版。
+ */
+@Composable
+fun ClassTrackPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    containerColor: Color = Color.Unspecified,
+    contentColor: Color = Color.Unspecified,
+    leadingIcon: (@Composable () -> Unit)? = null
+) {
+    val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
+    val shape = remember { RoundedCornerShape(12.dp) }
+    val resolvedContainer = when {
+        containerColor != Color.Unspecified -> containerColor
+        else -> colorScheme.primary
+    }
+    val resolvedContent = if (contentColor != Color.Unspecified) contentColor else colorScheme.onPrimary
+    val effectiveBg = if (enabled) resolvedContainer else colorScheme.surfaceVariant
+    val effectiveFg = if (enabled) resolvedContent else visuals.mutedTextColor
+
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(effectiveBg)
+            .pressScaleClickable(
+                enabled = enabled,
+                pressedScale = 0.97f,
+                clipShape = shape,
+                onClick = onClick
+            )
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        CompositionLocalProvider(LocalContentColor provides effectiveFg) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                if (leadingIcon != null) {
+                    leadingIcon()
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = effectiveFg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 原生 Grouped List 纤细右向箭头 `>`（矢量 Canvas 缓存绘制，免字形基线漂移与图标库膨胀）。
+ */
+@Composable
+fun ClassTrackChevronIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 14.dp,
+    strokeWidth: Dp = 1.5.dp
+) {
+    val tintState = rememberUpdatedState(tint)
+    Box(
+        modifier = modifier
+            .size(size)
+            .drawWithCache {
+                val w = this.size.width
+                val h = this.size.height
+                val chevronPath = Path().apply {
+                    moveTo(w * 0.36f, h * 0.22f)
+                    lineTo(w * 0.66f, h * 0.50f)
+                    lineTo(w * 0.36f, h * 0.78f)
+                }
+                val stroke = Stroke(
+                    width = strokeWidth.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+                onDrawBehind {
+                    drawPath(
+                        path = chevronPath,
+                        color = tintState.value,
+                        style = stroke
+                    )
+                }
+            }
+    )
+}
+
+/**
+ * 原生分组列表外置组标题（位于分组容器外部上方）：
+ * - 12.sp Medium 次级灰、无图标、无彩色装饰条、无边框；
+ * - 与容器内列表主文、分割线共享同一 16.dp 左右对齐基线，上方默认留白 20.dp 建立清晰组间节奏。
+ */
+@Composable
+fun ClassTrackGroupHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    topPadding: Dp = 20.dp
+) {
+    val visuals = LocalClassTrackVisuals.current
+    Text(
+        text = title,
+        style = ClassTrackTextStyles.groupHeader,
+        color = visuals.mutedTextColor,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { heading() }
+            .padding(start = 16.dp, end = 16.dp, top = topPadding, bottom = 8.dp)
+    )
+}
+
+/**
+ * 原生分组列表外置组底说明脚注（位于分组容器外部下方）：
+ * - 12.sp Normal 淡灰文字、1.5x 高可读行高，仅在需要交代生效条件或风险提示时使用。
+ */
+@Composable
+fun ClassTrackGroupFooter(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    val visuals = LocalClassTrackVisuals.current
+    Text(
+        text = text,
+        style = ClassTrackTextStyles.caption,
+        color = visuals.mutedTextColor.copy(alpha = 0.86f),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp)
+    )
+}
+
+/**
+ * 原生单层分组列表容器（圆角 16.dp，严格禁止在内部套娃子卡片）：
+ * - Classic 态：零厚边框、零沉重阴影，仅靠画布与表面的柔和色差自然区分层级（深色配极微 0.5.dp 发丝分离线）；
+ * - Glass 态：克制的单层磨砂玻璃表面（无厚重悬浮投影与霓虹亮边），双模式原位连续平滑过渡。
+ */
+@Composable
+fun ClassTrackGroupedContainer(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = LocalClassTrackVisuals.current.cardCornerRadius.coerceIn(12.dp, 22.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val glassBlendState = animateFloatAsState(
+        targetValue = if (visuals.isGlass) 1f else 0f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "GroupedContainerGlassBlend"
+    )
+
+    val classicBorderColor = if (visuals.isDark) {
+        visuals.cardBorderColor.copy(alpha = 0.22f)
+    } else {
+        Color.Transparent
+    }
+    val classicBorderWidth = if (visuals.isDark) 0.5.dp else 0.dp
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .liquidGlassElevationShadow(
+                shape = shape,
+                palette = visuals.glassPalette,
+                level = SurfaceLevel.L2_CARD,
+                glassBlendProvider = { glassBlendState.value },
+                classicShadowAlpha = 0f
+            )
+            .clip(shape)
+            .liquidGlassBlendSurface(
+                palette = visuals.glassPalette,
+                level = SurfaceLevel.L2_CARD,
+                shape = shape,
+                accentColor = colorScheme.primary,
+                classicBackgroundColor = colorScheme.surface,
+                classicBorderColor = classicBorderColor,
+                classicBorderWidth = classicBorderWidth,
+                glassBlendProvider = { glassBlendState.value },
+                accentRimOverride = false,
+                classicTopSheen = false
+            )
+    ) {
+        CompositionLocalProvider(LocalContentColor provides colorScheme.onSurface) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                content = content
+            )
+        }
+    }
+}
+
+/**
+ * 原生分组列表行间极轻发丝分割线（0.5.dp，alpha = 0.08f，默认左侧缩进 16.dp 与主文对齐）。
+ */
+@Composable
+fun ClassTrackGroupedDivider(
+    startIndent: Dp = 16.dp,
+    modifier: Modifier = Modifier,
+    endIndent: Dp = 0.dp
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = startIndent, end = endIndent)
+            .height(0.5.dp)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+    )
+}
+
+/**
+ * 原生分组列表标准行组件（最小行高 52.dp，完整点击态与无障碍语义合并）：
+ * - 左侧主标题（15.sp Medium）+ 可选单行简短副文（12.sp Normal，仅非自解释项使用）；
+ * - 右侧次级灰纯值文本（13.sp Normal 等宽数字 tnum）+ 可选自定义 trailing 插槽 + 纤细 `>` 箭头；
+ * - 当 `onClick != null && trailingContent == null` 时默认展示右向箭头，亦可显式指定 `showChevron`。
+ */
+@Composable
+fun ClassTrackGroupedRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    value: String? = null,
+    valueColor: Color = Color.Unspecified,
+    titleColor: Color = Color.Unspecified,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    leadingContent: (@Composable () -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null,
+    showChevron: Boolean = onClick != null && trailingContent == null
+) {
+    val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
+    val baseTitleColor = if (titleColor != Color.Unspecified) titleColor else colorScheme.onSurface
+    val resolvedTitleColor = if (enabled) baseTitleColor else baseTitleColor.copy(alpha = 0.45f)
+    val baseValueColor = if (valueColor != Color.Unspecified) valueColor else visuals.mutedTextColor
+    val resolvedValueColor = if (enabled) baseValueColor else baseValueColor.copy(alpha = 0.45f)
+
+    val rowModifier = modifier
+        .fillMaxWidth()
+        .heightIn(min = 52.dp)
+        .semantics(mergeDescendants = true) {}
+        .then(
+            if (onClick != null) {
+                Modifier.clickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick
+                )
+            } else {
+                Modifier
+            }
+        )
+        .padding(horizontal = 16.dp, vertical = 12.dp)
+
+    Row(
+        modifier = rowModifier,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (leadingContent != null) {
+            leadingContent()
+            Spacer(modifier = Modifier.width(12.dp))
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = title,
+                style = ClassTrackTextStyles.rowTitle,
+                color = resolvedTitleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = ClassTrackTextStyles.caption,
+                    color = visuals.mutedTextColor.copy(alpha = if (enabled) 0.90f else 0.45f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (!value.isNullOrBlank() || trailingContent != null || showChevron) {
+            Spacer(modifier = Modifier.width(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (!value.isNullOrBlank()) {
+                    Text(
+                        text = value,
+                        style = ClassTrackTextStyles.bodySecondary.tabular(),
+                        color = resolvedValueColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (trailingContent != null) {
+                    trailingContent()
+                }
+                if (showChevron) {
+                    ClassTrackChevronIcon(
+                        tint = visuals.mutedTextColor.copy(alpha = if (enabled) 0.55f else 0.30f)
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun Theme(
     darkTheme: Boolean = false,
@@ -1325,7 +2092,7 @@ fun Theme(
     content: @Composable () -> Unit
 ) {
     ClassTrackTheme(
-        artistTheme = if (darkTheme) ArtistTheme.ZTMY else ArtistTheme.YORUSHIKA,
+        artistTheme = if (darkTheme) ArtistTheme.ZTMY else ArtistTheme.JAY_CHOU,
         content = content
     )
 }

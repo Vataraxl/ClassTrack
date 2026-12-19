@@ -430,7 +430,7 @@ private class LiquidGlassSurfaceNode(
             classicBorderStroke = null
         }
 
-        highlightBorderPx = 1.2.dp.toPx()
+        highlightBorderPx = 1.0.dp.toPx()
         if (isRecessed) {
             highlightBorderPath = updateInsetRoundRectPath(
                 target = highlightBorderPath,
@@ -470,7 +470,7 @@ private class LiquidGlassSurfaceNode(
         ) {
             Brush.verticalGradient(
                 colors = listOf(
-                    if (isHero) accentColor.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.12f),
+                    if (isHero) accentColor.copy(alpha = 0.34f) else Color.White.copy(alpha = 0.08f),
                     classicBorderColor
                 ),
                 startY = 0f,
@@ -493,7 +493,7 @@ private class LiquidGlassSurfaceNode(
         classicHeroGlowBrush = if (isHero) {
             Brush.radialGradient(
                 colors = listOf(
-                    accentColor.copy(alpha = if (palette.isDark) 0.12f else 0.07f),
+                    accentColor.copy(alpha = if (palette.isDark) 0.055f else 0.04f),
                     Color.Transparent
                 ),
                 center = Offset(w * 0.86f, h * 0.16f),
@@ -604,7 +604,7 @@ private class LiquidGlassSurfaceNode(
 
         fallbackAccentGlowBrush = Brush.radialGradient(
             colors = listOf(
-                accentColor.copy(alpha = (spec.accentGlowAlpha + if (isRecessed) 0.10f else 0f).coerceAtMost(0.32f)),
+                accentColor.copy(alpha = (spec.accentGlowAlpha + if (isRecessed) 0.04f else 0f).coerceAtMost(0.16f)),
                 Color.Transparent
             ),
             center = Offset(w * 0.88f, h * 0.14f),
@@ -677,9 +677,9 @@ private class LiquidGlassSurfaceNode(
 
         fallbackHighlightRimBrush = if (isRecessed) {
             Brush.linearGradient(
-                0.0f to accentColor.copy(alpha = if (palette.isDark) 0.82f else 0.85f),
-                0.5f to palette.specularHighlightTint.copy(alpha = if (palette.isDark) 0.34f else 0.72f),
-                1.0f to accentColor.copy(alpha = if (palette.isDark) 0.52f else 0.62f),
+                0.0f to accentColor.copy(alpha = if (palette.isDark) 0.40f else 0.44f),
+                0.5f to palette.specularHighlightTint.copy(alpha = if (palette.isDark) 0.18f else 0.36f),
+                1.0f to accentColor.copy(alpha = if (palette.isDark) 0.26f else 0.30f),
                 start = Offset.Zero,
                 end = Offset(w, h)
             )
@@ -697,7 +697,7 @@ private class LiquidGlassSurfaceNode(
             val spec = LiquidGlassDefaults.opticalSpec(level, palette.isDark)
             val isRecessed = level == SurfaceLevel.L1_RECESSED
             val isHero = level == SurfaceLevel.L2_HERO
-            val accentRimMix = if (accentRimOverride || isHero) 0.72f else 0f
+            val accentRimMix = if (accentRimOverride || isHero) 0.48f else 0f
 
             ensureGeometry(spec)
 
@@ -713,7 +713,7 @@ private class LiquidGlassSurfaceNode(
                     drawRect(color = classicBackgroundColor.copy(alpha = classicBackgroundColor.alpha * classicAlpha))
                 }
                 if (isRecessed && highlight > 0.005f) {
-                    val hlTintAlpha = (if (palette.isDark) 0.14f else 0.10f) * highlight * classicAlpha
+                    val hlTintAlpha = (if (palette.isDark) 0.11f else 0.08f) * highlight * classicAlpha
                     drawRect(color = accentColor.copy(alpha = hlTintAlpha))
                 }
                 val topSheenBrush = classicTopSheenBrush
@@ -760,7 +760,7 @@ private class LiquidGlassSurfaceNode(
                 } else if (hlBorderPath != null && hlBorderStroke != null && highlight > 0.005f) {
                     drawPath(
                         path = hlBorderPath,
-                        color = accentColor.copy(alpha = 0.82f * highlight * classicAlpha),
+                        color = accentColor.copy(alpha = 0.46f * highlight * classicAlpha),
                         style = hlBorderStroke
                     )
                 }

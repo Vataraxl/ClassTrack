@@ -9,20 +9,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
@@ -45,6 +45,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -71,24 +72,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -108,9 +111,10 @@ import com.classtrack.app.system.AppUpdateState
 import com.classtrack.app.system.LiveCapsuleOsFamily
 import com.classtrack.app.ui.theme.AnimatedChevronIcon
 import com.classtrack.app.ui.theme.ClassTrackSubSurface
+import com.classtrack.app.ui.theme.ClassTrackTextStyles
 import com.classtrack.app.ui.theme.ClassTrackTheme
 import com.classtrack.app.ui.theme.ClassTrackVisuals
-import com.classtrack.app.ui.theme.CornerRadii
+import com.classtrack.app.ui.theme.GlassThemePalette
 import com.classtrack.app.ui.theme.LiquidGlassBackdrop
 import com.classtrack.app.ui.theme.LocalClassTrackVisuals
 import com.classtrack.app.ui.theme.LocalIsTabActive
@@ -121,6 +125,8 @@ import com.classtrack.app.ui.theme.liquidGlassBlendSurface
 import com.classtrack.app.ui.theme.liquidGlassEdgeFade
 import com.classtrack.app.ui.theme.liquidGlassElevationShadow
 import com.classtrack.app.ui.theme.pressScaleClickable
+import com.classtrack.app.ui.theme.tabular
+import com.classtrack.app.ui.theme.withDisplayFont
 import kotlin.math.roundToInt
 
 @Composable
@@ -151,6 +157,7 @@ fun MainScreen(
     val notificationCardStyle by viewModel.notificationCardStyle.collectAsStateWithLifecycle()
     val alarmClockPriorityEnabled by viewModel.alarmClockPriorityEnabled.collectAsStateWithLifecycle()
     val uiStyle by viewModel.uiStyle.collectAsStateWithLifecycle()
+    val themeStyleOverride by viewModel.themeStyleOverride.collectAsStateWithLifecycle()
     val scheduleViewMode by viewModel.scheduleViewMode.collectAsStateWithLifecycle()
     val nextReminderInfo by viewModel.nextReminderInfo.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
@@ -235,7 +242,8 @@ fun MainScreen(
     ClassTrackTheme(
         artistTheme = artistTheme,
         customThemeConfig = customThemeConfig,
-        uiStyle = uiStyle
+        uiStyle = uiStyle,
+        styleOverride = themeStyleOverride
     ) {
         val visuals = LocalClassTrackVisuals.current
 
@@ -445,6 +453,7 @@ fun MainScreen(
                                                 uiStyle = uiStyle,
                                                 customThemeConfig = customThemeConfig,
                                                 customThemes = customThemes,
+                                                styleOverride = themeStyleOverride,
                                                 onSelectTheme = { viewModel.setArtistTheme(it) },
                                                 onSelectUiStyle = { viewModel.setUiStyle(it) },
                                                 onSelectCustomTheme = { viewModel.selectCustomTheme(it) },
@@ -454,6 +463,11 @@ fun MainScreen(
                                                 onImportThemeJson = { viewModel.importThemeFromJson(it) },
                                                 onBuildDeepSeekThemePrompt = { viewModel.buildDeepSeekThemePrompt(it) },
                                                 onOpenThemeCabinet = { viewModel.openThemeCabinetSheet() },
+                                                onSetFontOverride = { viewModel.setFontOverride(it) },
+                                                onSetCourseCardStyleOverride = { viewModel.setCourseCardStyleOverride(it) },
+                                                onSetGridStyleOverride = { viewModel.setGridStyleOverride(it) },
+                                                onSetCornerStyleOverride = { viewModel.setCornerStyleOverride(it) },
+                                                onResetStyleOverrides = { viewModel.resetThemeStyleOverrides() },
                                                 onShowMessage = { viewModel.showMessage(it) }
                                             )
                                         }
@@ -564,6 +578,15 @@ fun MainScreen(
                                 }
                             }
                     ) {
+                        val weekdayCourseCounts = remember(courses) {
+                            IntArray(7).also { counts ->
+                                courses.forEach { course ->
+                                    if (course.dayOfWeek in 1..7) {
+                                        counts[course.dayOfWeek - 1]++
+                                    }
+                                }
+                            }.toList()
+                        }
                         AboutClassTrackPage(
                             courseCount = courses.size,
                             totalWeeks = totalWeeks,
@@ -577,16 +600,23 @@ fun MainScreen(
                             onCancelDownload = { viewModel.cancelDownloadUpdate() },
                             onInstallDownloadedApk = { viewModel.installDownloadedUpdate() },
                             onResetUpdateError = { viewModel.resetUpdateState() },
-                            onShowMessage = { msg, type -> viewModel.showMessage(msg, type) }
+                            onShowMessage = { msg, type -> viewModel.showMessage(msg, type) },
+                            currentWeek = currentWeek,
+                            weekdayCourseCounts = weekdayCourseCounts
                         )
                     }
                 }
 
-                // 底部居中浮出定制悬浮胶囊消息提醒（替代原生 Snackbar）
+                // 底部居中浮出定制悬浮胶囊消息提醒（课表页抬高避让 28.dp 微歌词带，杜绝骑压遮挡）
+                val toastBottomPadding = when {
+                    showAboutPage -> 28.dp
+                    activeTab == MainTab.WEEKLY_GRID -> 108.dp
+                    else -> 80.dp
+                }
                 ClassTrackFloatingToastHost(
                     message = bannerMessage,
                     onDismiss = { viewModel.clearBannerMessage() },
-                    bottomPadding = if (showAboutPage) 28.dp else 78.dp,
+                    bottomPadding = toastBottomPadding,
                     forceDarkModeOverride = if (showAboutPage) isSystemDark else null,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -734,15 +764,18 @@ private fun ClassTrackMinimalTopBar(
     val classicTopBg = colorScheme.surface.copy(alpha = 0.96f)
     val bottomLineColor by animateColorAsState(
         targetValue = if (visuals.isGlass) {
-            visuals.glassPalette.specularHighlightTint.copy(alpha = if (visuals.isDark) 0.22f else 0.78f)
+            visuals.glassPalette.specularHighlightTint.copy(alpha = if (visuals.isDark) 0.18f else 0.62f)
         } else {
-            visuals.cardBorderColor.copy(alpha = 0.50f)
+            colorScheme.onSurface.copy(alpha = if (visuals.isDark) 0.08f else 0.06f)
         },
         animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "TopBarBottomLine"
     )
+    val latestPaletteState = rememberUpdatedState(visuals.glassPalette)
+    val latestIsDarkState = rememberUpdatedState(visuals.isDark)
+    val latestClassicTopBgState = rememberUpdatedState(classicTopBg)
 
-    // 单背景节点：L3_FLOATING 光学表面 + 底部 6.dp 向下柔影渐变带（零模糊开销）
+    // 单背景节点：Glass 态保持通透磨砂渐变以完整透出顶部丝绸弥散极光，Classic 态丝滑过渡至实色 surface
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -752,136 +785,145 @@ private fun ClassTrackMinimalTopBar(
                 alphaProvider = { 0.82f + 0.18f * topGlassBlendState.value },
                 fadeHeight = 6.dp
             )
-            .liquidGlassBlendSurface(
-                palette = visuals.glassPalette,
-                level = SurfaceLevel.L3_FLOATING,
-                cornerRadii = CornerRadii.Zero,
-                accentColor = colorScheme.primary,
-                classicBackgroundColor = classicTopBg,
-                classicBorderColor = Color.Transparent,
-                classicBorderWidth = 0.dp,
-                glassBlendProvider = { topGlassBlendState.value }
-            )
+            .drawWithCache {
+                var cachedPalette: GlassThemePalette? = null
+                var cachedIsDark = false
+                var cachedBlend = -1f
+                var cachedClassicBg = Color.Unspecified
+                var cachedTopBrush: Brush? = null
+
+                onDrawBehind {
+                    val blend = topGlassBlendState.value.coerceIn(0f, 1f)
+                    val classicBg = latestClassicTopBgState.value
+                    if (blend <= 0.005f) {
+                        drawRect(color = classicBg)
+                    } else {
+                        val palette = latestPaletteState.value
+                        val isDark = latestIsDarkState.value
+                        val topBrush = cachedTopBrush ?: Brush.verticalGradient(
+                            listOf(
+                                lerp(
+                                    classicBg,
+                                    palette.glassCoreTop.copy(alpha = if (isDark) 0.36f else 0.42f),
+                                    blend
+                                ),
+                                lerp(
+                                    classicBg,
+                                    palette.glassCoreBottom.copy(alpha = if (isDark) 0.48f else 0.56f),
+                                    blend
+                                )
+                            )
+                        ).also {
+                            cachedTopBrush = it
+                            cachedPalette = palette
+                            cachedIsDark = isDark
+                            cachedBlend = blend
+                            cachedClassicBg = classicBg
+                        }
+                        if (cachedPalette != palette ||
+                            cachedIsDark != isDark ||
+                            cachedBlend != blend ||
+                            cachedClassicBg != classicBg
+                        ) {
+                            val topGlassColor = palette.glassCoreTop.copy(
+                                alpha = if (isDark) 0.36f else 0.42f
+                            )
+                            val bottomGlassColor = palette.glassCoreBottom.copy(
+                                alpha = if (isDark) 0.48f else 0.56f
+                            )
+                            val updatedBrush = Brush.verticalGradient(
+                                listOf(
+                                    lerp(classicBg, topGlassColor, blend),
+                                    lerp(classicBg, bottomGlassColor, blend)
+                                )
+                            )
+                            cachedTopBrush = updatedBrush
+                            cachedPalette = palette
+                            cachedIsDark = isDark
+                            cachedBlend = blend
+                            cachedClassicBg = classicBg
+                            drawRect(brush = updatedBrush)
+                        } else {
+                            drawRect(brush = topBrush)
+                        }
+                    }
+                }
+            }
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // 左侧主标题随 Tab 平滑切换，课表页含周次滚动数字与旋转折叠箭头
-                AnimatedContent(
-                    targetState = activeTab,
-                    transitionSpec = {
-                        (fadeIn(tween(160, delayMillis = 60)) + slideInVertically(tween(180, delayMillis = 60)) { it / 4 })
-                            .togetherWith(
-                                fadeOut(tween(90)) + slideOutVertically(tween(90)) { -it / 4 }
-                            )
-                            .using(SizeTransform(clip = false))
-                    },
-                    modifier = Modifier.weight(1f, fill = false),
-                    label = "TopBarLeftTitle"
-                ) { tab ->
-                    if (tab == MainTab.WEEKLY_GRID) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
+                // 左侧主标题随 Tab 平滑切换，统一采用 pageDisplay（24sp SemiBold tnum，无负字距挤字）
+                // 固定左对齐裁切容器 + weight(1f) 隔离左右约束，彻底消除 SizeTransform 引起的横向漂移、冲边与冲入状态栏
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 38.dp)
+                        .clipToBounds(),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    AnimatedContent(
+                        targetState = activeTab,
+                        contentAlignment = Alignment.CenterStart,
+                        transitionSpec = {
+                            (fadeIn(tween(150, delayMillis = 65)) + slideInVertically(
+                                animationSpec = tween(170, delayMillis = 65, easing = FastOutSlowInEasing)
+                            ) { it / 5 })
+                                .togetherWith(
+                                    fadeOut(tween(75)) + slideOutVertically(tween(75)) { -it / 6 }
+                                )
+                                .using(null)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = "TopBarLeftTitle"
+                    ) { tab ->
+                        if (tab == MainTab.WEEKLY_GRID) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier
                                     .pressScaleClickable(
-                                        pressedScale = 0.95f,
+                                        pressedScale = 0.96f,
                                         clipShape = RoundedCornerShape(10.dp),
                                         onClick = onToggleWeekStrip
                                     )
-                                    .padding(vertical = 2.dp, horizontal = 4.dp)
+                                    .padding(vertical = 2.dp, horizontal = 2.dp)
                             ) {
                                 AnimatedContent(
                                     targetState = viewingWeek,
+                                    contentAlignment = Alignment.CenterStart,
                                     transitionSpec = {
                                         val dir = if (targetState >= initialState) 1 else -1
-                                        (slideInVertically(spring(dampingRatio = 0.85f, stiffness = 540f)) { dir * it / 2 } + fadeIn(tween(140))) togetherWith
-                                            (slideOutVertically(tween(110)) { -dir * it / 2 } + fadeOut(tween(90)))
+                                        ((slideInVertically(spring(dampingRatio = 0.85f, stiffness = 540f)) { dir * it / 2 } + fadeIn(tween(140))) togetherWith
+                                            (slideOutVertically(tween(110)) { -dir * it / 2 } + fadeOut(tween(90))))
+                                            .using(null)
                                     },
+                                    modifier = Modifier.weight(1f, fill = false),
                                     label = "ViewingWeekRoll"
                                 ) { week ->
                                     Text(
                                         text = "第 $week 周",
-                                        fontSize = 19.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = (-0.5).sp,
+                                        style = ClassTrackTextStyles.pageDisplay.withDisplayFont(visuals.fontPreset),
                                         maxLines = 1,
                                         softWrap = false,
-                                        color = MaterialTheme.colorScheme.onBackground
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = colorScheme.onBackground
                                     )
                                 }
                                 AnimatedChevronIcon(
                                     expanded = showWeekStrip,
                                     tint = visuals.mutedTextColor,
                                     size = 13.dp,
-                                    strokeWidth = 1.8.dp
+                                    strokeWidth = 1.7.dp
                                 )
                             }
-
-                            val pillBg by animateColorAsState(
-                                targetValue = if (isCurrentWeek) {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (visuals.isGlass) 0.50f else 0.80f)
-                                } else {
-                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)
-                                },
-                                animationSpec = tween(180),
-                                label = "WeekStatusPillBg"
-                            )
-                            val pillTextColor by animateColorAsState(
-                                targetValue = if (isCurrentWeek) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.secondary
-                                },
-                                animationSpec = tween(180),
-                                label = "WeekStatusPillText"
-                            )
-
-                            Surface(
-                                modifier = Modifier
-                                    .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 520f))
-                                    .pressScaleClickable(
-                                        pressedScale = 0.92f,
-                                        clipShape = RoundedCornerShape(999.dp)
-                                    ) {
-                                        if (!isCurrentWeek) onReturnToCurrentWeek() else onToggleWeekStrip()
-                                    },
-                                shape = RoundedCornerShape(999.dp),
-                                color = pillBg
-                            ) {
-                                AnimatedContent(
-                                    targetState = isCurrentWeek,
-                                    transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(90)) },
-                                    label = "WeekStatusPillLabel"
-                                ) { current ->
-                                    Text(
-                                        text = if (current) "本周" else "回本周",
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        color = pillTextColor,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.5.dp)
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(top = 2.dp, bottom = 2.dp, end = 8.dp)
-                        ) {
+                        } else {
                             Text(
                                 text = when (tab) {
                                     MainTab.WEEKLY_GRID -> "课表"
@@ -889,65 +931,57 @@ private fun ClassTrackMinimalTopBar(
                                     MainTab.THEME_STUDIO -> "主题"
                                     MainTab.SETTINGS -> "设置"
                                 },
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.4).sp,
+                                style = ClassTrackTextStyles.pageDisplay.withDisplayFont(visuals.fontPreset),
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onBackground
+                                color = colorScheme.onBackground,
+                                modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
                             )
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                            ) {
-                                Text(
-                                    text = "课轨",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                )
-                            }
                         }
                     }
                 }
 
-                // 右侧操作区：整体原子切换（先淡出旧组再淡入新组，杜绝横向裁切与按钮重叠）
-                AnimatedContent(
-                    targetState = isWeeklyGridTab,
-                    contentAlignment = Alignment.CenterEnd,
-                    transitionSpec = {
-                        (fadeIn(tween(160, delayMillis = 75)) + scaleIn(
-                            initialScale = 0.94f,
-                            animationSpec = tween(180, delayMillis = 75, easing = FastOutSlowInEasing)
-                        )).togetherWith(
-                            fadeOut(tween(90)) + scaleOut(
-                                targetScale = 0.94f,
-                                animationSpec = tween(90)
-                            )
-                        ).using(SizeTransform(clip = false))
-                    },
-                    label = "TopBarRightActions"
-                ) { weeklyTab ->
+                // 右侧操作区：整体原子切换（移除 SizeTransform，杜绝左右两区宽窄相互拉扯）
+                Box(contentAlignment = Alignment.CenterEnd) {
+                    AnimatedContent(
+                        targetState = isWeeklyGridTab,
+                        contentAlignment = Alignment.CenterEnd,
+                        transitionSpec = {
+                            (fadeIn(tween(160, delayMillis = 75)) + scaleIn(
+                                initialScale = 0.94f,
+                                animationSpec = tween(180, delayMillis = 75, easing = FastOutSlowInEasing)
+                            )).togetherWith(
+                                fadeOut(tween(90)) + scaleOut(
+                                    targetScale = 0.94f,
+                                    animationSpec = tween(90)
+                                )
+                            ).using(null)
+                        },
+                        label = "TopBarRightActions"
+                    ) { weeklyTab ->
                     if (weeklyTab) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            // 周|日 分段滑块采用中性浮起表面推杆，克制不抢主色注意力
+                            val neutralThumbBg = if (visuals.isDark) {
+                                colorScheme.surfaceVariant.copy(alpha = if (visuals.isGlass) 0.90f else 1f)
+                            } else {
+                                colorScheme.surface.copy(alpha = if (visuals.isGlass) 0.96f else 1f)
+                            }
                             SlidingSegmentedPillBar(
                                 items = ScheduleViewMode.entries,
                                 selectedIndex = scheduleViewMode.ordinal,
                                 labelProvider = { it.label },
                                 onSelect = { _, mode -> onSelectScheduleViewMode(mode) },
                                 containerColor = visuals.recessedSurfaceColor(colorScheme),
-                                indicatorColor = colorScheme.primary,
-                                selectedTextColor = colorScheme.onPrimary,
+                                indicatorColor = neutralThumbBg,
+                                selectedTextColor = colorScheme.onSurface,
                                 unselectedTextColor = visuals.mutedTextColor,
-                                modifier = Modifier.width(74.dp),
-                                height = 29.dp,
+                                modifier = Modifier.width(64.dp),
+                                height = 30.dp,
                                 innerPadding = 2.5.dp,
                                 fontSize = 11.sp,
                                 useGlassStyle = visuals.isGlass
@@ -974,10 +1008,10 @@ private fun ClassTrackMinimalTopBar(
                                         shape = CircleShape,
                                         accentColor = colorScheme.primary,
                                         classicBackgroundColor = visuals.recessedSurfaceColor(colorScheme),
-                                        classicBorderColor = visuals.cardBorderColor.copy(
-                                            alpha = if (visuals.isDark) 0.50f else 0.45f
+                                        classicBorderColor = colorScheme.onSurface.copy(
+                                            alpha = if (visuals.isDark) 0.10f else 0.08f
                                         ),
-                                        classicBorderWidth = 0.6.dp,
+                                        classicBorderWidth = 0.5.dp,
                                         glassBlendProvider = { topGlassBlendState.value }
                                     )
                                     .clickable(
@@ -995,85 +1029,45 @@ private fun ClassTrackMinimalTopBar(
                                 )
                             }
 
+                            // 顶栏「+ 加课」克制柔色胶囊操作（无刺眼荧光实体块与多余高光描边）
                             val addInteraction = remember { MutableInteractionSource() }
                             val isAddPressed by addInteraction.collectIsPressedAsState()
                             val addScale by animateFloatAsState(
-                                targetValue = if (isAddPressed) 0.92f else 1f,
+                                targetValue = if (isAddPressed) 0.93f else 1f,
                                 animationSpec = spring(dampingRatio = 0.75f, stiffness = 600f),
                                 label = "AddBtnScale"
                             )
                             val addCtaShape = remember { RoundedCornerShape(999.dp) }
-                            val addCtaPrimary = colorScheme.primary
-                            val addCtaSpecular = visuals.glassPalette.specularHighlightTint
-                            val addCtaIsDark = visuals.isDark
-                            // 顶栏唯一主操作（L3 Primary CTA）：外沿挖空微影 + 顶部光学柔高光与细折射边
+                            val addSoftBg = colorScheme.primary.copy(
+                                alpha = if (visuals.isDark) 0.18f else 0.12f
+                            )
+                            val addBorderColor = colorScheme.primary.copy(
+                                alpha = if (visuals.isDark) 0.24f else 0.18f
+                            )
                             Box(
                                 modifier = Modifier
                                     .graphicsLayer {
                                         scaleX = addScale
                                         scaleY = addScale
                                     }
-                                    .liquidGlassElevationShadow(
-                                        shape = addCtaShape,
-                                        palette = visuals.glassPalette,
-                                        level = SurfaceLevel.L3_SUBTLE_FLOAT,
-                                        glassBlendProvider = { topGlassBlendState.value },
-                                        classicShadowAlpha = if (addCtaIsDark) 0.22f else 0.08f,
-                                        shadowTintColor = addCtaPrimary
-                                    )
+                                    .height(30.dp)
                                     .clip(addCtaShape)
                                     .drawWithCache {
-                                        val w = size.width
-                                        val h = size.height
-                                        val r = (minOf(w, h) * 0.5f).coerceAtLeast(0f)
-                                        val sheenBrush = Brush.verticalGradient(
-                                            colors = listOf(
-                                                addCtaSpecular.copy(alpha = if (addCtaIsDark) 0.24f else 0.34f),
-                                                Color.Transparent
-                                            ),
-                                            startY = 0f,
-                                            endY = (h * 0.52f).coerceAtLeast(1f)
-                                        )
-                                        val rimWidthPx = 0.65.dp.toPx()
-                                        val halfRim = rimWidthPx * 0.5f
-                                        val rimRadius = (r - halfRim).coerceAtLeast(0f)
-                                        val rimPath = Path().apply {
-                                            addRoundRect(
-                                                RoundRect(
-                                                    left = halfRim,
-                                                    top = halfRim,
-                                                    right = (w - halfRim).coerceAtLeast(halfRim),
-                                                    bottom = (h - halfRim).coerceAtLeast(halfRim),
-                                                    topLeftCornerRadius = CornerRadius(rimRadius, rimRadius),
-                                                    topRightCornerRadius = CornerRadius(rimRadius, rimRadius),
-                                                    bottomRightCornerRadius = CornerRadius(rimRadius, rimRadius),
-                                                    bottomLeftCornerRadius = CornerRadius(rimRadius, rimRadius)
-                                                )
-                                            )
-                                        }
-                                        val rimBrush = Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.White.copy(alpha = 0.36f),
-                                                Color.White.copy(alpha = 0.06f)
-                                            ),
-                                            startY = 0f,
-                                            endY = h.coerceAtLeast(1f)
-                                        )
-                                        val rimStroke = Stroke(width = rimWidthPx)
-
+                                        val strokePx = 0.5.dp.toPx()
+                                        val halfStroke = strokePx * 0.5f
+                                        val stroke = Stroke(width = strokePx)
                                         onDrawBehind {
-                                            val blend = topGlassBlendState.value.coerceIn(0f, 1f)
-                                            drawRect(color = addCtaPrimary)
-                                            drawRect(
-                                                brush = sheenBrush,
-                                                size = Size(w, h * 0.52f),
-                                                alpha = 0.45f + 0.55f * blend
-                                            )
-                                            drawPath(
-                                                path = rimPath,
-                                                brush = rimBrush,
-                                                alpha = 0.65f + 0.35f * blend,
-                                                style = rimStroke
+                                            drawRect(color = addSoftBg)
+                                            val r = (minOf(size.width, size.height) * 0.5f - halfStroke).coerceAtLeast(0f)
+                                            drawRoundRect(
+                                                color = addBorderColor,
+                                                topLeft = Offset(halfStroke, halfStroke),
+                                                size = Size(
+                                                    (size.width - strokePx).coerceAtLeast(0f),
+                                                    (size.height - strokePx).coerceAtLeast(0f)
+                                                ),
+                                                cornerRadius = CornerRadius(r, r),
+                                                style = stroke
                                             )
                                         }
                                     }
@@ -1082,15 +1076,15 @@ private fun ClassTrackMinimalTopBar(
                                         indication = null,
                                         onClick = onAddCourse
                                     )
+                                    .padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = "+ 加课",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     maxLines = 1,
                                     softWrap = false,
-                                    color = colorScheme.onPrimary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.5.dp)
+                                    color = colorScheme.primary
                                 )
                             }
                         }
@@ -1116,10 +1110,10 @@ private fun ClassTrackMinimalTopBar(
                                     shape = capsuleShape,
                                     accentColor = colorScheme.primary,
                                     classicBackgroundColor = visuals.recessedSurfaceColor(colorScheme),
-                                    classicBorderColor = visuals.cardBorderColor.copy(
-                                        alpha = if (visuals.isDark) 0.50f else 0.45f
+                                    classicBorderColor = colorScheme.onSurface.copy(
+                                        alpha = if (visuals.isDark) 0.10f else 0.08f
                                     ),
-                                    classicBorderWidth = 0.6.dp,
+                                    classicBorderWidth = 0.5.dp,
                                     glassBlendProvider = { topGlassBlendState.value }
                                 )
                                 .clickable(
@@ -1131,7 +1125,7 @@ private fun ClassTrackMinimalTopBar(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                             ) {
                                 VinylRecordDisc(
                                     primaryColor = colorScheme.primary,
@@ -1141,33 +1135,34 @@ private fun ClassTrackMinimalTopBar(
                                 )
                                 Text(
                                     text = themeDisplayName,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
                                     color = colorScheme.onSurface,
-                                    modifier = Modifier.widthIn(max = 96.dp)
+                                    modifier = Modifier.widthIn(max = 104.dp)
                                 )
                                 AnimatedChevronIcon(
                                     expanded = false,
                                     tint = visuals.mutedTextColor,
                                     size = 10.dp,
-                                    strokeWidth = 1.6.dp
+                                    strokeWidth = 1.5.dp
                                 )
                             }
                         }
+                    }
                     }
                 }
             }
 
             // 可展开的周次选择滑条
+            val safeTargetWeekIndex = (viewingWeek - 3).coerceIn(0, (totalWeeks - 1).coerceAtLeast(0))
             val weekListState = rememberLazyListState(
-                initialFirstVisibleItemIndex = (viewingWeek - 3).coerceAtLeast(0)
+                initialFirstVisibleItemIndex = safeTargetWeekIndex
             )
-            LaunchedEffect(showWeekStrip, viewingWeek) {
-                if (showWeekStrip) {
-                    weekListState.animateScrollToItem((viewingWeek - 3).coerceAtLeast(0))
+            LaunchedEffect(showWeekStrip, viewingWeek, totalWeeks) {
+                if (showWeekStrip && totalWeeks > 0) {
+                    weekListState.animateScrollToItem(safeTargetWeekIndex)
                 }
             }
 
@@ -1185,94 +1180,182 @@ private fun ClassTrackMinimalTopBar(
                     shape = RoundedCornerShape(14.dp),
                     recessed = true
                 ) {
-                    LazyRow(
-                        state = weekListState,
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        items(totalWeeks, key = { it + 1 }) { index ->
-                            val w = index + 1
-                            val isActualCurrent = w == currentWeek
-                            val isViewing = w == viewingWeek
-                            val chipBg by animateColorAsState(
-                                targetValue = when {
-                                    isViewing -> colorScheme.primary
-                                    isActualCurrent -> colorScheme.primary.copy(alpha = if (visuals.isDark) 0.16f else 0.12f)
-                                    else -> colorScheme.surface.copy(alpha = if (visuals.isDark) 0.30f else 0.56f)
-                                },
-                                animationSpec = tween(160),
-                                label = "WeekChipBg_$w"
-                            )
-                            val chipTextColor by animateColorAsState(
-                                targetValue = when {
-                                    isViewing -> colorScheme.onPrimary
-                                    isActualCurrent -> colorScheme.primary
-                                    else -> colorScheme.onSurface
-                                },
-                                animationSpec = tween(160),
-                                label = "WeekChipText_$w"
-                            )
-                            val chipShape = remember { RoundedCornerShape(10.dp) }
-                            val chipInteraction = remember { MutableInteractionSource() }
-                            val isChipPressed by chipInteraction.collectIsPressedAsState()
-                            val chipScale by animateFloatAsState(
-                                targetValue = if (isChipPressed) 0.93f else 1f,
-                                animationSpec = spring(dampingRatio = 0.76f, stiffness = 620f),
-                                label = "WeekChipScale_$w"
-                            )
+                        LazyRow(
+                            state = weekListState,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            items(totalWeeks, key = { it + 1 }) { index ->
+                                val w = index + 1
+                                val isActualCurrent = w == currentWeek
+                                val isViewing = w == viewingWeek
+                                val chipBg by animateColorAsState(
+                                    targetValue = when {
+                                        isViewing -> colorScheme.primary
+                                        isActualCurrent -> colorScheme.primary.copy(alpha = if (visuals.isDark) 0.16f else 0.12f)
+                                        else -> colorScheme.surface.copy(alpha = if (visuals.isDark) 0.30f else 0.56f)
+                                    },
+                                    animationSpec = tween(160),
+                                    label = "WeekChipBg_$w"
+                                )
+                                val chipTextColor by animateColorAsState(
+                                    targetValue = when {
+                                        isViewing -> colorScheme.onPrimary
+                                        isActualCurrent -> colorScheme.primary
+                                        else -> colorScheme.onSurface
+                                    },
+                                    animationSpec = tween(160),
+                                    label = "WeekChipText_$w"
+                                )
+                                val chipShape = remember { RoundedCornerShape(10.dp) }
+                                val chipInteraction = remember { MutableInteractionSource() }
+                                val isChipPressed by chipInteraction.collectIsPressedAsState()
+                                val chipScale by animateFloatAsState(
+                                    targetValue = if (isChipPressed) 0.93f else 1f,
+                                    animationSpec = spring(dampingRatio = 0.76f, stiffness = 620f),
+                                    label = "WeekChipScale_$w"
+                                )
 
-                            Box(
-                                modifier = Modifier
-                                    .graphicsLayer {
-                                        scaleX = chipScale
-                                        scaleY = chipScale
-                                    }
-                                    .then(
-                                        if (isViewing) {
-                                            Modifier.liquidGlassElevationShadow(
-                                                shape = chipShape,
-                                                palette = visuals.glassPalette,
-                                                level = SurfaceLevel.L3_SUBTLE_FLOAT,
-                                                glassBlendProvider = { topGlassBlendState.value },
-                                                classicShadowAlpha = if (visuals.isDark) 0.18f else 0.06f,
-                                                shadowTintColor = colorScheme.primary
-                                            )
-                                        } else {
-                                            Modifier
+                                Box(
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            scaleX = chipScale
+                                            scaleY = chipScale
                                         }
-                                    )
-                                    .clip(chipShape)
-                                    .background(chipBg)
-                                    .clickable(
-                                        interactionSource = chipInteraction,
-                                        indication = androidx.compose.foundation.LocalIndication.current,
-                                        onClick = { onSelectWeek(w) }
-                                    )
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                                        .then(
+                                            if (isViewing) {
+                                                Modifier.liquidGlassElevationShadow(
+                                                    shape = chipShape,
+                                                    palette = visuals.glassPalette,
+                                                    level = SurfaceLevel.L3_SUBTLE_FLOAT,
+                                                    glassBlendProvider = { topGlassBlendState.value },
+                                                    classicShadowAlpha = if (visuals.isDark) 0.18f else 0.06f,
+                                                    shadowTintColor = colorScheme.primary
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        .clip(chipShape)
+                                        .background(chipBg)
+                                        .clickable(
+                                            interactionSource = chipInteraction,
+                                            indication = androidx.compose.foundation.LocalIndication.current,
+                                            onClick = { onSelectWeek(w) }
+                                        )
                                 ) {
-                                    Text(
-                                        text = "第${w}周",
-                                        fontSize = 11.5.sp,
-                                        fontWeight = if (isViewing || isActualCurrent) FontWeight.Bold else FontWeight.Medium,
-                                        color = chipTextColor
-                                    )
-                                    Text(
-                                        text = if (isActualCurrent) "本周" else "·",
-                                        fontSize = 8.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isViewing) {
-                                            colorScheme.onPrimary.copy(alpha = 0.85f)
-                                        } else if (isActualCurrent) {
-                                            colorScheme.primary
-                                        } else {
-                                            Color.Transparent
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "第${w}周",
+                                            style = MaterialTheme.typography.labelMedium.tabular().copy(
+                                                fontWeight = if (isViewing || isActualCurrent) FontWeight.SemiBold else FontWeight.Medium
+                                            ),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            color = chipTextColor
+                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (isActualCurrent) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(4.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (isViewing) {
+                                                                colorScheme.onPrimary.copy(alpha = 0.90f)
+                                                            } else {
+                                                                colorScheme.primary
+                                                            }
+                                                        )
+                                                )
+                                            }
+                                            Text(
+                                                text = if (isActualCurrent) "本周" else "·",
+                                                style = ClassTrackTextStyles.axisTime.copy(fontWeight = FontWeight.Medium),
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                color = if (isViewing) {
+                                                    colorScheme.onPrimary.copy(alpha = 0.86f)
+                                                } else if (isActualCurrent) {
+                                                    colorScheme.primary
+                                                } else {
+                                                    Color.Transparent
+                                                }
+                                            )
                                         }
-                                    )
+                                    }
+                                }
+                            }
+                        }
+
+                        // 非本周时在周次选择条末尾常驻「回本周」快捷按钮，无需在列表中翻找本周圆点
+                        AnimatedVisibility(
+                            visible = !isCurrentWeek,
+                            enter = fadeIn(tween(150)) + expandHorizontally(
+                                animationSpec = spring(dampingRatio = 0.86f, stiffness = 520f),
+                                expandFrom = Alignment.End
+                            ),
+                            exit = fadeOut(tween(110)) + shrinkHorizontally(
+                                animationSpec = tween(130),
+                                shrinkTowards = Alignment.End
+                            )
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(end = 8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .width(0.5.dp)
+                                        .height(26.dp)
+                                        .background(
+                                            colorScheme.onSurface.copy(alpha = if (visuals.isDark) 0.12f else 0.08f)
+                                        )
+                                )
+                                val quickReturnShape = remember { RoundedCornerShape(10.dp) }
+                                Surface(
+                                    modifier = Modifier.pressScaleClickable(
+                                        pressedScale = 0.94f,
+                                        clipShape = quickReturnShape,
+                                        onClick = onReturnToCurrentWeek
+                                    ),
+                                    shape = quickReturnShape,
+                                    color = colorScheme.primary.copy(alpha = if (visuals.isDark) 0.18f else 0.12f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "回本周",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            color = colorScheme.primary
+                                        )
+                                        Text(
+                                            text = "第${currentWeek}周",
+                                            style = ClassTrackTextStyles.axisTime.tabular().copy(fontWeight = FontWeight.Medium),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            color = colorScheme.primary.copy(alpha = 0.82f)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1281,7 +1364,7 @@ private fun ClassTrackMinimalTopBar(
             }
 
             HorizontalDivider(
-                thickness = 0.6.dp,
+                thickness = 0.5.dp,
                 color = bottomLineColor
             )
         }
@@ -1330,19 +1413,19 @@ private fun ClassTrackMinimalBottomBar(
         label = "BottomBarOuterVPad"
     )
     val dockInnerHorizontalPadding by animateDpAsState(
-        targetValue = if (visuals.isGlass) 4.dp else 12.dp,
+        targetValue = if (visuals.isGlass) 6.dp else 10.dp,
         animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "BottomBarInnerHPad"
     )
-    val dockInnerVerticalPadding by animateDpAsState(
-        targetValue = if (visuals.isGlass) 4.dp else 8.dp,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
-        label = "BottomBarInnerVPad"
-    )
     val pillHorizontalInset by animateDpAsState(
-        targetValue = if (visuals.isGlass) 0.dp else 4.dp,
+        targetValue = if (visuals.isGlass) 8.dp else 10.dp,
         animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "BottomBarPillHInset"
+    )
+    val pillVerticalInset by animateDpAsState(
+        targetValue = if (visuals.isGlass) 6.dp else 9.dp,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "BottomBarPillVInset"
     )
     val barCorner by animateDpAsState(
         targetValue = if (visuals.isGlass) 28.dp else 0.dp,
@@ -1350,36 +1433,24 @@ private fun ClassTrackMinimalBottomBar(
         label = "BottomBarCorner"
     )
     val pillCorner by animateDpAsState(
-        targetValue = if (visuals.isGlass) 24.dp else 16.dp,
+        targetValue = if (visuals.isGlass) 16.dp else 14.dp,
         animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "BottomBarPillCorner"
     )
-    // 修复浅色 Glass 选中胶囊“白压白”问题：浅色采用 primary 0.14f + 0.8.dp primary 0.32f 折射边，深色 primary 0.22f
+    // 精致克制的低透明主色柔垫（彻底去除 0.8.dp 发光亮边与膨胀玻璃泡泡）
     val pillBgColorState = animateColorAsState(
         targetValue = when {
-            visuals.isGlass && visuals.isDark -> colorScheme.primary.copy(alpha = 0.22f)
-            visuals.isGlass -> colorScheme.primary.copy(alpha = 0.14f)
-            else -> colorScheme.primary.copy(alpha = 0.13f)
+            visuals.isDark -> colorScheme.primary.copy(alpha = 0.13f)
+            else -> colorScheme.primary.copy(alpha = 0.10f)
         },
         animationSpec = tween(200),
         label = "BottomBarPillBg"
-    )
-    val pillBorderColorState = animateColorAsState(
-        targetValue = when {
-            visuals.isGlass && visuals.isDark -> colorScheme.primary.copy(alpha = 0.36f)
-            visuals.isGlass -> colorScheme.primary.copy(alpha = 0.32f)
-            else -> Color.Transparent
-        },
-        animationSpec = tween(200),
-        label = "BottomBarPillBorder"
     )
 
     val barShape = RoundedCornerShape(barCorner)
     val pillShape = RoundedCornerShape(pillCorner)
     val classicSurfaceColor = colorScheme.surface
-    val classicTopDividerColor = visuals.cardBorderColor
-    val pillSpecularTint = visuals.glassPalette.specularHighlightTint
-    val pillIsDark = visuals.isDark
+    val classicTopDividerColor = colorScheme.onSurface
 
     // 严格保持 .navigationBarsPadding().height(68.dp) 零高度跳变；Classic 顶缘补向上 6.dp 柔和过渡影
     Box(
@@ -1397,7 +1468,9 @@ private fun ClassTrackMinimalBottomBar(
                     drawRect(color = classicSurfaceColor.copy(alpha = classicAlpha))
                     val dividerPx = 0.5.dp.toPx()
                     drawLine(
-                        color = classicTopDividerColor.copy(alpha = 0.65f * classicAlpha),
+                        color = classicTopDividerColor.copy(
+                            alpha = (if (visuals.isDark) 0.08f else 0.06f) * classicAlpha
+                        ),
                         start = Offset(0f, dividerPx * 0.5f),
                         end = Offset(size.width, dividerPx * 0.5f),
                         strokeWidth = dividerPx
@@ -1431,11 +1504,11 @@ private fun ClassTrackMinimalBottomBar(
                     classicBorderWidth = 0.dp,
                     glassBlendProvider = { glassBlendState.value }
                 )
-                .padding(horizontal = dockInnerHorizontalPadding, vertical = dockInnerVerticalPadding)
+                .padding(horizontal = dockInnerHorizontalPadding)
         ) {
             val tabWidth = maxWidth / tabs.size
 
-            // 物理跟随滑动的高亮胶囊底块（带顶高光与主色折射边）
+            // 精致内缩低透明主色柔垫（物理跟随滑动，零亮边、零膨胀泡泡）
             Box(
                 modifier = Modifier
                     .offset {
@@ -1446,72 +1519,10 @@ private fun ClassTrackMinimalBottomBar(
                     }
                     .width(tabWidth)
                     .fillMaxHeight()
-                    .padding(horizontal = pillHorizontalInset)
+                    .padding(horizontal = pillHorizontalInset, vertical = pillVerticalInset)
                     .clip(pillShape)
-                    .drawWithCache {
-                        val w = size.width
-                        val h = size.height
-                        val r = pillCorner.toPx().coerceAtMost(minOf(w, h) * 0.5f)
-                        val rimWidthPx = 0.8.dp.toPx()
-                        val halfRim = rimWidthPx * 0.5f
-                        val rimRadius = (r - halfRim).coerceAtLeast(0f)
-                        val rimPath = Path().apply {
-                            addRoundRect(
-                                RoundRect(
-                                    left = halfRim,
-                                    top = halfRim,
-                                    right = (w - halfRim).coerceAtLeast(halfRim),
-                                    bottom = (h - halfRim).coerceAtLeast(halfRim),
-                                    topLeftCornerRadius = CornerRadius(rimRadius, rimRadius),
-                                    topRightCornerRadius = CornerRadius(rimRadius, rimRadius),
-                                    bottomRightCornerRadius = CornerRadius(rimRadius, rimRadius),
-                                    bottomLeftCornerRadius = CornerRadius(rimRadius, rimRadius)
-                                )
-                            )
-                        }
-                        val rimStroke = Stroke(width = rimWidthPx)
-                        val topSheenBrush = Brush.verticalGradient(
-                            colors = listOf(
-                                pillSpecularTint.copy(alpha = if (pillIsDark) 0.16f else 0.34f),
-                                Color.Transparent
-                            ),
-                            startY = 0f,
-                            endY = (h * 0.48f).coerceAtLeast(1f)
-                        )
-                        val topRimHighlightBrush = Brush.verticalGradient(
-                            colors = listOf(
-                                pillSpecularTint.copy(alpha = if (pillIsDark) 0.24f else 0.55f),
-                                Color.Transparent
-                            ),
-                            startY = 0f,
-                            endY = (h * 0.55f).coerceAtLeast(1f)
-                        )
-
-                        onDrawBehind {
-                            val blend = glassBlendState.value.coerceIn(0f, 1f)
-                            drawRect(color = pillBgColorState.value)
-                            drawRect(
-                                brush = topSheenBrush,
-                                size = Size(w, h * 0.48f),
-                                alpha = 0.28f + 0.72f * blend
-                            )
-                            val borderColor = pillBorderColorState.value
-                            if (borderColor.alpha > 0.005f) {
-                                drawPath(
-                                    path = rimPath,
-                                    color = borderColor,
-                                    style = rimStroke
-                                )
-                                if (blend > 0.01f) {
-                                    drawPath(
-                                        path = rimPath,
-                                        brush = topRimHighlightBrush,
-                                        alpha = blend,
-                                        style = rimStroke
-                                    )
-                                }
-                            }
-                        }
+                    .drawBehind {
+                        drawRect(color = pillBgColorState.value)
                     }
             )
 
@@ -1578,7 +1589,7 @@ private fun BottomBarTabItem(
                 tab = tab,
                 color = contentColor,
                 isSelected = isSelected,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(21.dp)
             )
             androidx.compose.animation.AnimatedVisibility(
                 visible = showUpdateBadge,
@@ -1586,7 +1597,7 @@ private fun BottomBarTabItem(
                 exit = scaleOut(tween(110)) + fadeOut(tween(110)),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = 6.dp, y = (-4).dp)
+                    .offset(x = 5.dp, y = (-3).dp)
             ) {
                 PulsingStatusDot(
                     color = MaterialTheme.colorScheme.secondary,
@@ -1597,12 +1608,12 @@ private fun BottomBarTabItem(
         }
         Text(
             text = tab.title,
-            fontSize = 10.5.sp,
-            lineHeight = 13.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+            ),
             color = contentColor,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 2.dp)
+            modifier = Modifier.padding(top = 3.dp)
         )
     }
 }
@@ -1623,8 +1634,8 @@ private fun TabVectorIcon(
         label = "TabIconMorph"
     )
     val iconScale by animateFloatAsState(
-        targetValue = if (isSelected) 1.07f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 560f),
+        targetValue = if (isSelected) 1.04f else 1f,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = 560f),
         label = "TabIconPop"
     )
 
@@ -1636,8 +1647,8 @@ private fun TabVectorIcon(
     ) {
         val w = size.width
         val h = size.height
-        val strokeWidth = (1.6f + 0.4f * selectProgress).dp.toPx()
-        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+        val strokeWidth = (1.55f + 0.30f * selectProgress).dp.toPx()
+        val stroke = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
         when (tab) {
             MainTab.WEEKLY_GRID -> {

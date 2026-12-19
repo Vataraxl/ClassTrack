@@ -5,10 +5,27 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.classtrack.app.data.CourseImporter
+import com.classtrack.app.data.ThemePaletteGenerator
 import com.classtrack.app.data.model.ArtistTheme
+import com.classtrack.app.data.model.CornerStyle
+import com.classtrack.app.data.model.CourseCardStyle
+import com.classtrack.app.data.model.CustomThemeConfig
+import com.classtrack.app.data.model.DefaultPresets
+import com.classtrack.app.data.model.GridStyle
+import com.classtrack.app.data.model.MusicGenre
+import com.classtrack.app.data.model.ScheduleBackup
+import com.classtrack.app.data.model.ThemeFontPreset
+import com.classtrack.app.data.model.ThemeStyleOverride
 import com.classtrack.app.data.model.UiStyle
+import com.classtrack.app.widget.WidgetThemePalette
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.max
@@ -16,6 +33,8 @@ import kotlin.math.min
 import kotlin.math.pow
 
 class LiquidGlassTokensTest {
+
+    private val legacyThemeJson = Json { ignoreUnknownKeys = true }
 
     private data class BuiltInThemeSpec(
         val theme: ArtistTheme,
@@ -56,6 +75,42 @@ class LiquidGlassTokensTest {
         BuiltInThemeSpec(
             ArtistTheme.JAY_CHOU, false,
             JayBackground, JaySurface, JaySurfaceVariant, JayOnSurface, JayMutedText, JayBorder
+        ),
+        BuiltInThemeSpec(
+            ArtistTheme.FAYE_WONG, true,
+            FayeBackground, FayeSurface, FayeSurfaceVariant, FayeOnSurface, FayeMutedText, FayeBorder
+        ),
+        BuiltInThemeSpec(
+            ArtistTheme.EASON_CHAN, false,
+            EasonBackground, EasonSurface, EasonSurfaceVariant, EasonOnSurface, EasonMutedText, EasonBorder
+        ),
+        BuiltInThemeSpec(
+            ArtistTheme.THE_WEEKND, true,
+            WeekndBackground, WeekndSurface, WeekndSurfaceVariant, WeekndOnSurface, WeekndMutedText, WeekndBorder
+        ),
+        BuiltInThemeSpec(
+            ArtistTheme.FRANK_OCEAN, false,
+            FrankBackground, FrankSurface, FrankSurfaceVariant, FrankOnSurface, FrankMutedText, FrankBorder
+        ),
+        BuiltInThemeSpec(
+            ArtistTheme.LANA_DEL_REY, false,
+            LanaBackground, LanaSurface, LanaSurfaceVariant, LanaOnSurface, LanaMutedText, LanaBorder
+        ),
+        BuiltInThemeSpec(
+            ArtistTheme.NEWJEANS, false,
+            NewJeansBackground, NewJeansSurface, NewJeansSurfaceVariant, NewJeansOnSurface, NewJeansMutedText, NewJeansBorder
+        ),
+        BuiltInThemeSpec(
+            ArtistTheme.IU, false,
+            IuBackground, IuSurface, IuSurfaceVariant, IuOnSurface, IuMutedText, IuBorder
+        ),
+        BuiltInThemeSpec(
+            ArtistTheme.BLACKPINK, true,
+            BlackpinkBackground, BlackpinkSurface, BlackpinkSurfaceVariant, BlackpinkOnSurface, BlackpinkMutedText, BlackpinkBorder
+        ),
+        BuiltInThemeSpec(
+            ArtistTheme.YOASOBI, true,
+            YoasobiBackground, YoasobiSurface, YoasobiSurfaceVariant, YoasobiOnSurface, YoasobiMutedText, YoasobiBorder
         )
     )
 
@@ -313,19 +368,19 @@ class LiquidGlassTokensTest {
             assertFalse("L0_CANVAS 严禁开启投影", canvas.shadow.enabled)
         }
 
-        // R5：锁定 L2 深色校准数值
+        // R5：锁定 L2 深色晶透极光校准数值
         val l2Dark = LiquidGlassDefaults.opticalSpec(SurfaceLevel.L2_CARD, isDark = true)
-        assertEquals(0.72f, l2Dark.coreTopAlpha, 1e-4f)
-        assertEquals(0.62f, l2Dark.coreBottomAlpha, 1e-4f)
-        assertEquals(0.055f, l2Dark.meniscusSheenAlpha, 1e-4f)
+        assertEquals(0.66f, l2Dark.coreTopAlpha, 1e-4f)
+        assertEquals(0.50f, l2Dark.coreBottomAlpha, 1e-4f)
+        assertEquals(0.082f, l2Dark.meniscusSheenAlpha, 1e-4f)
 
-        // L4_MODAL 抗透字重影高阻隔校准锁定
+        // L4_MODAL 抗透字重影高阻隔校准锁定（浅色 0.988/0.982，深色 0.980/0.968）
         val l4Dark = LiquidGlassDefaults.opticalSpec(SurfaceLevel.L4_MODAL, isDark = true)
-        assertEquals(0.94f, l4Dark.coreTopAlpha, 1e-4f)
-        assertEquals(0.89f, l4Dark.coreBottomAlpha, 1e-4f)
+        assertEquals(0.980f, l4Dark.coreTopAlpha, 1e-4f)
+        assertEquals(0.968f, l4Dark.coreBottomAlpha, 1e-4f)
         val l4Light = LiquidGlassDefaults.opticalSpec(SurfaceLevel.L4_MODAL, isDark = false)
-        assertEquals(0.975f, l4Light.coreTopAlpha, 1e-4f)
-        assertEquals(0.945f, l4Light.coreBottomAlpha, 1e-4f)
+        assertEquals(0.988f, l4Light.coreTopAlpha, 1e-4f)
+        assertEquals(0.982f, l4Light.coreBottomAlpha, 1e-4f)
     }
 
     @Test
@@ -354,6 +409,153 @@ class LiquidGlassTokensTest {
         assertTrue(LIQUID_GLASS_SHADOW_AGSL.contains("sdRoundedBox4"))
         // R1：阴影着色器必须内沿早退挖空
         assertTrue(LIQUID_GLASS_SHADOW_AGSL.contains("if (dInner <= -0.5) return half4(0.0);"))
+        // 去霓虹内发光晕 & L4 0.995 clamp 上限校验
+        assertFalse("LIQUID_GLASS_SURFACE_AGSL 必须移除毛茸茸的 rimInnerHalo 霓虹内发光", LIQUID_GLASS_SURFACE_AGSL.contains("rimInnerHalo"))
+        assertTrue("LIQUID_GLASS_SURFACE_AGSL 必须支持 0.995 高阻隔上限", LIQUID_GLASS_SURFACE_AGSL.contains("half(0.995)"))
+    }
+
+    @Test
+    fun typographyScaleAndDefaultTheme_matchDesignFoundationContract() {
+        // 决策 2B：全新默认主题切换为温润浅色 JAY_CHOU
+        assertEquals(ArtistTheme.JAY_CHOU, ScheduleBackup().artistTheme)
+
+        val defaultTypo = buildArtistTypography(ArtistTheme.JAY_CHOU)
+        // JAY_CHOU 默认搭配杂志衬线 (ClassTrackSerif)，正文保持无衬线 (ClassTrackSans) 混排
+        assertEquals(ClassTrackSerif, defaultTypo.headlineMedium.fontFamily)
+        assertEquals(ClassTrackSerif, defaultTypo.titleMedium.fontFamily)
+        assertEquals(ClassTrackSans, defaultTypo.bodyLarge.fontFamily)
+        assertEquals(ClassTrackSans, defaultTypo.labelLarge.fontFamily)
+        assertEquals(28.sp, defaultTypo.displaySmall.fontSize)
+        assertEquals(24.sp, defaultTypo.headlineMedium.fontSize)
+        assertEquals(20.sp, defaultTypo.headlineSmall.fontSize)
+        assertEquals(20.sp, defaultTypo.titleLarge.fontSize)
+        assertEquals(16.sp, defaultTypo.titleMedium.fontSize)
+        assertEquals(15.sp, defaultTypo.titleSmall.fontSize)
+        assertEquals(15.sp, defaultTypo.bodyLarge.fontSize)
+        assertEquals(13.sp, defaultTypo.bodyMedium.fontSize)
+        assertEquals(12.sp, defaultTypo.bodySmall.fontSize)
+        assertEquals(14.sp, defaultTypo.labelLarge.fontSize)
+        assertEquals(12.sp, defaultTypo.labelMedium.fontSize)
+        assertEquals(11.sp, defaultTypo.labelSmall.fontSize)
+        assertEquals(0.sp, defaultTypo.headlineMedium.letterSpacing)
+        assertEquals(false, defaultTypo.bodyLarge.platformStyle?.paragraphStyle?.includeFontPadding)
+
+        // 各预设主题专属字体族 + fontOverride 自由混搭验证
+        val kazeTypo = buildArtistTypography(ArtistTheme.FUJII_KAZE)
+        assertEquals(ClassTrackSans, kazeTypo.headlineMedium.fontFamily)
+        assertEquals(ClassTrackSans, kazeTypo.bodyLarge.fontFamily)
+
+        val taoTypo = buildArtistTypography(ArtistTheme.DAVID_TAO)
+        assertEquals(ClassTrackGrotesk, taoTypo.headlineMedium.fontFamily)
+        assertEquals(ClassTrackGrotesk, taoTypo.bodyLarge.fontFamily)
+
+        val aespaTypo = buildArtistTypography(ArtistTheme.AESPA)
+        assertEquals(ClassTrackMono, aespaTypo.headlineMedium.fontFamily)
+        assertEquals(ClassTrackSans, aespaTypo.bodyLarge.fontFamily)
+
+        val overriddenTypo = buildArtistTypography(
+            theme = ArtistTheme.JAY_CHOU,
+            fontOverride = ThemeFontPreset.MONO
+        )
+        assertEquals(ClassTrackMono, overriddenTypo.headlineMedium.fontFamily)
+
+        // CUSTOM_JSON 显式 MONO 严禁对中文正文强套 Droid Mono
+        val customMono = buildArtistTypography(
+            ArtistTheme.CUSTOM_JSON,
+            CustomThemeConfig(fontStyle = "MONO")
+        )
+        assertEquals(ClassTrackSans, customMono.bodyLarge.fontFamily)
+        assertEquals("tnum", customMono.bodyLarge.fontFeatureSettings)
+
+        // ClassTrackTextStyles 与 tabular() 辅助契约
+        assertEquals("tnum", ClassTrackTextStyles.axisNumber.fontFeatureSettings)
+        assertEquals("tnum", ClassTrackTextStyles.axisTime.fontFeatureSettings)
+        assertEquals("tnum", defaultTypo.bodyLarge.tabular().fontFeatureSettings)
+    }
+
+    @Test
+    fun themeStyleLibraryEnumsAndBackwardCompat_workAsExpected() {
+        assertEquals(ThemeFontPreset.GROTESK, ThemeFontPreset.fromCode("grotesk"))
+        assertEquals(ThemeFontPreset.SANS, ThemeFontPreset.fromCode("unknown"))
+        assertEquals(CourseCardStyle.LEFT_RAIL, CourseCardStyle.fromCode("LEFT_RAIL"))
+        assertEquals(CourseCardStyle.SOLID_ALBUM, CourseCardStyle.fromCode("solid_album"))
+        assertEquals(CourseCardStyle.SOFT_TINT, CourseCardStyle.fromCode(null))
+        assertEquals(GridStyle.DOT_MATRIX, GridStyle.fromCode("dot_matrix"))
+        assertEquals(GridStyle.DASHED_TRACK, GridStyle.fromCode("DASHED_TRACK"))
+        assertEquals(GridStyle.HAIRLINE, GridStyle.fromCode("other"))
+        assertEquals(CornerStyle.SHARP, CornerStyle.fromDp(6))
+        assertEquals(CornerStyle.STANDARD, CornerStyle.fromDp(14))
+        assertEquals(CornerStyle.SOFT, CornerStyle.fromDp(20))
+        assertNull(CornerStyle.fromNullableCode("INVALID"))
+
+        assertTrue(ThemeStyleOverride().isAuto)
+        assertFalse(ThemeStyleOverride(fontPreset = ThemeFontPreset.SERIF).isAuto)
+        assertFalse(ThemeStyleOverride(cornerStyle = CornerStyle.SOFT).isAuto)
+
+        assertEquals(ThemeFontPreset.SERIF, ArtistTheme.JAY_CHOU.defaultStyleSpec.fontPreset)
+        assertEquals(ThemeFontPreset.GROTESK, ArtistTheme.DAVID_TAO.defaultStyleSpec.fontPreset)
+        assertEquals(ThemeFontPreset.MONO, ArtistTheme.AESPA.defaultStyleSpec.fontPreset)
+        assertEquals(ThemeFontPreset.SANS, ArtistTheme.FUJII_KAZE.defaultStyleSpec.fontPreset)
+        assertEquals(16, ArtistTheme.builtInThemes.size)
+        assertEquals(16, allBuiltInSpecs.size)
+
+        val genreTargets = listOf(
+            MusicGenre.MANDOPOP,
+            MusicGenre.ENGLISH,
+            MusicGenre.KPOP,
+            MusicGenre.JPOP
+        )
+        genreTargets.forEach { genre ->
+            val items = ArtistTheme.builtInThemes.filter { it.genre == genre }
+            assertEquals("流派 $genre 内置主题数应为 4", 4, items.size)
+            assertEquals("流派 $genre 深色主题数应为 2", 2, items.count { it.isDarkPreset })
+            assertEquals("流派 $genre 浅色主题数应为 2", 2, items.count { !it.isDarkPreset })
+        }
+
+        ArtistTheme.builtInThemes.forEach { theme ->
+            val lyrics = DefaultPresets.defaultLyrics.filter { it.artistTheme == theme }
+            assertTrue("主题 $theme 歌词数应 >= 4，实际 ${lyrics.size}", lyrics.size >= 4)
+            assertEquals(4, themePreviewSwatches(theme).size)
+            val widgetPalette = WidgetThemePalette.resolve(theme)
+            assertEquals(theme.displayName, widgetPalette.themeTitle)
+            assertTrue(widgetPalette.trackAccentArgbs.size >= 6)
+        }
+
+        // 向后兼容：旧版无 courseCardStyle / gridStyle 字段的 JSON 仍可安全反序列化
+        val legacyJson = """{"id":"legacy_1","themeName":"旧版主题","primaryHex":"#2563EB"}"""
+        val decodedLegacy = legacyThemeJson.decodeFromString<CustomThemeConfig>(legacyJson)
+        assertEquals("SOFT_TINT", decodedLegacy.courseCardStyle)
+        assertEquals("HAIRLINE", decodedLegacy.gridStyle)
+
+        // 色板推演保留 GROTESK、EDITORIAL_OUTLINE、DOT_MATRIX 与手动辅助色
+        val derived = ThemePaletteGenerator.deriveCompleteTheme(
+            buildJsonObject {
+                put("themeName", "工业节拍")
+                put("isDark", true)
+                put("backgroundHex", "#0E1320")
+                put("primaryHex", "#38BDF8")
+                put("fontStyle", "GROTESK")
+                put("courseCardStyle", "EDITORIAL_OUTLINE")
+                put("gridStyle", "DOT_MATRIX")
+            }
+        )
+        assertEquals("GROTESK", derived.fontStyle)
+        assertEquals("EDITORIAL_OUTLINE", derived.courseCardStyle)
+        assertEquals("DOT_MATRIX", derived.gridStyle)
+
+        val recomputed = ThemePaletteGenerator.recomputeFromEditedCore(
+            base = derived.copy(secondaryHex = "#F59E0B"),
+            recomputeColors = true,
+            preserveSecondary = true
+        )
+        assertEquals("#F59E0B", recomputed.secondaryHex)
+        assertEquals("EDITORIAL_OUTLINE", recomputed.courseCardStyle)
+        assertEquals("DOT_MATRIX", recomputed.gridStyle)
+
+        val aiPrompt = CourseImporter.buildDeepSeekThemePrompt("复古黑胶")
+        assertTrue(aiPrompt.contains("GROTESK"))
+        assertTrue(aiPrompt.contains("courseCardStyle"))
+        assertTrue(aiPrompt.contains("gridStyle"))
     }
 
     @Test

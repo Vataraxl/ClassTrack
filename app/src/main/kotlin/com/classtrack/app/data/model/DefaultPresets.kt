@@ -1,7 +1,7 @@
 package com.classtrack.app.data.model
 
 /**
- * 预置高校标准作息时间表、三大音乐人双语歌词签、高校教务入口目录及默认配置
+ * 预置高校标准作息时间表、四大流派 16 位音乐人双语歌词签、高校教务入口目录及默认配置
  */
 object DefaultPresets {
 
@@ -382,6 +382,312 @@ object DefaultPresets {
             japaneseLyric = "I'm on the Next Level Yeah, 절대적 룰을 지켜, 내 손을 놓지 말아.",
             chineseTranslation = "我已迈向下一阶段，守住既定准则，别松开我的手。",
             moodTag = "Next Level"
+        ),
+
+        // Faye Wong 王菲
+        LyricQuote(
+            id = 29,
+            artistTheme = ArtistTheme.FAYE_WONG,
+            songTitle = "红豆",
+            japaneseLyric = "有时候有时候，我会相信一切有尽头，相聚离开，都有时候。",
+            chineseTranslation = "收录于专辑《唱游》· 1998",
+            moodTag = "唱游"
+        ),
+        LyricQuote(
+            id = 30,
+            artistTheme = ArtistTheme.FAYE_WONG,
+            songTitle = "浮躁",
+            japaneseLyric = "九月天高人浮躁，一切都还好，只是心情有一点浮躁。",
+            chineseTranslation = "收录于专辑《浮躁》· 1996",
+            moodTag = "浮躁"
+        ),
+        LyricQuote(
+            id = 31,
+            artistTheme = ArtistTheme.FAYE_WONG,
+            songTitle = "流年",
+            japaneseLyric = "手心忽然长出纠缠的曲线，懂事之前情动以后，长不过一天。",
+            chineseTranslation = "收录于《王菲 2001》· 2001",
+            moodTag = "寓言 / 流年"
+        ),
+        LyricQuote(
+            id = 32,
+            artistTheme = ArtistTheme.FAYE_WONG,
+            songTitle = "匆匆那年",
+            japaneseLyric = "如果再见不能红着眼，是否还能红着脸。",
+            chineseTranslation = "胶片暗房里的青绿记忆 · 电影主题曲",
+            moodTag = "Film Noir"
+        ),
+
+        // Eason Chan 陈奕迅
+        LyricQuote(
+            id = 33,
+            artistTheme = ArtistTheme.EASON_CHAN,
+            songTitle = "浮夸",
+            japaneseLyric = "你当我是浮夸吧，夸张只因我很怕，似木头似石头的话，得到注意吗。",
+            chineseTranslation = "收录于专辑《U87》· 2005",
+            moodTag = "U87"
+        ),
+        LyricQuote(
+            id = 34,
+            artistTheme = ArtistTheme.EASON_CHAN,
+            songTitle = "富士山下",
+            japaneseLyric = "谁都只得那双手，靠拥抱亦难为你拥有，要拥有必先懂失去怎接受。",
+            chineseTranslation = "收录于专辑《What's Going On...?》· 2006",
+            moodTag = "留声手记"
+        ),
+        LyricQuote(
+            id = 35,
+            artistTheme = ArtistTheme.EASON_CHAN,
+            songTitle = "好久不见",
+            japaneseLyric = "你会不会忽然的出现，在街角的咖啡店，我会带着笑脸挥手寒暄。",
+            chineseTranslation = "收录于专辑《认了吧》· 2007",
+            moodTag = "认了吧"
+        ),
+        LyricQuote(
+            id = 36,
+            artistTheme = ArtistTheme.EASON_CHAN,
+            songTitle = "陀飞轮",
+            japaneseLyric = "曾付出几多心跳，来换取一堆堆的发票，人值得命中减少几秒，多买一只表。",
+            chineseTranslation = "收录于专辑《Time Flies》· 2010",
+            moodTag = "Time Flies"
+        ),
+
+        // The Weeknd
+        LyricQuote(
+            id = 37,
+            artistTheme = ArtistTheme.THE_WEEKND,
+            songTitle = "Blinding Lights",
+            japaneseLyric = "I said, ooh, I'm blinded by the lights, no, I can't sleep until I feel your touch.",
+            chineseTranslation = "穿过夜色霓虹的合成波节拍，保持清醒继续前行。",
+            moodTag = "After Hours"
+        ),
+        LyricQuote(
+            id = 38,
+            artistTheme = ArtistTheme.THE_WEEKND,
+            songTitle = "Save Your Tears",
+            japaneseLyric = "Take me back 'cause I wanna stay, save your tears for another day.",
+            chineseTranslation = "收录于专辑《After Hours》· 2020",
+            moodTag = "After Hours"
+        ),
+        LyricQuote(
+            id = 39,
+            artistTheme = ArtistTheme.THE_WEEKND,
+            songTitle = "Starboy",
+            japaneseLyric = "Look what you've done, I'm a starboy running through the neon city night.",
+            chineseTranslation = "收录于专辑《Starboy》· 2016",
+            moodTag = "Starboy"
+        ),
+        LyricQuote(
+            id = 40,
+            artistTheme = ArtistTheme.THE_WEEKND,
+            songTitle = "Out of Time",
+            japaneseLyric = "And I remember when I held you, you begged me with your drowning eyes to stay.",
+            chineseTranslation = "收录于专辑《Dawn FM》· 2022",
+            moodTag = "Dawn FM"
+        ),
+
+        // Frank Ocean
+        LyricQuote(
+            id = 41,
+            artistTheme = ArtistTheme.FRANK_OCEAN,
+            songTitle = "Ivy",
+            japaneseLyric = "I thought that I was dreaming when you said you loved me.",
+            chineseTranslation = "收录于专辑《Blonde》· 2016",
+            moodTag = "Blonde"
+        ),
+        LyricQuote(
+            id = 42,
+            artistTheme = ArtistTheme.FRANK_OCEAN,
+            songTitle = "Pink + White",
+            japaneseLyric = "That's the way everyday goes, every time we have no control.",
+            chineseTranslation = "夏日午后的粉白天空与松林斜阳 · 《Blonde》",
+            moodTag = "Blonde"
+        ),
+        LyricQuote(
+            id = 43,
+            artistTheme = ArtistTheme.FRANK_OCEAN,
+            songTitle = "Nights",
+            japaneseLyric = "Every night fucks every day up, every day patches the night up.",
+            chineseTranslation = "白昼与夜幕无缝切换的鼓点分割线 · 《Blonde》",
+            moodTag = "Blonde"
+        ),
+        LyricQuote(
+            id = 44,
+            artistTheme = ArtistTheme.FRANK_OCEAN,
+            songTitle = "Thinkin Bout You",
+            japaneseLyric = "A tornado flew around my room before you came, excuse the mess it made.",
+            chineseTranslation = "收录于专辑《channel ORANGE》· 2012",
+            moodTag = "channel ORANGE"
+        ),
+
+        // Lana Del Rey
+        LyricQuote(
+            id = 45,
+            artistTheme = ArtistTheme.LANA_DEL_REY,
+            songTitle = "Mariners Apartment Complex",
+            japaneseLyric = "You lose your way, just take my hand, you're lost at sea, then I'll command your boat to me again.",
+            chineseTranslation = "收录于专辑《Norman Fucking Rockwell!》· 2019",
+            moodTag = "NFR!"
+        ),
+        LyricQuote(
+            id = 46,
+            artistTheme = ArtistTheme.LANA_DEL_REY,
+            songTitle = "Young and Beautiful",
+            japaneseLyric = "Will you still love me when I'm no longer young and beautiful?",
+            chineseTranslation = "复古胶片弦乐与加州金色晚风 · 2013",
+            moodTag = "West Coast"
+        ),
+        LyricQuote(
+            id = 47,
+            artistTheme = ArtistTheme.LANA_DEL_REY,
+            songTitle = "Venice Bitch",
+            japaneseLyric = "Oh God, miss you on my lips, it's me, your little Venice bitch.",
+            chineseTranslation = "威尼斯海滩的九分钟迷幻吉他尾奏 · 《NFR!》",
+            moodTag = "Venice Beach"
+        ),
+        LyricQuote(
+            id = 48,
+            artistTheme = ArtistTheme.LANA_DEL_REY,
+            songTitle = "Say Yes to Heaven",
+            japaneseLyric = "If you dance, I'll dance, and if you don't, I'll dance anyway.",
+            chineseTranslation = "温柔松弛的海湾暮色民谣 · 2023",
+            moodTag = "Honeymoon"
+        ),
+
+        // NewJeans
+        LyricQuote(
+            id = 49,
+            artistTheme = ArtistTheme.NEWJEANS,
+            songTitle = "Ditto",
+            japaneseLyric = "Stay in the middle, like you a little, don't want no riddle, 말해줘 say it back.",
+            chineseTranslation = "像冬日清晨便携摄像机拍下的校园回忆 · 《OMG》",
+            moodTag = "Ditto"
+        ),
+        LyricQuote(
+            id = 50,
+            artistTheme = ArtistTheme.NEWJEANS,
+            songTitle = "Hype Boy",
+            japaneseLyric = "'Cause I know what you like boy, you're my chemical hype boy.",
+            chineseTranslation = "Y2K 晴蓝牛仔与轻快 Synth 贝斯律动 · 《New Jeans》",
+            moodTag = "Get Up"
+        ),
+        LyricQuote(
+            id = 51,
+            artistTheme = ArtistTheme.NEWJEANS,
+            songTitle = "Super Shy",
+            japaneseLyric = "I'm super shy, super shy, but wait a minute while I make you mine.",
+            chineseTranslation = "收录于迷你二辑《Get Up》· 2023",
+            moodTag = "Get Up"
+        ),
+        LyricQuote(
+            id = 52,
+            artistTheme = ArtistTheme.NEWJEANS,
+            songTitle = "Attention",
+            japaneseLyric = "You and me, 내 맘이 보이지, 한참을 쳐다봐, 가까워질 때까지.",
+            chineseTranslation = "夏日光影里毫不掩饰的轻盈节奏 · 《New Jeans》",
+            moodTag = "Debut EP"
+        ),
+
+        // IU 아이유
+        LyricQuote(
+            id = 53,
+            artistTheme = ArtistTheme.IU,
+            songTitle = "LILAC (라일락)",
+            japaneseLyric = "오 라일락 꽃이 지는 날 goodbye, 이런 결말이 어울려 안녕 꽃잎 같은 안녕.",
+            chineseTranslation = "在丁香花飘落的春日，用最轻柔的花瓣告别与启程 · 《LILAC》",
+            moodTag = "LILAC"
+        ),
+        LyricQuote(
+            id = 54,
+            artistTheme = ArtistTheme.IU,
+            songTitle = "Palette (팔레트)",
+            japaneseLyric = "I like it, I'm twenty five, 날 좋아하는 거 알아.",
+            chineseTranslation = "比起紫罗兰更喜欢淡淡的紫红，此刻刚好认识自己 · 《Palette》",
+            moodTag = "Palette"
+        ),
+        LyricQuote(
+            id = 55,
+            artistTheme = ArtistTheme.IU,
+            songTitle = "Blueming",
+            japaneseLyric = "우리의 네모 칸은 bloom, 엄지손가락으로 장미꽃을 피워.",
+            chineseTranslation = "方寸屏幕间盛开的蓝色玫瑰 · 《Love poem》",
+            moodTag = "Love poem"
+        ),
+        LyricQuote(
+            id = 56,
+            artistTheme = ArtistTheme.IU,
+            songTitle = "밤편지 (Through the Night)",
+            japaneseLyric = "이 밤 그날의 반딧불을 당신의 창 가까이 보낼게요.",
+            chineseTranslation = "今夜会把那一天的萤火虫，悄悄送到你的窗边。",
+            moodTag = "夜信"
+        ),
+
+        // BLACKPINK
+        LyricQuote(
+            id = 57,
+            artistTheme = ArtistTheme.BLACKPINK,
+            songTitle = "Pink Venom",
+            japaneseLyric = "Kick in the door, waving the coco, 팝콘이나 챙겨 껴들 생각 말고.",
+            chineseTranslation = "黑胶底色上锋利绽放的玫粉电光 · 《BORN PINK》",
+            moodTag = "BORN PINK"
+        ),
+        LyricQuote(
+            id = 58,
+            artistTheme = ArtistTheme.BLACKPINK,
+            songTitle = "Shut Down",
+            japaneseLyric = "Keep watching me shut it down,BLACKPINK in your area.",
+            chineseTranslation = "古典帕格尼尼小提琴与硬核重低音的丝绒碰撞 · 《BORN PINK》",
+            moodTag = "BORN PINK"
+        ),
+        LyricQuote(
+            id = 59,
+            artistTheme = ArtistTheme.BLACKPINK,
+            songTitle = "Lovesick Girls",
+            japaneseLyric = "We are the lovesick girls, 네 멋대로 내 사랑을 끝낼 순 없어.",
+            chineseTranslation = "收录于正规一辑《THE ALBUM》· 2020",
+            moodTag = "THE ALBUM"
+        ),
+        LyricQuote(
+            id = 60,
+            artistTheme = ArtistTheme.BLACKPINK,
+            songTitle = "How You Like That",
+            japaneseLyric = "Look up in the sky, it's a bird, it's a plane, bring out your boss.",
+            chineseTranslation = "在暗夜舞台光束中迎风而立 · 《THE ALBUM》",
+            moodTag = "THE ALBUM"
+        ),
+
+        // YOASOBI
+        LyricQuote(
+            id = 61,
+            artistTheme = ArtistTheme.YOASOBI,
+            songTitle = "群青",
+            japaneseLyric = "知らず知らず隠してた、本当の声を響かせてよ、ほら。",
+            chineseTranslation = "将不知不觉间隐藏起来的、真正的声音响彻出来吧 · 《THE BOOK》",
+            moodTag = "THE BOOK"
+        ),
+        LyricQuote(
+            id = 62,
+            artistTheme = ArtistTheme.YOASOBI,
+            songTitle = "夜に駆ける",
+            japaneseLyric = "騒がしい日々に笑えない君に、思いつく限り眩しい明日を。",
+            chineseTranslation = "致在喧嚣日常中难以展露笑颜的你，献上最耀眼的明天。",
+            moodTag = "夜驱"
+        ),
+        LyricQuote(
+            id = 63,
+            artistTheme = ArtistTheme.YOASOBI,
+            songTitle = "アイドル",
+            japaneseLyric = "誰も彼も虜にしていく、その瞳が完璧な嘘だとしても。",
+            chineseTranslation = "收录于 EP《THE BOOK 3》· 2023",
+            moodTag = "THE BOOK 3"
+        ),
+        LyricQuote(
+            id = 64,
+            artistTheme = ArtistTheme.YOASOBI,
+            songTitle = "ハルジオン",
+            japaneseLyric = "過ぎてゆく時間の中、あなたを思い出すたび強くなれる。",
+            chineseTranslation = "在流逝的时光之中，每次想起便多一份笃定 · 《THE BOOK》",
+            moodTag = "Spring Fleabane"
         )
     )
 

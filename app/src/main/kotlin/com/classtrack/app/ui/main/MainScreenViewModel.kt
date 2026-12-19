@@ -9,11 +9,16 @@ import com.classtrack.app.data.DataRepository
 import com.classtrack.app.data.model.AppBannerMessage
 import com.classtrack.app.data.model.ArtistTheme
 import com.classtrack.app.data.model.BannerMessageType
+import com.classtrack.app.data.model.CornerStyle
+import com.classtrack.app.data.model.CourseCardStyle
 import com.classtrack.app.data.model.CourseItem
 import com.classtrack.app.data.model.CustomThemeConfig
+import com.classtrack.app.data.model.GridStyle
 import com.classtrack.app.data.model.LyricQuote
 import com.classtrack.app.data.model.NotificationCardStyle
 import com.classtrack.app.data.model.ScheduleViewMode
+import com.classtrack.app.data.model.ThemeFontPreset
+import com.classtrack.app.data.model.ThemeStyleOverride
 import com.classtrack.app.data.model.TimeSlot
 import com.classtrack.app.data.model.TodayTrackUiModel
 import com.classtrack.app.data.model.TrackPlayState
@@ -70,6 +75,7 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
     val notificationCardStyle: StateFlow<NotificationCardStyle> = repository.notificationCardStyle
     val alarmClockPriorityEnabled: StateFlow<Boolean> = repository.alarmClockPriorityEnabled
     val uiStyle: StateFlow<UiStyle> = repository.uiStyle
+    val themeStyleOverride: StateFlow<ThemeStyleOverride> = repository.themeStyleOverride
     val scheduleViewMode: StateFlow<ScheduleViewMode> = repository.scheduleViewMode
     val nextReminderInfo: StateFlow<String> = CourseAlarmScheduler.nextReminderInfo
 
@@ -337,6 +343,36 @@ class MainScreenViewModel(application: Application) : AndroidViewModel(applicati
         repository.updateCustomTheme(updated)
         WidgetRefreshDispatcher.refreshAllWidgetsAsync(getApplication())
         showMessage("已保存主题修改：${updated.themeName}")
+    }
+
+    fun setFontOverride(preset: ThemeFontPreset?) {
+        val next = themeStyleOverride.value.copy(fontPreset = preset)
+        if (next == themeStyleOverride.value) return
+        repository.setThemeStyleOverride(next)
+    }
+
+    fun setCourseCardStyleOverride(style: CourseCardStyle?) {
+        val next = themeStyleOverride.value.copy(courseCardStyle = style)
+        if (next == themeStyleOverride.value) return
+        repository.setThemeStyleOverride(next)
+    }
+
+    fun setGridStyleOverride(style: GridStyle?) {
+        val next = themeStyleOverride.value.copy(gridStyle = style)
+        if (next == themeStyleOverride.value) return
+        repository.setThemeStyleOverride(next)
+    }
+
+    fun setCornerStyleOverride(style: CornerStyle?) {
+        val next = themeStyleOverride.value.copy(cornerStyle = style)
+        if (next == themeStyleOverride.value) return
+        repository.setThemeStyleOverride(next)
+    }
+
+    fun resetThemeStyleOverrides() {
+        if (themeStyleOverride.value.isAuto) return
+        repository.resetThemeStyleOverride()
+        showMessage("已恢复随主题自动匹配样式")
     }
 
     fun exportCustomThemeShareToken(config: CustomThemeConfig): String {

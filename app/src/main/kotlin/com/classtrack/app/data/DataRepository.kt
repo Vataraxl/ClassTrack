@@ -3,13 +3,18 @@ package com.classtrack.app.data
 import android.content.Context
 import android.content.SharedPreferences
 import com.classtrack.app.data.model.ArtistTheme
+import com.classtrack.app.data.model.CornerStyle
+import com.classtrack.app.data.model.CourseCardStyle
 import com.classtrack.app.data.model.CourseItem
 import com.classtrack.app.data.model.CustomThemeConfig
 import com.classtrack.app.data.model.DefaultPresets
+import com.classtrack.app.data.model.GridStyle
 import com.classtrack.app.data.model.LyricQuote
 import com.classtrack.app.data.model.NotificationCardStyle
 import com.classtrack.app.data.model.ScheduleBackup
 import com.classtrack.app.data.model.ScheduleViewMode
+import com.classtrack.app.data.model.ThemeFontPreset
+import com.classtrack.app.data.model.ThemeStyleOverride
 import com.classtrack.app.data.model.TimeSlot
 import com.classtrack.app.data.model.TodayTrackUiModel
 import com.classtrack.app.data.model.TrackPlayState
@@ -204,6 +209,9 @@ class DataRepository(context: Context) {
     private val _uiStyle = MutableStateFlow(loadSavedUiStyle())
     val uiStyle: StateFlow<UiStyle> = _uiStyle.asStateFlow()
 
+    private val _themeStyleOverride = MutableStateFlow(loadSavedThemeStyleOverride())
+    val themeStyleOverride: StateFlow<ThemeStyleOverride> = _themeStyleOverride.asStateFlow()
+
     private val _scheduleViewMode = MutableStateFlow(loadSavedScheduleViewMode())
     val scheduleViewMode: StateFlow<ScheduleViewMode> = _scheduleViewMode.asStateFlow()
 
@@ -277,13 +285,54 @@ class DataRepository(context: Context) {
         prefs.edit().putString(KEY_UI_STYLE, style.name).apply()
     }
 
+    private fun loadSavedThemeStyleOverride(): ThemeStyleOverride {
+        val font = prefs.getString(KEY_OVERRIDE_FONT, null)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { ThemeFontPreset.fromCode(it) }
+        val card = prefs.getString(KEY_OVERRIDE_CARD_STYLE, null)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { CourseCardStyle.fromCode(it) }
+        val grid = prefs.getString(KEY_OVERRIDE_GRID_STYLE, null)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { GridStyle.fromCode(it) }
+        val corner = prefs.getString(KEY_OVERRIDE_CORNER_STYLE, null)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { CornerStyle.fromNullableCode(it) }
+        return ThemeStyleOverride(
+            fontPreset = font,
+            courseCardStyle = card,
+            gridStyle = grid,
+            cornerStyle = corner
+        )
+    }
+
+    fun setThemeStyleOverride(override: ThemeStyleOverride) {
+        if (_themeStyleOverride.value == override) return
+        _themeStyleOverride.value = override
+        prefs.edit().apply {
+            if (override.fontPreset != null) putString(KEY_OVERRIDE_FONT, override.fontPreset.code)
+            else remove(KEY_OVERRIDE_FONT)
+            if (override.courseCardStyle != null) putString(KEY_OVERRIDE_CARD_STYLE, override.courseCardStyle.code)
+            else remove(KEY_OVERRIDE_CARD_STYLE)
+            if (override.gridStyle != null) putString(KEY_OVERRIDE_GRID_STYLE, override.gridStyle.code)
+            else remove(KEY_OVERRIDE_GRID_STYLE)
+            if (override.cornerStyle != null) putString(KEY_OVERRIDE_CORNER_STYLE, override.cornerStyle.code)
+            else remove(KEY_OVERRIDE_CORNER_STYLE)
+            apply()
+        }
+    }
+
+    fun resetThemeStyleOverride() {
+        setThemeStyleOverride(ThemeStyleOverride())
+    }
+
     private val _lyricIndex = MutableStateFlow(0)
     private val _currentLyric = MutableStateFlow(pickLyricForTheme(_artistTheme.value, 0))
     val currentLyric: StateFlow<LyricQuote> = _currentLyric.asStateFlow()
 
     private fun loadSavedTheme(): ArtistTheme {
-        val raw = prefs.getString(KEY_THEME, ArtistTheme.ZTMY.name) ?: ArtistTheme.ZTMY.name
-        return runCatching { ArtistTheme.valueOf(raw) }.getOrDefault(ArtistTheme.ZTMY)
+        val raw = prefs.getString(KEY_THEME, ArtistTheme.JAY_CHOU.name) ?: ArtistTheme.JAY_CHOU.name
+        return runCatching { ArtistTheme.valueOf(raw) }.getOrDefault(ArtistTheme.JAY_CHOU)
     }
 
     /**
@@ -424,7 +473,7 @@ class DataRepository(context: Context) {
                 prefs.edit().putString(KEY_ACTIVE_CUSTOM_THEME_ID, fallback.id).apply()
             }
             if (_artistTheme.value == ArtistTheme.CUSTOM_JSON) {
-                setArtistTheme(if (fallback != null) ArtistTheme.CUSTOM_JSON else ArtistTheme.ZTMY)
+                setArtistTheme(if (fallback != null) ArtistTheme.CUSTOM_JSON else ArtistTheme.JAY_CHOU)
             }
         }
     }
@@ -813,6 +862,10 @@ class DataRepository(context: Context) {
         private const val KEY_FLUID_CLOUD = "key_fluid_cloud_enabled"
         private const val KEY_LEAD_MINUTES = "key_lead_minutes"
         private const val KEY_UI_STYLE = "key_ui_style"
+        private const val KEY_OVERRIDE_FONT = "key_override_font"
+        private const val KEY_OVERRIDE_CARD_STYLE = "key_override_card_style"
+        private const val KEY_OVERRIDE_GRID_STYLE = "key_override_grid_style"
+        private const val KEY_OVERRIDE_CORNER_STYLE = "key_override_corner_style"
         private const val KEY_SCHEDULE_VIEW_MODE = "key_schedule_view_mode"
         private const val KEY_NOTIFICATION_CARD_STYLE = "key_notification_card_style"
         private const val KEY_ALARM_CLOCK_PRIORITY = "key_alarm_clock_priority"

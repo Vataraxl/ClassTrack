@@ -31,7 +31,7 @@ data class WidgetPalette(
 }
 
 /**
- * 将 App 内的 7 套音乐人主题与自定义 JSON 主题映射为适合桌面小组件展示的高对比调色板
+ * 将 App 内的 16 套音乐人主题与自定义 JSON 主题映射为适合桌面小组件展示的高对比调色板
  */
 object WidgetThemePalette {
 
@@ -219,6 +219,240 @@ object WidgetThemePalette {
                     0xFF818CF8.toInt(),
                     0xFF34D399.toInt(),
                     0xFFE879F9.toInt()
+                )
+            )
+
+            ArtistTheme.FAYE_WONG -> WidgetPalette(
+                isDark = true,
+                themeTitle = theme.displayName,
+                artistName = theme.artistName,
+                surfaceArgb = 0xFF10191C.toInt(),
+                surfaceElevatedArgb = 0xFF19272B.toInt(),
+                borderArgb = 0xFF22363B.toInt(),
+                dividerArgb = 0xFF1E2F34.toInt(),
+                primaryArgb = 0xFF2DD4BF.toInt(),
+                secondaryArgb = 0xFFFB7185.toInt(),
+                onSurfaceArgb = 0xFFECF4F4.toInt(),
+                mutedTextArgb = 0xFF9EB4B8.toInt(),
+                completedTextArgb = 0xFF667C80.toInt(),
+                activeRowBgArgb = 0xFF11292A.toInt(),
+                pillBgArgb = 0xFF143536.toInt(),
+                pillTextArgb = 0xFF5EEAD4.toInt(),
+                trackAccentArgbs = listOf(
+                    0xFF2DD4BF.toInt(),
+                    0xFFFB7185.toInt(),
+                    0xFFFBBF24.toInt(),
+                    0xFF38BDF8.toInt(),
+                    0xFFA78BFA.toInt(),
+                    0xFF34D399.toInt()
+                )
+            )
+
+            ArtistTheme.EASON_CHAN -> WidgetPalette(
+                isDark = false,
+                themeTitle = theme.displayName,
+                artistName = theme.artistName,
+                surfaceArgb = 0xFFFFFFFF.toInt(),
+                surfaceElevatedArgb = 0xFFEFEAE4.toInt(),
+                borderArgb = 0xFFE5DDD6.toInt(),
+                dividerArgb = 0xFFECE5DE.toInt(),
+                primaryArgb = 0xFF9F1239.toInt(),
+                secondaryArgb = 0xFF1E4E68.toInt(),
+                onSurfaceArgb = 0xFF241C1F.toInt(),
+                mutedTextArgb = 0xFF6A5E62.toInt(),
+                completedTextArgb = 0xFFA1969A.toInt(),
+                activeRowBgArgb = 0xFFFCECEF.toInt(),
+                pillBgArgb = 0xFFF9DDE4.toInt(),
+                pillTextArgb = 0xFF881337.toInt(),
+                trackAccentArgbs = listOf(
+                    0xFF9F1239.toInt(),
+                    0xFF1E4E68.toInt(),
+                    0xFFB45309.toInt(),
+                    0xFF1E5F47.toInt(),
+                    0xFF6D28D9.toInt(),
+                    0xFF78432A.toInt()
+                )
+            )
+
+            ArtistTheme.THE_WEEKND -> WidgetPalette(
+                isDark = true,
+                themeTitle = theme.displayName,
+                artistName = theme.artistName,
+                surfaceArgb = 0xFF150F14.toInt(),
+                surfaceElevatedArgb = 0xFF231820.toInt(),
+                borderArgb = 0xFF35232E.toInt(),
+                dividerArgb = 0xFF2C1D26.toInt(),
+                primaryArgb = 0xFFF43F5E.toInt(),
+                secondaryArgb = 0xFFFB923C.toInt(),
+                onSurfaceArgb = 0xFFF4ECEF.toInt(),
+                mutedTextArgb = 0xFFB29CA6.toInt(),
+                completedTextArgb = 0xFF78626C.toInt(),
+                activeRowBgArgb = 0xFF331420.toInt(),
+                pillBgArgb = 0xFF401626.toInt(),
+                pillTextArgb = 0xFFFB7185.toInt(),
+                trackAccentArgbs = listOf(
+                    0xFFFB7185.toInt(),
+                    0xFFFB923C.toInt(),
+                    0xFFC084FC.toInt(),
+                    0xFF38BDF8.toInt(),
+                    0xFF34D399.toInt(),
+                    0xFFFBBF24.toInt()
+                )
+            )
+
+            ArtistTheme.FRANK_OCEAN -> WidgetPalette(
+                isDark = false,
+                themeTitle = theme.displayName,
+                artistName = theme.artistName,
+                surfaceArgb = 0xFFFFFFFF.toInt(),
+                surfaceElevatedArgb = 0xFFECEBE4.toInt(),
+                borderArgb = 0xFFDFDDD4.toInt(),
+                dividerArgb = 0xFFE8E6DF.toInt(),
+                primaryArgb = 0xFF15803D.toInt(),
+                secondaryArgb = 0xFFD9480F.toInt(),
+                onSurfaceArgb = 0xFF1D221E.toInt(),
+                mutedTextArgb = 0xFF5D675F.toInt(),
+                completedTextArgb = 0xFF97A199.toInt(),
+                activeRowBgArgb = 0xFFE7F4EC.toInt(),
+                pillBgArgb = 0xFFD8EEDF.toInt(),
+                pillTextArgb = 0xFF166534.toInt(),
+                trackAccentArgbs = listOf(
+                    0xFF15803D.toInt(),
+                    0xFFC2410C.toInt(),
+                    0xFF0369A1.toInt(),
+                    0xFFA16207.toInt(),
+                    0xFF6D28D9.toInt(),
+                    0xFF2E5A44.toInt()
+                )
+            )
+
+            ArtistTheme.LANA_DEL_REY -> WidgetPalette(
+                isDark = false,
+                themeTitle = theme.displayName,
+                artistName = theme.artistName,
+                surfaceArgb = 0xFFFFFFFF.toInt(),
+                surfaceElevatedArgb = 0xFFEAEFF5.toInt(),
+                borderArgb = 0xFFDCE4EC.toInt(),
+                dividerArgb = 0xFFE5ECF3.toInt(),
+                primaryArgb = 0xFF0E7490.toInt(),
+                secondaryArgb = 0xFFBE123C.toInt(),
+                onSurfaceArgb = 0xFF19242E.toInt(),
+                mutedTextArgb = 0xFF586776.toInt(),
+                completedTextArgb = 0xFF93A1AF.toInt(),
+                activeRowBgArgb = 0xFFE6F4F7.toInt(),
+                pillBgArgb = 0xFFD7ECF1.toInt(),
+                pillTextArgb = 0xFF155E75.toInt(),
+                trackAccentArgbs = listOf(
+                    0xFF0E7490.toInt(),
+                    0xFFBE123C.toInt(),
+                    0xFFB45309.toInt(),
+                    0xFF1D4ED8.toInt(),
+                    0xFF0F766E.toInt(),
+                    0xFF6B21A8.toInt()
+                )
+            )
+
+            ArtistTheme.NEWJEANS -> WidgetPalette(
+                isDark = false,
+                themeTitle = theme.displayName,
+                artistName = theme.artistName,
+                surfaceArgb = 0xFFFFFFFF.toInt(),
+                surfaceElevatedArgb = 0xFFE8F0FC.toInt(),
+                borderArgb = 0xFFD9E4F5.toInt(),
+                dividerArgb = 0xFFE3ECFA.toInt(),
+                primaryArgb = 0xFF2563EB.toInt(),
+                secondaryArgb = 0xFFDB2777.toInt(),
+                onSurfaceArgb = 0xFF172136.toInt(),
+                mutedTextArgb = 0xFF5A6883.toInt(),
+                completedTextArgb = 0xFF94A1BA.toInt(),
+                activeRowBgArgb = 0xFFEAF1FE.toInt(),
+                pillBgArgb = 0xFFDBE7FD.toInt(),
+                pillTextArgb = 0xFF1D4ED8.toInt(),
+                trackAccentArgbs = listOf(
+                    0xFF1D4ED8.toInt(),
+                    0xFFBE185D.toInt(),
+                    0xFF0F766E.toInt(),
+                    0xFFB45309.toInt(),
+                    0xFF4F46E5.toInt(),
+                    0xFF0284C7.toInt()
+                )
+            )
+
+            ArtistTheme.IU -> WidgetPalette(
+                isDark = false,
+                themeTitle = theme.displayName,
+                artistName = theme.artistName,
+                surfaceArgb = 0xFFFFFFFF.toInt(),
+                surfaceElevatedArgb = 0xFFF1EBF7.toInt(),
+                borderArgb = 0xFFE5DCF0.toInt(),
+                dividerArgb = 0xFFEDE6F5.toInt(),
+                primaryArgb = 0xFF7E22CE.toInt(),
+                secondaryArgb = 0xFFBE185D.toInt(),
+                onSurfaceArgb = 0xFF231A2D.toInt(),
+                mutedTextArgb = 0xFF675A75.toInt(),
+                completedTextArgb = 0xFF9D91AA.toInt(),
+                activeRowBgArgb = 0xFFF3ECFC.toInt(),
+                pillBgArgb = 0xFFE9DDF9.toInt(),
+                pillTextArgb = 0xFF6B21A8.toInt(),
+                trackAccentArgbs = listOf(
+                    0xFF7E22CE.toInt(),
+                    0xFFBE185D.toInt(),
+                    0xFF1D4ED8.toInt(),
+                    0xFF0F766E.toInt(),
+                    0xFFB45309.toInt(),
+                    0xFF4338CA.toInt()
+                )
+            )
+
+            ArtistTheme.BLACKPINK -> WidgetPalette(
+                isDark = true,
+                themeTitle = theme.displayName,
+                artistName = theme.artistName,
+                surfaceArgb = 0xFF141018.toInt(),
+                surfaceElevatedArgb = 0xFF211A27.toInt(),
+                borderArgb = 0xFF33273A.toInt(),
+                dividerArgb = 0xFF2A2031.toInt(),
+                primaryArgb = 0xFFFF4794.toInt(),
+                secondaryArgb = 0xFFF9A8D4.toInt(),
+                onSurfaceArgb = 0xFFF3ECF1.toInt(),
+                mutedTextArgb = 0xFFAE9CA9.toInt(),
+                completedTextArgb = 0xFF766471.toInt(),
+                activeRowBgArgb = 0xFF301525.toInt(),
+                pillBgArgb = 0xFF3D182F.toInt(),
+                pillTextArgb = 0xFFFF80B5.toInt(),
+                trackAccentArgbs = listOf(
+                    0xFFFF66A8.toInt(),
+                    0xFFC084FC.toInt(),
+                    0xFF38BDF8.toInt(),
+                    0xFFFBBF24.toInt(),
+                    0xFF34D399.toInt(),
+                    0xFFF472B6.toInt()
+                )
+            )
+
+            ArtistTheme.YOASOBI -> WidgetPalette(
+                isDark = true,
+                themeTitle = theme.displayName,
+                artistName = theme.artistName,
+                surfaceArgb = 0xFF111930.toInt(),
+                surfaceElevatedArgb = 0xFF1B2648.toInt(),
+                borderArgb = 0xFF283763.toInt(),
+                dividerArgb = 0xFF222F56.toInt(),
+                primaryArgb = 0xFF38BDF8.toInt(),
+                secondaryArgb = 0xFFF43F5E.toInt(),
+                onSurfaceArgb = 0xFFECF2FB.toInt(),
+                mutedTextArgb = 0xFF9BAAC6.toInt(),
+                completedTextArgb = 0xFF637390.toInt(),
+                activeRowBgArgb = 0xFF142748.toInt(),
+                pillBgArgb = 0xFF163259.toInt(),
+                pillTextArgb = 0xFF7DD3FC.toInt(),
+                trackAccentArgbs = listOf(
+                    0xFF38BDF8.toInt(),
+                    0xFFFB7185.toInt(),
+                    0xFFFACC15.toInt(),
+                    0xFFA78BFA.toInt(),
+                    0xFF34D399.toInt(),
+                    0xFF60A5FA.toInt()
                 )
             )
 

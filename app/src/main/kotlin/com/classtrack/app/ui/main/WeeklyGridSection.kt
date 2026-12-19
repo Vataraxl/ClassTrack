@@ -17,6 +17,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,21 +28,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,9 +67,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.font.FontWeight
@@ -76,15 +80,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.classtrack.app.data.model.CourseCardStyle
 import com.classtrack.app.data.model.CourseItem
+import com.classtrack.app.data.model.GridStyle
 import com.classtrack.app.data.model.LyricQuote
 import com.classtrack.app.data.model.TimeSlot
 import com.classtrack.app.ui.theme.ClassTrackCard
-import com.classtrack.app.ui.theme.ClassTrackFloatingSurface
+import com.classtrack.app.ui.theme.ClassTrackSubSurface
+import com.classtrack.app.ui.theme.ClassTrackTextStyles
+import com.classtrack.app.ui.theme.GlassThemePalette
 import com.classtrack.app.ui.theme.LocalClassTrackVisuals
-import com.classtrack.app.ui.theme.SurfaceLevel
 import com.classtrack.app.ui.theme.pressScaleClickable
+import com.classtrack.app.ui.theme.tabular
+import com.classtrack.app.ui.theme.withDisplayFont
+import com.classtrack.app.ui.theme.withNumericFont
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
@@ -176,7 +185,7 @@ fun WeeklyGridSection(
     Column(
         modifier = Modifier.fillMaxSize()
     ) {
-        // 1. 非本周轻量悬浮提示栏（L3_SUBTLE_FLOAT 语义微光浮条）
+        // 1. 非本周轻量内凹提示栏（无霓虹描边与厚浮影）
         AnimatedVisibility(
             visible = !isCurrentWeek,
             enter = expandVertically(animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f)) +
@@ -184,19 +193,17 @@ fun WeeklyGridSection(
             exit = shrinkVertically(animationSpec = tween(140)) +
                 fadeOut(animationSpec = tween(110))
         ) {
-            ClassTrackFloatingSurface(
+            ClassTrackSubSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                level = SurfaceLevel.L3_SUBTLE_FLOAT,
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
                 shape = RoundedCornerShape(12.dp),
-                tintColor = MaterialTheme.colorScheme.secondary,
-                accentRimOverride = true
+                recessed = true
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -207,13 +214,14 @@ fun WeeklyGridSection(
                         label = "PreviewWeekBannerText"
                     ) { w ->
                         Text(
-                            text = "正在预览第 $w 周（当前为第 $currentWeek 周）",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.secondary
+                            text = "预览第 $w 周（当前第 $currentWeek 周）",
+                            style = ClassTrackTextStyles.caption.tabular().copy(fontWeight = FontWeight.Medium),
+                            color = visuals.mutedTextColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         TextButton(
                             onClick = { onSetAsCurrentWeek(viewingWeek) },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
@@ -221,8 +229,7 @@ fun WeeklyGridSection(
                         ) {
                             Text(
                                 text = "设为本周",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -232,9 +239,8 @@ fun WeeklyGridSection(
                             modifier = Modifier.height(26.dp)
                         ) {
                             Text(
-                                text = "回到本周",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                                text = "回本周",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -281,7 +287,7 @@ fun WeeklyGridSection(
 
                 HorizontalDivider(
                     thickness = 0.5.dp,
-                    color = visuals.cardBorderColor.copy(alpha = if (visuals.isGlass) 0.28f else 0.45f)
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (visuals.isDark) 0.08f else 0.06f)
                 )
 
                 Crossfade(
@@ -310,12 +316,11 @@ fun WeeklyGridSection(
                                     Text(
                                         text = "还没有添加课程",
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
                                         text = "点击底部「导课」从教务系统导入，或点击右上角「+ 加课」手动添加。",
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = ClassTrackTextStyles.bodySecondary,
                                         color = visuals.mutedTextColor,
                                         textAlign = TextAlign.Center
                                     )
@@ -345,11 +350,11 @@ fun WeeklyGridSection(
                                 weekCourses = weekCourses,
                                 todayColumn = if (targetIsCurrentWeek) todayDayOfWeek else -1,
                                 selectedColumn = selectedDayOfWeek,
-                                gridLineColor = visuals.cardBorderColor.copy(
-                                    alpha = if (visuals.isGlass) 0.15f else 0.26f
+                                gridLineColor = MaterialTheme.colorScheme.onSurface.copy(
+                                    alpha = if (visuals.isDark) 0.07f else 0.06f
                                 ),
                                 todayHighlightColor = MaterialTheme.colorScheme.primary.copy(
-                                    alpha = if (visuals.isDark) 0.055f else 0.040f
+                                    alpha = if (visuals.isDark) 0.045f else 0.032f
                                 ),
                                 onEmptySlotTap = onAddCourseAt,
                                 onEditCourse = onEditCourse,
@@ -361,11 +366,10 @@ fun WeeklyGridSection(
             }
         }
 
-        // 3. 底部极简黑胶歌词状态条
+        // 3. 底部极简微歌词带（无重复主题胶囊与厚重投影，融入底栏上方）
         MinimalLyricTickerBar(
             lyricQuote = lyricQuote,
-            onNextLyric = onNextLyric,
-            onOpenThemeCabinet = onOpenThemeCabinet
+            onNextLyric = onNextLyric
         )
     }
 }
@@ -379,6 +383,7 @@ private fun WeekDayHeaderBar(
     onSelectDay: (Int) -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val colorScheme = MaterialTheme.colorScheme
     val glassPalette = visuals.glassPalette
     val glassBlendState = animateFloatAsState(
         targetValue = if (visuals.isGlass) 1f else 0f,
@@ -386,33 +391,53 @@ private fun WeekDayHeaderBar(
         label = "WeekHeaderGlassBlend"
     )
 
+    val latestPaletteState = rememberUpdatedState(glassPalette)
+    val latestIsDarkState = rememberUpdatedState(visuals.isDark)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .drawWithCache {
-                // Glass 态极轻 L1 磨砂托底（消费主题同源色温，隔离下方滚动课程块）
-                val frostedTop = if (visuals.isDark) {
-                    lerp(glassPalette.recessedCore, glassPalette.glassCoreTop, 0.35f).copy(alpha = 0.36f)
-                } else {
-                    lerp(glassPalette.glassCoreTop, glassPalette.recessedCore, 0.32f).copy(alpha = 0.50f)
-                }
-                val frostedBottom = if (visuals.isDark) {
-                    glassPalette.recessedCore.copy(alpha = 0.28f)
-                } else {
-                    lerp(glassPalette.glassCoreBottom, glassPalette.recessedCore, 0.40f).copy(alpha = 0.42f)
-                }
-                val frostedBrush = Brush.verticalGradient(listOf(frostedTop, frostedBottom))
-                val bottomHairlineColor = glassPalette.specularHighlightTint.copy(
-                    alpha = if (visuals.isDark) 0.08f else 0.45f
-                )
+                var cachedPalette: GlassThemePalette? = null
+                var cachedDark = false
+                var cachedFrostedBrush: Brush? = null
+                var cachedHairline = Color.Transparent
                 val hairlinePx = 0.6.dp.toPx()
 
                 onDrawBehind {
                     val blend = glassBlendState.value.coerceIn(0f, 1f)
                     if (blend > 0.005f) {
-                        drawRect(brush = frostedBrush, alpha = blend)
+                        val pal = latestPaletteState.value
+                        val dark = latestIsDarkState.value
+                        val frostedBrush = if (
+                            cachedFrostedBrush == null || cachedPalette != pal || cachedDark != dark
+                        ) {
+                            val frostedTop = if (dark) {
+                                lerp(pal.recessedCore, pal.glassCoreTop, 0.38f).copy(alpha = 0.34f)
+                            } else {
+                                lerp(pal.glassCoreTop, pal.recessedCore, 0.25f).copy(alpha = 0.36f)
+                            }
+                            val frostedBottom = if (dark) {
+                                pal.recessedCore.copy(alpha = 0.24f)
+                            } else {
+                                lerp(pal.glassCoreBottom, pal.recessedCore, 0.32f).copy(alpha = 0.28f)
+                            }
+                            Brush.verticalGradient(listOf(frostedTop, frostedBottom)).also {
+                                cachedFrostedBrush = it
+                                cachedHairline = pal.specularHighlightTint.copy(
+                                    alpha = if (dark) 0.16f else 0.60f
+                                )
+                                cachedPalette = pal
+                                cachedDark = dark
+                            }
+                        } else {
+                            cachedFrostedBrush
+                        }
+                        if (frostedBrush != null) {
+                            drawRect(brush = frostedBrush, alpha = blend)
+                        }
                         drawLine(
-                            color = bottomHairlineColor.copy(alpha = bottomHairlineColor.alpha * blend),
+                            color = cachedHairline.copy(alpha = cachedHairline.alpha * blend),
                             start = Offset(0f, size.height - hairlinePx * 0.5f),
                             end = Offset(size.width, size.height - hairlinePx * 0.5f),
                             strokeWidth = hairlinePx
@@ -423,12 +448,12 @@ private fun WeekDayHeaderBar(
             .padding(end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 左上角月份标识
+        // 左上角月份标识（等宽数字 tnum）
         val monthColor by animateColorAsState(
             targetValue = if (targetIsCurrentWeek) {
-                MaterialTheme.colorScheme.primary
+                colorScheme.primary
             } else {
-                MaterialTheme.colorScheme.onBackground
+                colorScheme.onBackground.copy(alpha = 0.80f)
             },
             animationSpec = tween(180),
             label = "HeaderMonthColor"
@@ -437,155 +462,101 @@ private fun WeekDayHeaderBar(
             modifier = Modifier.width(38.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
                 Text(
                     text = "${weekMondayDate.monthValue}",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 14.sp,
+                    style = MaterialTheme.typography.labelMedium
+                        .withNumericFont(visuals.fontPreset)
+                        .copy(fontWeight = FontWeight.SemiBold),
                     color = monthColor
                 )
                 Text(
                     text = "月",
-                    fontSize = 9.sp,
-                    lineHeight = 10.sp,
+                    style = ClassTrackTextStyles.axisTime,
                     color = visuals.mutedTextColor
                 )
             }
         }
 
-        // 周一至周日表头（今日主色块补细腻顶部微光边与顶部微反光）
-        val primaryColor = MaterialTheme.colorScheme.primary
+        // 周一至周日表头：参考 Apple Calendar / Fantastical，今日改为克制 24.dp 圆形日期锚点
+        val primaryColor = colorScheme.primary
+        val colShape = remember { RoundedCornerShape(10.dp) }
+        val badgeShape = remember { RoundedCornerShape(999.dp) }
         ShortWeekDays.forEachIndexed { idx, dayName ->
             val dayNum = idx + 1
             val date = weekMondayDate.plusDays(idx.toLong())
             val isToday = targetIsCurrentWeek && dayNum == todayDayOfWeek
             val isSelected = dayNum == selectedDayOfWeek
+            val isMonthFirst = date.dayOfMonth == 1
 
-            val bgShape = RoundedCornerShape(10.dp)
-            val pillBgState = animateColorAsState(
+            val dayLabelColor by animateColorAsState(
                 targetValue = when {
                     isToday -> primaryColor
-                    isSelected -> primaryColor.copy(alpha = 0.14f)
-                    else -> Color.Transparent
-                },
-                animationSpec = tween(180),
-                label = "WeekHeaderPillBg_$dayNum"
-            )
-            val todayHighlightState = animateFloatAsState(
-                targetValue = if (isToday) 1f else 0f,
-                animationSpec = tween(180),
-                label = "WeekHeaderTodayRim_$dayNum"
-            )
-            val titleColor by animateColorAsState(
-                targetValue = when {
-                    isToday -> MaterialTheme.colorScheme.onPrimary
-                    isSelected -> primaryColor
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
-                animationSpec = tween(180),
-                label = "WeekHeaderTitle_$dayNum"
-            )
-            val dateColor by animateColorAsState(
-                targetValue = when {
-                    isToday -> MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.90f)
-                    isSelected -> primaryColor
+                    isSelected -> colorScheme.onSurface
                     else -> visuals.mutedTextColor
                 },
                 animationSpec = tween(180),
-                label = "WeekHeaderDate_$dayNum"
+                label = "WeekHeaderDayLabel_$dayNum"
+            )
+            val dateCircleBg by animateColorAsState(
+                targetValue = when {
+                    isToday -> primaryColor
+                    isSelected -> primaryColor.copy(alpha = if (visuals.isDark) 0.16f else 0.12f)
+                    else -> Color.Transparent
+                },
+                animationSpec = tween(180),
+                label = "WeekHeaderDateBg_$dayNum"
+            )
+            val dateTextColor by animateColorAsState(
+                targetValue = when {
+                    isToday -> colorScheme.onPrimary
+                    isSelected -> primaryColor
+                    else -> colorScheme.onSurface.copy(alpha = 0.78f)
+                },
+                animationSpec = tween(180),
+                label = "WeekHeaderDateText_$dayNum"
             )
 
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 2.dp)
+                    .padding(horizontal = 1.dp)
                     .pressScaleClickable(
-                        pressedScale = 0.93f,
-                        clipShape = bgShape
+                        pressedScale = 0.94f,
+                        clipShape = colShape
                     ) { onSelectDay(dayNum) }
-                    .drawWithCache {
-                        val w = size.width
-                        val h = size.height
-                        val cornerPx = 10.dp.toPx()
-                        val rimWidthPx = 0.7.dp.toPx()
-                        val halfRim = rimWidthPx * 0.5f
-                        val topSheenBrush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (visuals.isDark) 0.16f else 0.24f),
-                                Color.Transparent
-                            ),
-                            startY = 0f,
-                            endY = (h * 0.45f).coerceAtLeast(1f)
-                        )
-                        val topRimBrush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (visuals.isDark) 0.36f else 0.52f),
-                                Color.White.copy(alpha = 0.04f)
-                            ),
-                            startY = 0f,
-                            endY = h.coerceAtLeast(1f)
-                        )
-                        val rimStroke = Stroke(width = rimWidthPx)
-                        val insetRadius = CornerRadius((cornerPx - halfRim).coerceAtLeast(0f))
-                        val insetSize = Size(
-                            (w - rimWidthPx).coerceAtLeast(0f),
-                            (h - rimWidthPx).coerceAtLeast(0f)
-                        )
-
-                        onDrawBehind {
-                            val currentPillBg = pillBgState.value
-                            if (currentPillBg.alpha > 0.001f) {
-                                drawRect(color = currentPillBg)
-                            }
-                            val todayAlpha = todayHighlightState.value.coerceIn(0f, 1f)
-                            if (todayAlpha > 0.005f) {
-                                // 今日主色高亮块顶部微反光与细腻顶部微光边
-                                drawRect(
-                                    brush = topSheenBrush,
-                                    size = Size(w, h * 0.45f),
-                                    alpha = todayAlpha
-                                )
-                                drawRoundRect(
-                                    brush = topRimBrush,
-                                    topLeft = Offset(halfRim, halfRim),
-                                    size = insetSize,
-                                    cornerRadius = insetRadius,
-                                    alpha = todayAlpha,
-                                    style = rimStroke
-                                )
-                            } else if (isSelected) {
-                                val blend = glassBlendState.value.coerceIn(0f, 1f)
-                                if (blend > 0.05f) {
-                                    drawRoundRect(
-                                        color = primaryColor.copy(alpha = 0.26f * blend),
-                                        topLeft = Offset(halfRim, halfRim),
-                                        size = insetSize,
-                                        cornerRadius = insetRadius,
-                                        style = rimStroke
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    .padding(vertical = 5.dp),
+                    .padding(vertical = 3.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(1.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     text = dayName,
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
-                    fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Medium,
-                    color = titleColor
+                    style = ClassTrackTextStyles.courseMeta.copy(
+                        fontWeight = if (isToday || isSelected) FontWeight.SemiBold else FontWeight.Normal
+                    ),
+                    color = dayLabelColor,
+                    maxLines = 1
                 )
-                Text(
-                    text = if (date.dayOfMonth == 1) "${date.monthValue}月" else "%02d".format(date.dayOfMonth),
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
-                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                    color = dateColor
-                )
+                Box(
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 24.dp, minHeight = 24.dp)
+                        .clip(if (isMonthFirst) badgeShape else CircleShape)
+                        .background(dateCircleBg)
+                        .padding(horizontal = if (isMonthFirst) 5.dp else 0.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isMonthFirst) "${date.monthValue}月" else "%02d".format(date.dayOfMonth),
+                        style = ClassTrackTextStyles.axisNumber
+                            .withNumericFont(visuals.fontPreset)
+                            .copy(fontWeight = if (isToday || isSelected) FontWeight.SemiBold else FontWeight.Medium),
+                        color = dateTextColor,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -598,6 +569,7 @@ private fun TimeAxisColumn(
     slotMap: Map<Int, TimeSlot>
 ) {
     val visuals = LocalClassTrackVisuals.current
+    val onSurface = MaterialTheme.colorScheme.onSurface
 
     Column(modifier = Modifier.width(38.dp)) {
         for (sec in 1..sectionCount) {
@@ -612,30 +584,28 @@ private fun TimeAxisColumn(
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                    verticalArrangement = Arrangement.spacedBy(1.5.dp)
                 ) {
                     Text(
                         text = "$sec",
-                        fontSize = 12.sp,
-                        lineHeight = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = ClassTrackTextStyles.axisNumber.withNumericFont(visuals.fontPreset),
+                        color = onSurface.copy(alpha = 0.78f),
+                        maxLines = 1
                     )
                     if (startTime.isNotBlank()) {
                         Text(
                             text = startTime,
-                            fontSize = 8.5.sp,
-                            lineHeight = 9.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = visuals.mutedTextColor
+                            style = ClassTrackTextStyles.axisTime.withNumericFont(visuals.fontPreset),
+                            color = onSurface.copy(alpha = 0.45f),
+                            maxLines = 1
                         )
                     }
                     if (endTime.isNotBlank()) {
                         Text(
                             text = endTime,
-                            fontSize = 8.sp,
-                            lineHeight = 9.sp,
-                            color = visuals.mutedTextColor.copy(alpha = 0.76f)
+                            style = ClassTrackTextStyles.axisTime.withNumericFont(visuals.fontPreset),
+                            color = onSurface.copy(alpha = 0.45f),
+                            maxLines = 1
                         )
                     }
                 }
@@ -692,62 +662,97 @@ private fun ScheduleWeekCanvasGrid(
         label = "SelectedColumnHighlight"
     )
     val selectedColumnColor = MaterialTheme.colorScheme.primary.copy(
-        alpha = if (visuals.isDark) 0.045f else 0.030f
+        alpha = if (visuals.isDark) 0.028f else 0.020f
     )
+    val latestGridStyleState = rememberUpdatedState(visuals.gridStyle)
+    val latestGridLineColorState = rememberUpdatedState(gridLineColor)
+    val latestTodayHighlightState = rememberUpdatedState(todayHighlightColor)
+    val latestSelectedColorState = rememberUpdatedState(selectedColumnColor)
 
     Layout(
         modifier = modifier
             .fillMaxWidth()
             .height(slotHeight * sectionCount)
-            .drawBehind {
-                val colWidth = size.width / 7f
-                val rowHeight = size.height / sectionCount
-
-                // 0. 绘制选中列平滑跟随微光
-                if (selectedColumn in 1..7 && selectedColumn != todayColumn) {
-                    drawRect(
-                        color = selectedColumnColor,
-                        topLeft = Offset(animatedSelectedCol * colWidth, 0f),
-                        size = Size(colWidth, size.height)
-                    )
-                }
-
-                // 1. 绘制今日列微光背景
-                if (todayColumn in 1..7) {
-                    drawRect(
-                        color = todayHighlightColor,
-                        topLeft = Offset((todayColumn - 1) * colWidth, 0f),
-                        size = Size(colWidth, size.height)
-                    )
-                }
-
-                // 2. 绘制横向节次极细分割线，并在第 4 节后（午休）与第 8 节后（晚间）绘制节律分隔线
+            .drawWithCache {
                 val strokePx = 0.5.dp.toPx()
-                val rhythmStrokePx = 0.8.dp.toPx()
-                val rhythmLineColor = gridLineColor.copy(
-                    alpha = (gridLineColor.alpha * 1.75f).coerceAtMost(1f)
+                val rhythmDashEffect = PathEffect.dashPathEffect(
+                    floatArrayOf(5.dp.toPx(), 4.dp.toPx()),
+                    0f
                 )
-                for (r in 1..sectionCount) {
-                    val y = r * rowHeight
-                    val isRhythmBoundary = (r == 4 || r == 8) && r < sectionCount
-                    drawLine(
-                        color = if (isRhythmBoundary) rhythmLineColor else gridLineColor,
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = if (isRhythmBoundary) rhythmStrokePx else strokePx
-                    )
-                }
+                val dotRadiusPx = 1.15.dp.toPx()
 
-                // 3. 绘制纵向星期极细分割线（较横线再弱一档，让视觉重心让位给课程块）
-                val verticalLineColor = gridLineColor.copy(alpha = gridLineColor.alpha * 0.60f)
-                for (c in 0..7) {
-                    val x = c * colWidth
-                    drawLine(
-                        color = verticalLineColor,
-                        start = Offset(x, 0f),
-                        end = Offset(x, size.height),
-                        strokeWidth = strokePx
+                onDrawBehind {
+                    val colWidth = size.width / 7f
+                    val rowHeight = size.height / sectionCount
+                    val activeGridLineColor = latestGridLineColorState.value
+                    val activeGridStyle = latestGridStyleState.value
+
+                    // 0. 绘制选中列温和微底色
+                    if (selectedColumn in 1..7 && selectedColumn != todayColumn) {
+                        drawRect(
+                            color = latestSelectedColorState.value,
+                            topLeft = Offset(animatedSelectedCol * colWidth, 0f),
+                            size = Size(colWidth, size.height)
+                        )
+                    }
+
+                    // 1. 绘制今日列温和微底色
+                    if (todayColumn in 1..7) {
+                        drawRect(
+                            color = latestTodayHighlightState.value,
+                            topLeft = Offset((todayColumn - 1) * colWidth, 0f),
+                            size = Size(colWidth, size.height)
+                        )
+                    }
+
+                    // 2. 按当前网格样式绘制背景引导（极简横线 / 手帐点阵 / 音轨虚线），零纵向实线噪音
+                    val rhythmLineColor = activeGridLineColor.copy(
+                        alpha = (activeGridLineColor.alpha * 1.65f).coerceAtMost(0.16f)
                     )
+                    val dotColor = activeGridLineColor.copy(
+                        alpha = (activeGridLineColor.alpha * 2.15f).coerceAtMost(0.20f)
+                    )
+                    for (r in 1 until sectionCount) {
+                        val y = r * rowHeight
+                        val isRhythmBoundary = r == 4 || r == 8
+                        when (activeGridStyle) {
+                            GridStyle.HAIRLINE -> {
+                                drawLine(
+                                    color = if (isRhythmBoundary) rhythmLineColor else activeGridLineColor,
+                                    start = Offset(0f, y),
+                                    end = Offset(size.width, y),
+                                    strokeWidth = strokePx
+                                )
+                            }
+                            GridStyle.DOT_MATRIX -> {
+                                if (isRhythmBoundary) {
+                                    drawLine(
+                                        color = rhythmLineColor.copy(alpha = rhythmLineColor.alpha * 0.85f),
+                                        start = Offset(0f, y),
+                                        end = Offset(size.width, y),
+                                        strokeWidth = strokePx
+                                    )
+                                }
+                                for (c in 0..14) {
+                                    val dotX = (c * colWidth * 0.5f).coerceIn(dotRadiusPx, size.width - dotRadiusPx)
+                                    drawCircle(
+                                        color = dotColor,
+                                        radius = dotRadiusPx,
+                                        center = Offset(dotX, y)
+                                    )
+                                }
+                            }
+                            GridStyle.DASHED_TRACK -> {
+                                drawLine(
+                                    color = if (isRhythmBoundary) rhythmLineColor else activeGridLineColor,
+                                    start = Offset(0f, y),
+                                    end = Offset(size.width, y),
+                                    strokeWidth = if (isRhythmBoundary) strokePx * 1.3f else strokePx,
+                                    pathEffect = rhythmDashEffect
+                                )
+                            }
+                        }
+                    }
                 }
             }
             .pointerInput(sectionCount, onEmptySlotTap) {
@@ -760,11 +765,9 @@ private fun ScheduleWeekCanvasGrid(
         content = {
             resolvedCourses.forEach { course ->
                 key(course.id, course.dayOfWeek, course.startSection, course.endSection) {
-                    val bgColor = visuals.trackBackground(course.trackColorIndex)
                     val accentColor = visuals.trackAccent(course.trackColorIndex)
                     AnimatedCourseCell(
                         course = course,
-                        bgColor = bgColor,
                         accentColor = accentColor,
                         isTodayColumn = course.dayOfWeek == todayColumn,
                         onClick = { onEditCourse(course) }
@@ -821,21 +824,18 @@ private fun boostColorSaturation(color: Color, saturationDelta: Float): Color {
 }
 
 /**
- * 周课表 L2_COMPACT_CELL 立体砖块卡片（120Hz 零投影、零 AGSL，单遍 drawWithCache Canvas 绘制）：
- * - Classic：课程底色 + 顶部 0.6.dp 柔高光 + 底部 0.6.dp 接地暗边 + 左侧圆角色轨条；
- * - Glass：双段透光渐变 + 顶部 32% 弯月微光 + 顶亮底暗微亮细边 + 左侧色轨条；
- * - 今日列（isTodayColumn）：左侧色轨加宽至 2.8.dp 且饱和度微提 +6%，一眼锁定今日排课。
+ * 周课表编辑感呼吸色块卡片（完整保留 v1.2.0 几何/单槽位画刷缓存架构，120Hz 零投影、零 AGSL）：
+ * - 彻底去除左侧硬发光竖条与高饱和全周亮边，改用低透明柔和色面（浅色 14%–18% / 深色 22%–28%）+ 0.5.dp 极轻同色微边；
+ * - 统一 9.dp 圆角与 2.5.dp 块间呼吸微缝、4.dp 横向内边距，仅保留「课程名 + 教室」两层纯净排版。
  */
 @Composable
 private fun AnimatedCourseCell(
     course: CourseItem,
-    bgColor: Color,
     accentColor: Color,
     isTodayColumn: Boolean = false,
     onClick: () -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
-    val glassPalette = visuals.glassPalette
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val enterProgress = remember { Animatable(0f) }
@@ -846,9 +846,9 @@ private fun AnimatedCourseCell(
         )
     }
     val pressScaleState = animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
+        targetValue = if (isPressed) 0.95f else 1f,
         animationSpec = spring(
-            dampingRatio = 0.75f,
+            dampingRatio = 0.76f,
             stiffness = 650f
         ),
         label = "CourseCellPressScale"
@@ -860,77 +860,57 @@ private fun AnimatedCourseCell(
         label = "CourseCellGlassBlend"
     )
 
-    val effectiveBgColor = remember(bgColor, isTodayColumn) {
-        if (isTodayColumn) boostColorSaturation(bgColor, 0.06f) else bgColor
-    }
     val effectiveAccentColor = remember(accentColor, isTodayColumn) {
         if (isTodayColumn) boostColorSaturation(accentColor, 0.06f) else accentColor
     }
 
     // 所有切主题期每帧变化的视觉参数均通过 rememberUpdatedState 延迟到 onDrawBehind 读取，
-    // 确保几何 Path / 圆角 / 描边宽度缓存在切主题 180ms 动画期内零失效、零重建
-    val latestBgColorState = rememberUpdatedState(effectiveBgColor)
+    // 确保几何尺寸 / 圆角 / 弯月弧 Path / 描边宽度缓存在切主题 180ms 动画期内零失效、零重建
     val latestAccentColorState = rememberUpdatedState(effectiveAccentColor)
-    val latestGlassPaletteState = rememberUpdatedState(glassPalette)
     val latestIsDarkState = rememberUpdatedState(visuals.isDark)
     val latestIsTodayState = rememberUpdatedState(isTodayColumn)
+    val latestGlassPaletteState = rememberUpdatedState(visuals.glassPalette)
+    val latestCardStyleState = rememberUpdatedState(visuals.courseCardStyle)
 
     val span = (course.endSection - course.startSection + 1).coerceAtLeast(1)
-    val cornerRadius = if (visuals.isGlass) 10.dp else 8.dp
+    val cornerRadius = visuals.cellCornerRadius.coerceIn(5.dp, 15.dp)
     val cellShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val activeCardStyle = visuals.courseCardStyle
 
-    val titleColor = if (visuals.isDark) {
-        MaterialTheme.colorScheme.onSurface
-    } else {
-        effectiveAccentColor
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
+    val titleColor = remember(visuals.isDark, effectiveAccentColor, onSurfaceColor, activeCardStyle) {
+        when {
+            activeCardStyle == CourseCardStyle.SOLID_ALBUM -> {
+                if (effectiveAccentColor.luminance() > 0.44f) Color(0xFF14161B) else Color(0xFFFAFBFD)
+            }
+            visuals.isDark -> lerp(onSurfaceColor, effectiveAccentColor, 0.16f)
+            else -> lerp(effectiveAccentColor, onSurfaceColor, 0.24f)
+        }
     }
 
-    val roomClean = course.room.removePrefix("@").trim()
-    val roomDisplay = when {
-        roomClean.isBlank() -> ""
-        roomClean == "待定教室" -> "待定教室"
-        else -> "@$roomClean"
-    }
+    // 彻底去掉教室名前的 "@" 前缀，释放窄列横向字符空间
+    val roomDisplay = course.room.removePrefix("@").trim()
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 1.2.dp, vertical = 1.5.dp)
+            .padding(1.25.dp) // 相邻色块间形成 2.5.dp 呼吸微缝
             .graphicsLayer {
                 val enter = enterProgress.value.coerceIn(0f, 1f)
-                val currentScale = pressScaleState.value * (0.94f + 0.06f * enter)
+                val currentScale = pressScaleState.value * (0.95f + 0.05f * enter)
                 scaleX = currentScale
                 scaleY = currentScale
                 alpha = enter
             }
             .clip(cellShape)
             .drawWithCache {
-                // 以下几何与尺寸参数仅依赖节点尺寸与 cornerRadius，切主题变色期间全程命中缓存不重建
+                // 以下几何与尺寸参数仅依赖节点尺寸与圆角，切主题变色期间全程命中缓存不重建
                 val w = size.width
                 val h = size.height
                 val cornerPx = cornerRadius.toPx()
-                val todayBarWidth = 2.8.dp.toPx()
-                val normalBarWidth = 2.2.dp.toPx()
-                val barMarginY = 5.dp.toPx()
-                val barX = 2.dp.toPx()
-                val barGlowExtraWidth = 2.dp.toPx()
-                val barGlowOffsetX = (barX - 1.dp.toPx()).coerceAtLeast(0f)
-                val barGlowPadY = 0.5.dp.toPx()
-                val edgeStrokePx = 0.6.dp.toPx()
-                val edgeInsetX = (cornerPx * 0.48f).coerceAtMost(w * 0.25f)
+                val endOffset = Offset(w, h)
 
-                // Glass 态顶部 32% 曲率弯月微光几何 Path（一次性构建复用，零逐帧 Path 分配）
-                val meniscusHeight = (h * 0.32f).coerceAtLeast(2f)
-                val meniscusPath = Path().apply {
-                    moveTo(0f, 0f)
-                    lineTo(w, 0f)
-                    lineTo(w, meniscusHeight * 0.62f)
-                    quadraticTo(w * 0.5f, meniscusHeight * 1.12f, 0f, meniscusHeight * 0.62f)
-                    close()
-                }
-
-                // 外圈微亮细边几何参数预缓存
-                val borderWidthPx = 0.65.dp.toPx()
+                val borderWidthPx = 0.5.dp.toPx()
                 val borderHalf = borderWidthPx * 0.5f
                 val borderCorner = CornerRadius((cornerPx - borderHalf).coerceAtLeast(0f))
                 val borderSize = Size(
@@ -939,188 +919,276 @@ private fun AnimatedCourseCell(
                 )
                 val borderStroke = Stroke(width = borderWidthPx)
 
+                val glassRimWidthPx = 0.95.dp.toPx()
+                val glassRimHalf = glassRimWidthPx * 0.5f
+                val glassRimCorner = CornerRadius((cornerPx - glassRimHalf).coerceAtLeast(0f))
+                val glassRimSize = Size(
+                    (w - glassRimWidthPx).coerceAtLeast(0f),
+                    (h - glassRimWidthPx).coerceAtLeast(0f)
+                )
+                val glassRimStroke = Stroke(width = glassRimWidthPx)
+
+                val outlineWidthPx = 1.15.dp.toPx()
+                val outlineHalf = outlineWidthPx * 0.5f
+                val outlineCorner = CornerRadius((cornerPx - outlineHalf).coerceAtLeast(0f))
+                val outlineSize = Size(
+                    (w - outlineWidthPx).coerceAtLeast(0f),
+                    (h - outlineWidthPx).coerceAtLeast(0f)
+                )
+                val outlineStroke = Stroke(width = outlineWidthPx)
+
+                // LEFT_RAIL 左侧圆头精致色轨几何
+                val railInsetX = 3.dp.toPx()
+                val railInsetY = 5.dp.toPx().coerceAtMost(h * 0.16f)
+                val railWidthPx = 2.8.dp.toPx()
+                val railRadius = CornerRadius(railWidthPx * 0.5f, railWidthPx * 0.5f)
+                val railHeight = (h - railInsetY * 2f).coerceAtLeast(4f)
+
+                // 顶部曲率弯月反光弧几何（贴顶沿全宽向两侧垂落、中间略微上收形成真实液面弯月弧）
+                val sheenEdgeY = (h * 0.26f).coerceIn(10f, 28f)
+                val sheenCenterY = (h * 0.15f).coerceIn(6f, 17f)
+                val meniscusPath = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(w, 0f)
+                    lineTo(w, sheenEdgeY)
+                    quadraticTo(w * 0.5f, sheenCenterY, 0f, sheenEdgeY)
+                    close()
+                }
+                val causticTopY = h * 0.75f
+                val causticHeight = (h - causticTopY).coerceAtLeast(1f)
+
                 // 单槽位画刷记忆缓存：静止期重绘（滚动/按压）零 Brush 分配，Classic 态零 Glass Brush 分配
-                var cachedFillBg = Color.Unspecified
-                var cachedFillIsDark = false
-                var cachedFillIsToday = false
-                var cachedFillBlend = -1f
-                var cachedFillBrush: Brush? = null
-
-                var cachedMeniscusTint = Color.Unspecified
-                var cachedMeniscusIsDark = false
+                var cachedAccent = Color.Unspecified
+                var cachedIsDark = false
+                var cachedIsToday = false
+                var cachedBlend = -1f
+                var cachedPalette: GlassThemePalette? = null
+                var cachedStyle: CourseCardStyle? = null
+                var cachedGlassCoreBrush: Brush? = null
                 var cachedMeniscusBrush: Brush? = null
-
-                var cachedRimAccent = Color.Unspecified
-                var cachedRimSpecular = Color.Unspecified
-                var cachedRimIsDark = false
-                var cachedGlassBorderBrush: Brush? = null
+                var cachedCausticBrush: Brush? = null
+                var cachedRimBrush: Brush? = null
 
                 onDrawBehind {
-                    val bg = latestBgColorState.value
                     val accent = latestAccentColorState.value
-                    val palette = latestGlassPaletteState.value
                     val isDark = latestIsDarkState.value
                     val isToday = latestIsTodayState.value
                     val blend = glassBlendState.value.coerceIn(0f, 1f)
+                    val palette = latestGlassPaletteState.value
+                    val cardStyle = latestCardStyleState.value
                     val isGlassActive = blend > 0.005f
 
-                    // 1. 课程块基底（Classic 纯色零渐变分配，Glass 与过渡态按 blend 平滑插值透光渐变）
-                    if (!isGlassActive) {
-                        drawRect(color = bg)
-                    } else {
-                        if (cachedFillBrush == null ||
-                            cachedFillBg != bg ||
-                            cachedFillIsDark != isDark ||
-                            cachedFillIsToday != isToday ||
-                            cachedFillBlend != blend
-                        ) {
-                            val glassTopAlpha = if (isDark) {
-                                if (isToday) 0.84f else 0.80f
-                            } else {
-                                if (isToday) 0.94f else 0.90f
-                            }
-                            val glassBottomAlpha = if (isDark) {
-                                if (isToday) 0.64f else 0.60f
-                            } else {
-                                if (isToday) 0.80f else 0.76f
-                            }
-                            val topAlpha = 1f + (glassTopAlpha - 1f) * blend
-                            val bottomAlpha = 1f + (glassBottomAlpha - 1f) * blend
-                            cachedFillBrush = Brush.verticalGradient(
-                                listOf(
-                                    bg.copy(alpha = topAlpha),
-                                    bg.copy(alpha = bottomAlpha)
-                                )
-                            )
-                            cachedFillBg = bg
-                            cachedFillIsDark = isDark
-                            cachedFillIsToday = isToday
-                            cachedFillBlend = blend
-                        }
-                        drawRect(brush = cachedFillBrush!!)
+                    val baseFillAlpha = when (cardStyle) {
+                        CourseCardStyle.SOFT_TINT -> if (isDark) (if (isToday) 0.27f else 0.22f) else (if (isToday) 0.18f else 0.14f)
+                        CourseCardStyle.LEFT_RAIL -> if (isDark) (if (isToday) 0.24f else 0.19f) else (if (isToday) 0.15f else 0.11f)
+                        CourseCardStyle.EDITORIAL_OUTLINE -> if (isDark) (if (isToday) 0.14f else 0.10f) else (if (isToday) 0.10f else 0.06f)
+                        CourseCardStyle.SOLID_ALBUM -> if (isToday) 0.95f else 0.88f
                     }
+                    val classicFillColor = accent.copy(alpha = baseFillAlpha)
 
-                    // 2. Glass 态顶部 32% 弯月微光（复用预缓存 meniscusPath）
-                    if (isGlassActive) {
-                        val specularTint = palette.specularHighlightTint
-                        if (cachedMeniscusBrush == null ||
-                            cachedMeniscusTint != specularTint ||
-                            cachedMeniscusIsDark != isDark
+                    if (!isGlassActive) {
+                        // Pure Classic 态：按 4 款课块样式干净绘制，0 Brush 分配
+                        drawRect(color = classicFillColor)
+                        when (cardStyle) {
+                            CourseCardStyle.SOFT_TINT,
+                            CourseCardStyle.LEFT_RAIL -> {
+                                val hairlineAlpha = if (isDark) {
+                                    if (isToday) 0.22f else 0.14f
+                                } else {
+                                    if (isToday) 0.18f else 0.11f
+                                }
+                                drawRoundRect(
+                                    color = accent.copy(alpha = hairlineAlpha),
+                                    topLeft = Offset(borderHalf, borderHalf),
+                                    size = borderSize,
+                                    cornerRadius = borderCorner,
+                                    style = borderStroke
+                                )
+                            }
+                            CourseCardStyle.EDITORIAL_OUTLINE -> {
+                                drawRoundRect(
+                                    color = accent.copy(alpha = if (isToday) 0.85f else 0.68f),
+                                    topLeft = Offset(outlineHalf, outlineHalf),
+                                    size = outlineSize,
+                                    cornerRadius = outlineCorner,
+                                    style = outlineStroke
+                                )
+                            }
+                            CourseCardStyle.SOLID_ALBUM -> {
+                                val innerEdge = if (accent.luminance() > 0.44f) Color.Black else Color.White
+                                drawRoundRect(
+                                    color = innerEdge.copy(alpha = 0.12f),
+                                    topLeft = Offset(borderHalf, borderHalf),
+                                    size = borderSize,
+                                    cornerRadius = borderCorner,
+                                    style = borderStroke
+                                )
+                            }
+                        }
+                    } else {
+                        if (cachedGlassCoreBrush == null ||
+                            cachedAccent != accent ||
+                            cachedIsDark != isDark ||
+                            cachedIsToday != isToday ||
+                            cachedBlend != blend ||
+                            cachedPalette != palette ||
+                            cachedStyle != cardStyle
                         ) {
-                            val sheenAlpha = if (isDark) 0.08f else 0.26f
+                            val (glassTopStop, glassBottomStop) = when (cardStyle) {
+                                CourseCardStyle.SOFT_TINT,
+                                CourseCardStyle.LEFT_RAIL -> {
+                                    val t = if (isDark) {
+                                        lerp(accent, palette.glassCoreTop, 0.36f)
+                                            .copy(alpha = if (isToday) 0.58f else 0.50f)
+                                    } else {
+                                        lerp(accent, palette.glassCoreTop, 0.56f)
+                                            .copy(alpha = if (isToday) 0.72f else 0.66f)
+                                    }
+                                    val b = if (isDark) {
+                                        lerp(accent, palette.glassCoreBottom, 0.22f)
+                                            .copy(alpha = if (isToday) 0.34f else 0.28f)
+                                    } else {
+                                        lerp(accent, palette.glassCoreBottom, 0.34f)
+                                            .copy(alpha = if (isToday) 0.44f else 0.38f)
+                                    }
+                                    t to b
+                                }
+                                CourseCardStyle.EDITORIAL_OUTLINE -> {
+                                    val t = lerp(accent, palette.glassCoreTop, if (isDark) 0.46f else 0.68f)
+                                        .copy(alpha = if (isDark) 0.34f else 0.48f)
+                                    val b = lerp(accent, palette.glassCoreBottom, if (isDark) 0.34f else 0.52f)
+                                        .copy(alpha = if (isDark) 0.18f else 0.26f)
+                                    t to b
+                                }
+                                CourseCardStyle.SOLID_ALBUM -> {
+                                    val t = lerp(accent, palette.glassCoreTop, if (isDark) 0.14f else 0.18f)
+                                        .copy(alpha = if (isToday) 0.92f else 0.86f)
+                                    val b = lerp(accent, palette.glassCoreBottom, 0.08f)
+                                        .copy(alpha = if (isToday) 0.80f else 0.72f)
+                                    t to b
+                                }
+                            }
+                            cachedGlassCoreBrush = Brush.linearGradient(
+                                colors = listOf(
+                                    lerp(classicFillColor, glassTopStop, blend),
+                                    lerp(classicFillColor, glassBottomStop, blend)
+                                ),
+                                start = Offset.Zero,
+                                end = endOffset
+                            )
+
+                            val topSheenAlpha = when (cardStyle) {
+                                CourseCardStyle.SOLID_ALBUM -> 0.30f * blend
+                                CourseCardStyle.EDITORIAL_OUTLINE -> (if (isDark) 0.14f else 0.36f) * blend
+                                else -> (if (isDark) 0.20f else 0.54f) * blend
+                            }
                             cachedMeniscusBrush = Brush.verticalGradient(
                                 colors = listOf(
-                                    specularTint.copy(alpha = sheenAlpha),
-                                    specularTint.copy(alpha = sheenAlpha * 0.22f),
+                                    palette.specularHighlightTint.copy(alpha = topSheenAlpha),
+                                    palette.specularHighlightTint.copy(alpha = topSheenAlpha * 0.22f),
                                     Color.Transparent
                                 ),
                                 startY = 0f,
-                                endY = meniscusHeight
+                                endY = sheenEdgeY
                             )
-                            cachedMeniscusTint = specularTint
-                            cachedMeniscusIsDark = isDark
+
+                            val causticAlpha = when (cardStyle) {
+                                CourseCardStyle.SOLID_ALBUM -> 0.20f * blend
+                                else -> (if (isDark) 0.16f else 0.24f) * blend
+                            }
+                            val causticColor = lerp(palette.secondaryCausticTint, accent, 0.42f)
+                            cachedCausticBrush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    causticColor.copy(alpha = causticAlpha)
+                                ),
+                                startY = causticTopY,
+                                endY = h
+                            )
+
+                            val tlRimColor = lerp(palette.specularHighlightTint, accent, if (isDark) 0.22f else 0.14f)
+                            val brRimColor = lerp(palette.secondaryCausticTint, accent, 0.50f)
+                            val tlAlpha = (if (isDark) 0.54f else 0.94f) * blend
+                            val midAlpha = (if (isDark) 0.14f else 0.28f) * blend
+                            val brAlpha = (if (isDark) 0.38f else 0.46f) * blend
+                            cachedRimBrush = Brush.linearGradient(
+                                0.0f to tlRimColor.copy(alpha = tlAlpha),
+                                0.48f to tlRimColor.copy(alpha = midAlpha),
+                                1.0f to brRimColor.copy(alpha = brAlpha),
+                                start = Offset.Zero,
+                                end = endOffset
+                            )
+
+                            cachedAccent = accent
+                            cachedIsDark = isDark
+                            cachedIsToday = isToday
+                            cachedBlend = blend
+                            cachedPalette = palette
+                            cachedStyle = cardStyle
                         }
-                        drawPath(
-                            path = meniscusPath,
-                            brush = cachedMeniscusBrush!!,
-                            alpha = blend
-                        )
-                    }
 
-                    // 3. 顶部 0.6.dp 柔高光 + 底部 0.6.dp 接地暗边（无需投影即可呈立体砖块厚度）
-                    if (w > edgeInsetX * 2f + 2f) {
-                        val classicTopHighlight = Color.White.copy(alpha = if (isDark) 0.11f else 0.65f)
-                        val glassTopHighlight = palette.specularHighlightTint.copy(
-                            alpha = if (isDark) 0.24f else 0.72f
-                        )
-                        val topHighlightColor = when {
-                            !isGlassActive -> classicTopHighlight
-                            blend >= 0.995f -> glassTopHighlight
-                            else -> lerp(classicTopHighlight, glassTopHighlight, blend)
+                        // 绘制液态玻璃课块 4 层光学复合体
+                        drawRect(brush = cachedGlassCoreBrush)
+                        cachedMeniscusBrush?.let { drawPath(path = meniscusPath, brush = it) }
+                        cachedCausticBrush?.let {
+                            drawRect(
+                                brush = it,
+                                topLeft = Offset(0f, causticTopY),
+                                size = Size(w, causticHeight)
+                            )
                         }
-                        val classicBottomAlpha = if (isDark) 0.25f else 0.08f
-                        val glassBottomAlpha = if (isDark) 0.22f else 0.06f
-                        val bottomGroundColor = Color.Black.copy(
-                            alpha = classicBottomAlpha + (glassBottomAlpha - classicBottomAlpha) * blend
-                        )
 
-                        val topY = edgeStrokePx * 0.5f
-                        drawLine(
-                            color = topHighlightColor,
-                            start = Offset(edgeInsetX, topY),
-                            end = Offset(w - edgeInsetX, topY),
-                            strokeWidth = edgeStrokePx
-                        )
-                        val bottomY = h - edgeStrokePx * 0.5f
-                        drawLine(
-                            color = bottomGroundColor,
-                            start = Offset(edgeInsetX, bottomY),
-                            end = Offset(w - edgeInsetX, bottomY),
-                            strokeWidth = edgeStrokePx
-                        )
-                    }
-
-                    // 4. 左侧圆角色轨条（深色 Glass 叠极轻同色柔光晕）
-                    if (h > barMarginY * 2 + 4f) {
-                        val barWidth = if (isToday) todayBarWidth else normalBarWidth
-                        val barH = h - barMarginY * 2
-                        if (isGlassActive && isDark) {
-                            val barGlowWidth = barWidth + barGlowExtraWidth
+                        if (cardStyle == CourseCardStyle.EDITORIAL_OUTLINE) {
                             drawRoundRect(
-                                color = accent.copy(alpha = 0.22f * blend),
-                                topLeft = Offset(barGlowOffsetX, barMarginY - barGlowPadY),
-                                size = Size(barGlowWidth, barH + barGlowPadY * 2f),
-                                cornerRadius = CornerRadius(barGlowWidth / 2f, barGlowWidth / 2f)
+                                color = accent.copy(alpha = if (isToday) 0.85f else 0.68f),
+                                topLeft = Offset(outlineHalf, outlineHalf),
+                                size = outlineSize,
+                                cornerRadius = outlineCorner,
+                                style = outlineStroke
                             )
+                        } else {
+                            val classicHairlineFade = (if (isDark) {
+                                if (isToday) 0.24f else 0.16f
+                            } else {
+                                if (isToday) 0.20f else 0.13f
+                            }) * (1f - blend)
+                            if (classicHairlineFade > 0.005f) {
+                                drawRoundRect(
+                                    color = accent.copy(alpha = classicHairlineFade),
+                                    topLeft = Offset(borderHalf, borderHalf),
+                                    size = borderSize,
+                                    cornerRadius = borderCorner,
+                                    style = borderStroke
+                                )
+                            }
+                            if (!isDark && cardStyle != CourseCardStyle.SOLID_ALBUM) {
+                                drawRoundRect(
+                                    color = lerp(accent, palette.outerHairlineColor, 0.30f).copy(alpha = 0.16f * blend),
+                                    topLeft = Offset(borderHalf, borderHalf),
+                                    size = borderSize,
+                                    cornerRadius = borderCorner,
+                                    style = borderStroke
+                                )
+                            }
+                            cachedRimBrush?.let {
+                                drawRoundRect(
+                                    brush = it,
+                                    topLeft = Offset(glassRimHalf, glassRimHalf),
+                                    size = glassRimSize,
+                                    cornerRadius = glassRimCorner,
+                                    style = glassRimStroke
+                                )
+                            }
                         }
-                        drawRoundRect(
-                            color = accent,
-                            topLeft = Offset(barX, barMarginY),
-                            size = Size(barWidth, barH),
-                            cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
-                        )
                     }
 
-                    // 5. 外圈细边（Classic 态单色细边，Glass 态顶亮底暗菲涅尔细边）
-                    if (blend < 0.995f) {
-                        val classicBorderColor = accent.copy(
-                            alpha = (if (isToday) 0.30f else 0.22f) * (1f - blend)
-                        )
+                    // LEFT_RAIL 模式：在 Classic 与 Glass 双态下均绘制清晰内嵌圆头色轨
+                    if (cardStyle == CourseCardStyle.LEFT_RAIL) {
                         drawRoundRect(
-                            color = classicBorderColor,
-                            topLeft = Offset(borderHalf, borderHalf),
-                            size = borderSize,
-                            cornerRadius = borderCorner,
-                            style = borderStroke
-                        )
-                    }
-                    if (isGlassActive) {
-                        val specularTint = palette.specularHighlightTint
-                        if (cachedGlassBorderBrush == null ||
-                            cachedRimAccent != accent ||
-                            cachedRimSpecular != specularTint ||
-                            cachedRimIsDark != isDark
-                        ) {
-                            val topRimColor = lerp(
-                                accent,
-                                specularTint,
-                                if (isDark) 0.36f else 0.48f
-                            ).copy(alpha = if (isDark) 0.46f else 0.62f)
-                            val bottomRimColor = accent.copy(
-                                alpha = if (isDark) 0.24f else 0.36f
-                            )
-                            cachedGlassBorderBrush = Brush.verticalGradient(listOf(topRimColor, bottomRimColor))
-                            cachedRimAccent = accent
-                            cachedRimSpecular = specularTint
-                            cachedRimIsDark = isDark
-                        }
-                        drawRoundRect(
-                            brush = cachedGlassBorderBrush!!,
-                            topLeft = Offset(borderHalf, borderHalf),
-                            size = borderSize,
-                            cornerRadius = borderCorner,
-                            alpha = blend,
-                            style = borderStroke
+                            color = accent.copy(alpha = 0.90f),
+                            topLeft = Offset(railInsetX, railInsetY),
+                            size = Size(railWidthPx, railHeight),
+                            cornerRadius = railRadius
                         )
                     }
                 }
@@ -1131,206 +1199,140 @@ private fun AnimatedCourseCell(
                 onClick = onClick
             )
             .padding(
-                start = if (isTodayColumn) 6.4.dp else 5.8.dp,
-                end = 2.dp,
+                start = if (activeCardStyle == CourseCardStyle.LEFT_RAIL) 7.5.dp else 4.dp,
+                end = 4.dp,
                 top = 4.5.dp,
                 bottom = 4.5.dp
             )
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = if (span >= 3) Arrangement.SpaceBetween else Arrangement.Top
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            // 顶部主信息区：课程名紧接 @教室（避免 3~4 节长课中间出现巨大空白断层，且每行稳容 3 个汉字）
-            Column(verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
+            Text(
+                text = course.name,
+                style = ClassTrackTextStyles.courseTitle.withDisplayFont(visuals.fontPreset),
+                color = titleColor,
+                maxLines = when {
+                    span >= 4 -> 6
+                    span == 3 -> 5
+                    span == 2 -> 3
+                    else -> 2
+                },
+                overflow = TextOverflow.Ellipsis
+            )
+
+            if (roomDisplay.isNotBlank()) {
                 Text(
-                    text = course.name,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 12.2.sp,
-                    color = titleColor,
-                    maxLines = when {
-                        span >= 4 -> 5
-                        span == 3 -> 4
-                        span == 2 -> 4
-                        else -> 2
-                    },
+                    text = roomDisplay,
+                    style = ClassTrackTextStyles.courseMeta.withNumericFont(visuals.fontPreset),
+                    color = titleColor.copy(
+                        alpha = if (activeCardStyle == CourseCardStyle.SOLID_ALBUM) 0.80f else 0.68f
+                    ),
+                    maxLines = if (span == 1) 1 else 2,
                     overflow = TextOverflow.Ellipsis
                 )
-
-                if (roomDisplay.isNotBlank() && span >= 2) {
-                    Text(
-                        text = roomDisplay,
-                        fontSize = 9.sp,
-                        lineHeight = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = effectiveAccentColor.copy(alpha = if (visuals.isDark) 0.92f else 0.85f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            // 底部长课专属信息区（span >= 3 时展示教师与连排节次胶囊，直观区分 3 节/4 节加长课）
-            if (span >= 3) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (course.teacher.isNotBlank()) {
-                        Text(
-                            text = course.teacher,
-                            fontSize = 8.5.sp,
-                            lineHeight = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = visuals.mutedTextColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = effectiveAccentColor.copy(alpha = if (visuals.isDark) 0.22f else 0.13f)
-                    ) {
-                        Text(
-                            text = "${course.startSection}-${course.endSection}节·${span}节",
-                            fontSize = 7.8.sp,
-                            lineHeight = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = titleColor,
-                            maxLines = 1,
-                            modifier = Modifier.padding(horizontal = 3.5.dp, vertical = 1.5.dp)
-                        )
-                    }
-                }
             }
         }
     }
 }
 
+/**
+ * 底部单行极简微歌词带（<= 28.dp 轻盈融入底栏上方，彻底去除厚重浮卡投影与重复「主题」胶囊）。
+ */
 @Composable
 internal fun MinimalLyricTickerBar(
     lyricQuote: LyricQuote,
-    onNextLyric: () -> Unit,
-    onOpenThemeCabinet: () -> Unit = {}
+    onNextLyric: () -> Unit
 ) {
     val visuals = LocalClassTrackVisuals.current
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
+    val colorScheme = MaterialTheme.colorScheme
+    val primaryColor = colorScheme.primary
+    val interactionSource = remember { MutableInteractionSource() }
+    val glassBlendState = animateFloatAsState(
+        targetValue = if (visuals.isGlass) 1f else 0f,
+        animationSpec = tween(220, easing = FastOutSlowInEasing),
+        label = "LyricStripGlassBlend"
+    )
+    val classicStripBg = colorScheme.surface.copy(alpha = 0.68f)
+    val hairlineBaseColor = colorScheme.onSurface
 
-    // L3_SUBTLE_FLOAT 轻浮黑胶歌词条（严格限高 <= 38.dp，保留右侧锚定「主题」按钮）
-    ClassTrackFloatingSurface(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-            .heightIn(max = 38.dp),
-        level = SurfaceLevel.L3_SUBTLE_FLOAT,
-        shape = RoundedCornerShape(14.dp),
-        onClick = onNextLyric
-    ) {
-        // 仅对左侧歌词与歌名执行滚动切换，右侧「主题」按钮锚定不动避免误跟随抖动
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 32.dp, max = 38.dp)
-                .padding(horizontal = 10.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            AnimatedContent(
-                targetState = lyricQuote,
-                transitionSpec = {
-                    (slideInVertically(
-                        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
-                        initialOffsetY = { it }
-                    ) + fadeIn(tween(150))) togetherWith
-                        (slideOutVertically(
-                            animationSpec = tween(120),
-                            targetOffsetY = { -it }
-                        ) + fadeOut(tween(100)))
-                },
-                modifier = Modifier.weight(1f),
-                label = "LyricRollTransition"
-            ) { quote ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        // 0Hz 静态双层微光黑胶点（严格遵守 R7，杜绝无限循环动画唤醒 120Hz）
-                        Box(
-                            modifier = Modifier
-                                .size(11.dp)
-                                .drawWithCache {
-                                    val center = Offset(size.width / 2f, size.height / 2f)
-                                    val outerHaloRadius = (size.minDimension * 0.48f).coerceAtLeast(1f)
-                                    val discRadius = size.minDimension * 0.28f
-                                    val centerPinRadius = size.minDimension * 0.09f
-                                    val haloBrush = Brush.radialGradient(
-                                        colors = listOf(
-                                            primaryColor.copy(alpha = if (visuals.isDark) 0.34f else 0.24f),
-                                            primaryColor.copy(alpha = 0f)
-                                        ),
-                                        center = center,
-                                        radius = outerHaloRadius
-                                    )
-                                    val pinColor = lerp(onPrimaryColor, Color.White, 0.35f).copy(alpha = 0.88f)
-                                    onDrawBehind {
-                                        drawCircle(brush = haloBrush, radius = outerHaloRadius, center = center)
-                                        drawCircle(color = primaryColor, radius = discRadius, center = center)
-                                        drawCircle(color = pinColor, radius = centerPinRadius, center = center)
-                                    }
-                                }
-                        )
-                        Text(
-                            text = quote.japaneseLyric,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = quote.songTitle,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = primaryColor,
-                        maxLines = 1
+            .height(28.dp)
+            .drawBehind {
+                val classicAlpha = (1f - glassBlendState.value).coerceIn(0f, 1f)
+                if (classicAlpha > 0.005f) {
+                    drawRect(color = classicStripBg.copy(alpha = classicStripBg.alpha * classicAlpha))
+                    val linePx = 0.5.dp.toPx()
+                    drawLine(
+                        color = hairlineBaseColor.copy(
+                            alpha = (if (visuals.isDark) 0.06f else 0.05f) * classicAlpha
+                        ),
+                        start = Offset(0f, linePx * 0.5f),
+                        end = Offset(size.width, linePx * 0.5f),
+                        strokeWidth = linePx
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Surface(
-                modifier = Modifier.pressScaleClickable(
-                    pressedScale = 0.92f,
-                    clipShape = RoundedCornerShape(10.dp),
-                    onClick = onOpenThemeCabinet
-                ),
-                shape = RoundedCornerShape(10.dp),
-                color = primaryColor.copy(alpha = if (visuals.isDark) 0.16f else 0.13f)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onNextLyric
+            )
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        AnimatedContent(
+            targetState = lyricQuote,
+            transitionSpec = {
+                (slideInVertically(
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = 500f),
+                    initialOffsetY = { it }
+                ) + fadeIn(tween(150))) togetherWith
+                    (slideOutVertically(
+                        animationSpec = tween(120),
+                        targetOffsetY = { -it }
+                    ) + fadeOut(tween(100)))
+            },
+            modifier = Modifier.fillMaxWidth(),
+            label = "LyricRollTransition"
+        ) { quote ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    VinylRecordDisc(
-                        primaryColor = primaryColor,
-                        secondaryColor = MaterialTheme.colorScheme.secondary,
-                        size = 11.dp,
-                        spinning = false
+                    // 0Hz 静态极简主色微圆点（严守 R7，零无限动画唤醒）
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(primaryColor.copy(alpha = 0.78f))
                     )
                     Text(
-                        text = "主题",
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = primaryColor
+                        text = quote.japaneseLyric,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
+                        color = colorScheme.onSurface.copy(alpha = 0.68f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = quote.songTitle,
+                    style = ClassTrackTextStyles.courseMeta.copy(fontWeight = FontWeight.Medium),
+                    color = visuals.mutedTextColor.copy(alpha = 0.76f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 112.dp)
+                )
             }
         }
     }

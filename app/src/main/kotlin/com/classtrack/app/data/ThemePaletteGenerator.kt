@@ -164,7 +164,11 @@ object ThemePaletteGenerator {
         }
 
         val fontStyle = readString(rawObj, "fontStyle")?.uppercase()
-            ?.takeIf { it in setOf("SANS", "SERIF", "MONO") } ?: "SANS"
+            ?.takeIf { it in setOf("SANS", "SERIF", "GROTESK", "MONO") } ?: "SANS"
+        val courseCardStyle = readString(rawObj, "courseCardStyle")?.uppercase()
+            ?.takeIf { it in setOf("SOFT_TINT", "LEFT_RAIL", "EDITORIAL_OUTLINE", "SOLID_ALBUM") } ?: "SOFT_TINT"
+        val gridStyle = readString(rawObj, "gridStyle")?.uppercase()
+            ?.takeIf { it in setOf("HAIRLINE", "DOT_MATRIX", "DASHED_TRACK") } ?: "HAIRLINE"
         val cardCornerDp = (readInt(rawObj, "cardCornerDp") ?: 14).coerceIn(0, 28)
 
         val rawTrackBgs = readStringList(rawObj, "trackBackgroundHexList")
@@ -200,7 +204,9 @@ object ThemePaletteGenerator {
             borderHex = borderHex,
             trackBackgroundHexList = trackBgs,
             trackAccentHexList = trackAccents,
-            customLyrics = lyrics
+            customLyrics = lyrics,
+            courseCardStyle = courseCardStyle,
+            gridStyle = gridStyle
         )
     }
 
@@ -209,7 +215,8 @@ object ThemePaletteGenerator {
      */
     fun recomputeFromEditedCore(
         base: CustomThemeConfig,
-        recomputeColors: Boolean
+        recomputeColors: Boolean,
+        preserveSecondary: Boolean = false
     ): CustomThemeConfig {
         val coreJson = buildJsonObject {
             put("themeName", base.themeName)
@@ -217,8 +224,13 @@ object ThemePaletteGenerator {
             put("subtitle", base.subtitle)
             put("isDark", base.isDark)
             put("fontStyle", base.fontStyle)
+            put("courseCardStyle", base.courseCardStyle)
+            put("gridStyle", base.gridStyle)
             put("cardCornerDp", base.cardCornerDp)
             put("primaryHex", base.primaryHex)
+            if (recomputeColors && preserveSecondary && base.secondaryHex.isNotBlank()) {
+                put("secondaryHex", base.secondaryHex)
+            }
             if (!recomputeColors) {
                 put("backgroundHex", base.backgroundHex)
                 put("surfaceHex", base.surfaceHex)
