@@ -56,6 +56,7 @@
         </a>
 
         <nav class="main-nav" aria-label="主导航">
+          <a href="#film">影片</a>
           <a href="#preview">预览</a>
           <a href="#features">特性</a>
           <a href="#albums">色板</a>
@@ -105,6 +106,7 @@
       <button type="button" class="dialog-close-btn" id="mobile-drawer-close" aria-label="关闭菜单" autofocus>✕</button>
     </div>
     <div class="mobile-drawer-links">
+      <a href="#film">影片</a>
       <a href="#preview">预览</a>
       <a href="#features">特性</a>
       <a href="#albums">色板</a>
@@ -148,6 +150,72 @@
         <div class="hero-cta-row">
           <a class="pill-btn pill-btn--primary" href="#download">立即获取</a>
           <a class="pill-btn pill-btn--secondary" href="#preview">探索预览 ↓</a>
+          <a class="pill-btn pill-btn--secondary hero-film-btn" id="hero-watch-film" href="#film">
+            <span>观看 45 秒宣传片</span>
+            <svg class="hero-film-icon" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
+              <path d="M2.5 1.8a.6.6 0 0 1 .9-.52l6.8 4.2a.6.6 0 0 1 0 1.04l-6.8 4.2a.6.6 0 0 1-.9-.52V1.8z"/>
+            </svg>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Full-Bleed Launch Film Theater (calc(100vw - 24px)) -->
+    <section class="film-section reveal-on-scroll" id="film" aria-label="课轨 v2.0.0 45 秒宣传片">
+      <div class="film-frame" id="film-frame">
+        <div class="film-aura" aria-hidden="true"></div>
+
+        <div class="film-topbar">
+          <div class="film-meta">
+            <span class="film-badge">
+              <span class="film-badge-dot" aria-hidden="true"></span>
+              <span>LAUNCH FILM</span>
+            </span>
+            <span class="film-specs">00:45 · 120 BPM · 16:9</span>
+          </div>
+
+          <div class="film-controls" role="group" aria-label="宣传片播放控制">
+            <button type="button" class="film-ctrl-btn" id="film-mute-btn" aria-pressed="false" aria-label="切换静音">
+              <svg class="film-icon-unmuted" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+              </svg>
+              <svg class="film-icon-muted" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                <line x1="23" y1="9" x2="17" y2="15"/>
+                <line x1="17" y1="9" x2="23" y2="15"/>
+              </svg>
+              <span id="film-mute-label">静音</span>
+            </button>
+            <button type="button" class="film-ctrl-btn" id="film-fullscreen-btn" aria-label="全屏播放宣传片">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="15 3 21 3 21 9"/>
+                <polyline points="9 21 3 21 3 15"/>
+                <line x1="21" y1="3" x2="14" y2="10"/>
+                <line x1="3" y1="21" x2="10" y2="14"/>
+              </svg>
+              <span>全屏</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="film-stage" id="film-stage">
+          <video id="promo-video" class="film-video" controls playsinline preload="metadata" poster="./media/classtrack-v2-promo-poster.jpg">
+            <source src="./media/classtrack-v2-promo-web.mp4" type="video/mp4">
+            您的浏览器暂不支持 HTML5 MP4 视频播放。
+          </video>
+
+          <button type="button" class="film-play-overlay" id="film-play-overlay" aria-label="播放课轨 v2.0.0 宣传片（45 秒）">
+            <span class="film-play-pill" aria-hidden="true">
+              <span class="film-play-disc">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M7.5 5.4a1 1 0 0 1 1.52-.85l10.3 6.6a1 1 0 0 1 0 1.7l-10.3 6.6a1 1 0 0 1-1.52-.85V5.4z"/>
+                </svg>
+              </span>
+              <span class="film-play-caption">播放宣传片 · 00:45</span>
+            </span>
+          </button>
         </div>
       </div>
     </section>

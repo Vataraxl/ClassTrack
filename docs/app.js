@@ -4477,3 +4477,108 @@ document.addEventListener('contextmenu', (e) => {
     e.preventDefault();
   }
 });
+
+// ============================================================
+// 9. 课轨 v2.0.0 45 秒宣传片剧场交互（不自动外放，响应全局动效开关）
+// ============================================================
+const filmSection = document.getElementById('film');
+const filmStage = document.getElementById('film-stage');
+const promoVideo = document.getElementById('promo-video');
+const filmPlayOverlay = document.getElementById('film-play-overlay');
+const filmMuteBtn = document.getElementById('film-mute-btn');
+const filmMuteLabel = document.getElementById('film-mute-label');
+const filmFullscreenBtn = document.getElementById('film-fullscreen-btn');
+const heroWatchFilmBtn = document.getElementById('hero-watch-film');
+
+if (promoVideo && filmPlayOverlay) {
+  let filmHasStarted = false;
+
+  const syncFilmOverlay = () => {
+    const shouldHide = filmHasStarted || !promoVideo.paused;
+    filmPlayOverlay.classList.toggle('is-hidden', shouldHide);
+  };
+
+  const syncFilmMuteBtn = () => {
+    if (!filmMuteBtn) return;
+    const isMuted = Boolean(promoVideo.muted || promoVideo.volume === 0);
+    filmMuteBtn.setAttribute('aria-pressed', isMuted ? 'true' : 'false');
+    filmMuteBtn.setAttribute('aria-label', isMuted ? '取消静音' : '静音');
+    if (filmMuteLabel) {
+      filmMuteLabel.textContent = isMuted ? '开声' : '静音';
+    }
+  };
+
+  const playPromoVideo = ({ withSound = true } = {}) => {
+    if (withSound) {
+      promoVideo.muted = false;
+      if (promoVideo.volume === 0) promoVideo.volume = 1;
+      syncFilmMuteBtn();
+    }
+    const playPromise = promoVideo.play();
+    if (playPromise && typeof playPromise.then === 'function') {
+      playPromise.catch(() => {
+        syncFilmOverlay();
+      });
+    }
+  };
+
+  filmPlayOverlay.addEventListener('click', () => {
+    playPromoVideo({ withSound: true });
+  });
+
+  promoVideo.addEventListener('play', () => {
+    filmHasStarted = true;
+    syncFilmOverlay();
+  });
+
+  promoVideo.addEventListener('playing', () => {
+    filmHasStarted = true;
+    syncFilmOverlay();
+  });
+
+  promoVideo.addEventListener('pause', () => {
+    syncFilmOverlay();
+  });
+
+  promoVideo.addEventListener('ended', () => {
+    filmHasStarted = false;
+    syncFilmOverlay();
+  });
+
+  promoVideo.addEventListener('volumechange', syncFilmMuteBtn);
+
+  filmMuteBtn?.addEventListener('click', () => {
+    const nextMuted = !(promoVideo.muted || promoVideo.volume === 0);
+    promoVideo.muted = nextMuted;
+    if (!nextMuted && promoVideo.volume === 0) {
+      promoVideo.volume = 1;
+    }
+    syncFilmMuteBtn();
+  });
+
+  filmFullscreenBtn?.addEventListener('click', () => {
+    const target = filmStage || promoVideo;
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+      return;
+    }
+    if (typeof target.requestFullscreen === 'function') {
+      target.requestFullscreen().catch(() => {});
+    } else if (typeof promoVideo.webkitEnterFullscreen === 'function') {
+      promoVideo.webkitEnterFullscreen();
+    }
+  });
+
+  heroWatchFilmBtn?.addEventListener('click', (e) => {
+    e.preventDefault();
+    const scrollTarget = filmStage || filmSection;
+    scrollTarget?.scrollIntoView({
+      behavior: isMotionPaused() ? 'auto' : 'smooth',
+      block: 'center'
+    });
+    playPromoVideo({ withSound: true });
+  });
+
+  syncFilmOverlay();
+  syncFilmMuteBtn();
+}
