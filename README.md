@@ -97,6 +97,8 @@ app/src/main/kotlin/com/classtrack/app/
 └── res/font/      # 内置几何无衬线 / 衬线 / 等宽字体资源
 ```
 
-## 开源协议
+## 许可协议
 
-[MIT License](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
+本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) 协议（`LicenseRef-MITNC-1.0`）。
