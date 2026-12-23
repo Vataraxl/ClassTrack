@@ -4479,7 +4479,7 @@ document.addEventListener('contextmenu', (e) => {
 });
 
 // ============================================================
-// 9. 课轨 v2.0.0 45 秒宣传片剧场交互（不自动外放，响应全局动效开关）
+// 9. 课轨 v2.0.0 48 秒宣传片剧场交互（不自动外放，响应全局动效开关）
 // ============================================================
 const filmSection = document.getElementById('film');
 const filmStage = document.getElementById('film-stage');

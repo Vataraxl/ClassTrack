@@ -5935,8 +5935,8 @@ html[data-motion="paused"] .about3d-ota-pill {
   aspect-ratio: 16 / 9;
   border-radius: clamp(14px, 1.8vw, 22px);
   overflow: hidden;
-  background: #040509;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #f8f9fc;
+  border: 1px solid rgba(255, 255, 255, 0.16);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52);
 }
 
@@ -5945,7 +5945,7 @@ html[data-motion="paused"] .about3d-ota-pill {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  background: #040509;
+  background: #f8f9fc;
 }
 
 .film-play-overlay {
@@ -5953,14 +5953,19 @@ html[data-motion="paused"] .about3d-ota-pill {
   inset: 0 0 60px 0;
   z-index: 3;
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: center;
   border: 0;
-  padding: 20px 20px clamp(20px, 5vw, 52px);
-  background: radial-gradient(circle at 50% 45%, rgba(8, 10, 16, 0) 0%, rgba(8, 10, 16, 0.22) 100%);
+  /* 对齐亮白海报顶部导航栏与主字标之间的纯白留白带（y ≈ 10%–28.5%），避免遮挡字标、URL 与底排卡片 */
+  padding: 7.4% 20px 0;
+  background: transparent;
   color: #ffffff;
   cursor: pointer;
-  transition: opacity 0.28s ease, visibility 0.28s ease;
+  transition: opacity 0.28s ease, visibility 0.28s ease, background-color 0.22s ease;
+}
+
+.film-play-overlay:hover {
+  background: rgba(18, 19, 23, 0.035);
 }
 
 .film-play-overlay.is-hidden {
@@ -5972,20 +5977,21 @@ html[data-motion="paused"] .about3d-ota-pill {
 .film-play-pill {
   display: inline-flex;
   align-items: center;
-  gap: 11px;
-  padding: 7px 18px 7px 8px;
+  gap: clamp(8px, 0.9vw, 11px);
+  padding: clamp(4px, 0.52vw, 7px) clamp(13px, 1.45vw, 18px) clamp(4px, 0.52vw, 7px) clamp(5px, 0.6vw, 8px);
   border-radius: var(--radius-pill);
-  background: rgba(14, 17, 28, 0.56);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  transition: background-color 0.22s ease, border-color 0.22s ease, transform 0.28s var(--ease-spring-tactile);
+  background: rgba(18, 19, 23, 0.9);
+  border: 1px solid rgba(18, 19, 23, 0.16);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition: background-color 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease, transform 0.28s var(--ease-spring-tactile);
 }
 
 .film-play-overlay:hover .film-play-pill {
-  background: rgba(20, 24, 38, 0.72);
-  border-color: rgba(255, 255, 255, 0.56);
+  background: rgba(18, 19, 23, 0.98);
+  border-color: rgba(50, 121, 249, 0.42);
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.28), 0 4px 12px rgba(50, 121, 249, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.2);
   transform: translateY(-2px) scale(1.02);
 }
 
@@ -5994,25 +6000,30 @@ html[data-motion="paused"] .about3d-ota-pill {
 }
 
 .film-play-disc {
-  width: 38px;
-  height: 38px;
+  width: clamp(26px, 2.8vw, 38px);
+  height: clamp(26px, 2.8vw, 38px);
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding-left: 2px;
-  background: rgba(255, 255, 255, 0.94);
-  color: #0b0d14;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  background: #ffffff;
+  color: #121317;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
   flex-shrink: 0;
 }
 
+.film-play-disc svg {
+  width: clamp(12px, 1.25vw, 16px);
+  height: clamp(12px, 1.25vw, 16px);
+}
+
 .film-play-caption {
-  font-size: 14px;
+  font-size: clamp(12px, 1.05vw, 14px);
   font-weight: 500;
   letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
-  color: rgba(255, 255, 255, 0.96);
+  color: #ffffff;
   white-space: nowrap;
 }
 
@@ -6057,28 +6068,29 @@ html[data-motion="paused"] .about3d-ota-pill {
   .film-play-overlay {
     inset: 0 0 48px 0;
     align-items: flex-start;
-    justify-content: flex-end;
-    padding: 10px 10px 0;
+    justify-content: center;
+    padding: 6.2% 10px 0;
   }
 
   .film-play-pill {
-    gap: 7px;
-    padding: 4px 11px 4px 5px;
+    gap: 6px;
+    padding: 3px 10px 3px 4px;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   }
 
   .film-play-disc {
-    width: 24px;
-    height: 24px;
+    width: 21px;
+    height: 21px;
     padding-left: 1.5px;
   }
 
   .film-play-disc svg {
-    width: 11px;
-    height: 11px;
+    width: 10px;
+    height: 10px;
   }
 
   .film-play-caption {
-    font-size: 11.5px;
+    font-size: 11px;
   }
 }
 
